@@ -4,6 +4,15 @@
 
 **Ne lancez pas l’installation neuve sur un lecteur existant.** Elle refuse les chemins et comptes déjà présents. Le mode `--stage` ne déploie rien. En cas de doute, préparer une autre carte SD, un disque de test ou une VM et garder l’ancien système prêt à redémarrer est la méthode la plus simple.
 
+## Transfert entre deux lecteurs Studio
+
+1. Sur le lecteur d’origine, en **Administration**, enregistrez vos changements. Dans **Système → Sauvegardes → Configuration portable**, cliquez sur **Exporter la configuration**. Gardez le fichier JSON privé : il contient les noms de vos chaînes et dossiers.
+2. Sur le nouveau lecteur, rendez accessibles les mêmes dossiers, épisodes et jingles sous la nouvelle racine, puis terminez l’analyse. Configurez le récepteur dédié si vous transférez des touches personnalisées. La sortie audio reste celle de la destination.
+3. Mettez le lecteur en veille. Choisissez **Importer et prévisualiser** (3,5 Mio maximum). Contrôlez les chaînes, sélections, horaires, logos, règles de diffusion, réglages audio/vidéo, options TV et touches Studio. Confirmez dans les deux minutes. L’aperçu seul ne modifie rien.
+4. Vérifiez le résultat. Pour annuler le dernier transfert, repassez en veille et utilisez **Aperçu avant le dernier import** puis confirmez. Ce retour est distinct de la restauration de la dernière édition locale.
+
+Ce fichier ne clone pas la machine. Les vidéos, jingles, fiches du catalogue, positions et historique, réglages système et YAML, programmation interne du FLIRC, clés et accès associés restent séparés. Les services externes utilisent la configuration locale. Pour préserver également les données privées, prévoyez la sauvegarde séparée décrite ci-dessous.
+
 ## 1. Inventaire avant arrêt
 
 - Notez le mode de lecture, la chaîne, l’épisode, le volume, la veille, le profil vidéo et le périphérique audio. Relevez les chemins réels des médias, les points de montage, les versions et la branche Git éventuelle. Distinguez les fichiers locaux des partages et les montages automatiques des manuels.
@@ -42,7 +51,7 @@ Conservez une copie chiffrée hors de la box et vérifiez que les fichiers peuve
 3. Reprenez uniquement les réglages YAML utiles : numéros, noms, chemins, ordre, filtres, périphériques, touches. Gardez une chaîne explicite pour démarrer même avec un disque absent. Laissez `power_off_command: []` à moins d’avoir revu spécifiquement cette ancienne commande. Ne réutilisez pas les comptes, UID ou pilotes d’une autre machine à l’aveugle.
 4. Pour une migration **Studio vers Studio**, arrêtez le lecteur de destination avant de restaurer des fichiers d’état. Remettez les JSON nécessaires sous `/var/lib/nostalgiabox` avec propriétaire `nostalgiabox`, droits `0600`, dossier `0700`. Ne copiez ni `.venv` ni les sockets, caches ou extensions binaires d’une autre architecture. Les réglages web valides priment sur les valeurs de départ du YAML.
 5. Pour une ancienne configuration sans Studio, relevez les chaînes et touches dans le YAML puis recréez les choix spécifiques dans **Programmes → Chaînes** et **Lecteur → Télécommande**. La lecture d’anciens réglages simples tente de rapprocher les numéros existants ; les formats étrangers, titres renommés et positions d’une autre bibliothèque ne sont pas garantis. Le fichier `remote.json` n’est pas le microprogramme FLIRC.
-6. Vérifiez les droits du compte lecteur, redémarrez sur la cible et contrôlez **Système → Diagnostic**. Vérifiez aussi l’état de veille : l’arrêt et la remise sous tension ne garantissent pas que le lecteur restera éteint. Sélectionnez **Automatique** si l’ancienne sortie son n’existe plus.
+6. Vérifiez les droits du compte lecteur, redémarrez sur la cible et contrôlez **Système → Informations**. Vérifiez aussi l’état de veille : l’arrêt et la remise sous tension ne garantissent pas que le lecteur restera éteint. Sélectionnez **Automatique** si l’ancienne sortie son n’existe plus.
 7. Réactivez un stockage à la fois, puis les options. Désactivez tout ancien automonteur concurrent avant de confier un même volume à l’agent. Transférez les clés d’intégration de manière sélective et mettez à jour le certificat côté Jeedom. Un seul appareil doit utiliser le même identifiant TV Sinric Pro.
 
 ## 4. Recette et retour arrière

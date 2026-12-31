@@ -25,7 +25,7 @@ Les images de ce guide ont été produites avec le panneau HTTPS et le moteur de
 | Programmes | Chaînes, Horaires, Grille TV, Diffusion |
 | Médiathèque | Catalogue, Historique, Analyse, Stockage |
 | Lecteur | Lecture, Son et sous-titres, Image, Affichage TV, Télécommande, Veille |
-| Système | Accès, Intégrations, Mises à jour, Diagnostic, Sauvegardes |
+| Système | Accès, Intégrations, Mises à jour, Informations, Sauvegardes |
 
 **Où enregistrer ?** Les chaînes, horaires et réglages partagent un brouillon. La liste des pages modifiées reste visible en naviguant. **Enregistrer le brouillon** applique l’ensemble, **Recharger le brouillon** abandonne les changements de toutes ces pages après confirmation. Les options TV ont leurs propres boutons, les touches sont enregistrées une par une et les commandes de zapping sont immédiates. Aucune opération de maintenance ne part lors de l’enregistrement du brouillon.
 
@@ -37,13 +37,15 @@ Pour changer de langue, utilisez le sélecteur du bandeau avant la connexion ou,
 
 ### Associer un navigateur sans saisir de clé
 
+**Sans touche OK** : laissez la TV allumée et mettez le **lecteur** en veille. Maintenez **Muet** trois secondes, puis relâchez. Choisissez le rôle avec **P+ / P−** et recommencez l’appui long pour afficher le code. Si vous avez choisi **Info** comme raccourci, utilisez cette touche à la place de Muet. Si le raccourci est désactivé, utilisez OK.
+
 Pendant la lecture, fermez les menus de la TV et attendez la fin de la saisie de chaîne. Sur la télécommande physique, appuyez sur **OK**. Choisissez **Télécommande** ou **Administration** avec les flèches ou **P+ / P−**. Sur la même télécommande, validez avec **OK** ou maintenez la touche indiquée trois secondes puis relâchez. Un appui bref sur cette dernière annule le choix. Dans Studio, en HTTPS, donnez un nom au navigateur (par exemple « Tablette du salon ») et saisissez le code à six chiffres affiché sur la TV. Ce nom sert uniquement à reconnaître et révoquer un accès, pas à se connecter. Choisissez **Associer**. Le code est utilisable une seule fois pendant deux minutes. Une commande envoyée par le panneau web ne peut pas ouvrir cet écran.
 
 Le navigateur conserve son accès pendant 90 jours au maximum. Sur un appareil partagé, fermez la session après usage. Pour retirer un accès, ouvrez **Système → Accès → Navigateurs associés**. En cas de perte d’accès, vous pouvez révoquer tous les navigateurs depuis le même menu physique, puis en associer un nouveau. Les clés existantes et l’administration SSH sont indépendantes de cette association.
 
 ## 02 · Zapper et capturer l’image
 
-Cliquez sur une chaîne ou utilisez **P − / P +**. Le bouton **Retour** situé entre les deux rappelle la dernière chaîne. **Infos TV** affiche les informations sur le téléviseur, contrairement à l’onglet **Système → Diagnostic** qui les présente dans le navigateur. Réglez le volume avec le curseur ou utilisez **Muet**. **Veille** et le réveil concernent le lecteur, pas toute la machine.
+Cliquez sur une chaîne ou utilisez **P − / P +**. Le bouton **Retour** situé entre les deux rappelle la dernière chaîne. **Infos TV** affiche les informations sur le téléviseur, contrairement à l’onglet **Système → Informations** qui les présente dans le navigateur. Réglez le volume avec le curseur ou utilisez **Muet**. **Veille** et le réveil concernent le lecteur, pas toute la machine.
 
 **Navigation TV** pilote les menus affichés sur le téléviseur. Activez d’abord leurs options. Les flèches déplacent la sélection, **OK** valide, **Retour** dans ce pavé ferme le menu ou revient au niveau précédent.
 
@@ -111,7 +113,13 @@ La recherche du bandeau accepte plusieurs mots sans accents, par exemple `depart
 
 Avec un accès d’administration, ouvrez **Programmes → Diffusion**. Choisissez le numéro de chaîne pour la rotation, les coupures et le logo. Les commandes de lecture, l’historique et le temps d’écran concernent tout le lecteur. Utilisez **Enregistrer la diffusion** : ces réglages ne font pas partie du brouillon des chaînes. L’envoi et la suppression du logo sont immédiats.
 
-**Ordre existant** conserve le comportement antérieur. **Aléatoire renouvelé** change le mélange à chaque cycle. **Rotation équilibrée** alterne les séries, **Par blocs** enchaîne plusieurs épisodes d’une même série, **Chronologique mélangé** entrelace les séries en suivant les numéros de saison et d’épisode. **Anti-répétition** espace les rediffusions dans la limite des fichiers disponibles. Avec une rotation personnalisée et l’historique actif, **Privilégier les non vus** donne la priorité aux épisodes encore à découvrir.
+**Ordre chronologique** termine chaque série avant de passer à la suivante. Exemple : A S01E02 → A S01E10 → A S02E01 → B S01E01. Pour les films, le classement utilise les noms des dossiers et des fichiers (2 avant 10), et non la date de sortie TMDB. Ce mode ignore la priorité aux non-vus, sans effacer l’historique. Il ne remet pas la lecture en cours à zéro.
+
+**Ordre existant** conserve le comportement antérieur. **Aléatoire renouvelé** change le mélange à chaque cycle. **Rotation équilibrée** alterne les séries, **Par blocs** enchaîne plusieurs épisodes d’une même série, **Chronologie entrelacée** entrelace les séries en suivant les numéros de saison et d’épisode. **Anti-répétition** espace les rediffusions dans la limite des fichiers disponibles. Sauf en ordre existant ou chronologique strict, avec l’historique actif, **Privilégier les non vus** donne la priorité aux épisodes encore à découvrir.
+
+Le cadre sous **Rotation** montre jusqu’à huit titres de la chaîne avec leur numéro dans la liste d’origine. Ce n’est pas la position du direct : consultez **Grille TV** pour les horaires. Le réglage **Habillage** montre le nom ou le PNG de la chaîne avec la position et l’opacité choisies. Dans **Lecture et suivi**, essayez les sauts, le décalage audio et la reprise sur un exemple à 12 min 30. Les aperçus ne modifient pas la lecture. Le téléversement et la suppression du PNG sont immédiats.
+
+![Aperçus de la rotation, de l’habillage et de la reprise dans Chrome](images/policies.png)
 
 Les options suivantes sont désactivées au départ. Activez uniquement celles qui vous intéressent :
 
@@ -140,13 +148,15 @@ Toutes sont **désactivées au départ**. Cochez une fonction pour voir son effe
 | Détection des nouvelles vidéos | Médiathèque → Analyse | Double vérification automatique des changements. |
 | Commande vocale à distance | Système → Intégrations | Pilotage vocal facultatif après configuration du compte. |
 
-![Les quatre options de la page Affichage TV et leur mire de démonstration](images/options.png)
+![Affichage TV : bandeau, volume et réglages](images/options.png)
 
 ## 07 · Afficher un guide illustré
 
-Dans **Direct**, appuyez sur **Guide illustré**, ou utilisez la touche attribuée sur la télécommande. Le menu apparaît sur le téléviseur. La mosaïque apparaît directement si les illustrations sont prêtes. Si leur chargement dépasse 350 ms, une version texte permet de naviguer en attendant. Elle reste disponible si le rendu des images échoue. Le bouton **En cours** ouvre une autre vue : la liste des programmes par chaîne. Les flèches parcourent la mosaïque, **OK** ouvre la chaîne. Pour consulter ses épisodes sans zapper, placez-vous sur sa tuile puis appuyez sur **Épisodes**. Le menu se ferme après environ une minute sans interaction.
+Dans **Direct**, appuyez sur **Guide illustré**, ou utilisez la touche attribuée sur la télécommande. Le menu apparaît sur le téléviseur. La mosaïque apparaît directement si les illustrations sont prêtes. Si le premier rendu dépasse 350 ms ou si le chargement échoue, le guide reste en mode texte jusqu’à sa fermeture pour éviter d’alterner entre les deux présentations. Fermez puis rouvrez le guide pour réessayer la mosaïque. Le bouton **En cours** ouvre une autre vue : la liste des programmes par chaîne. Les flèches parcourent la mosaïque, **OK** ouvre la chaîne. Pour consulter ses épisodes sans zapper, placez-vous sur sa tuile puis appuyez sur **Épisodes**. Le menu se ferme après environ une minute sans interaction.
 
 La mosaïque adapte la taille des vignettes au nombre de chaînes : 2 × 2 pour quatre, 3 × 2 pour six. Le compteur indique la page. Les détails sous la sélection et la barre de progression utilisent les informations disponibles sur le lecteur.
+
+![Exemple Studio calculé avec le moteur de rendu de la TV et des vignettes de démonstration](images/guide-preview.png)
 
 ![Mosaïque TV avec les illustrations des six chaînes de démonstration](images/mosaique.png)
 
@@ -200,9 +210,9 @@ L’apprentissage concerne les codes de touches Linux d’un **récepteur dédi�
 
 **OK / Valider.** Dans **Lecteur → Télécommande**, cliquez sur **Écouter une touche**, appuyez sur un bouton libre, choisissez **OK / Valider** et cliquez sur **Enregistrer la touche**. Ne choisissez pas la touche de veille.
 
-**Guide TV et association.** Activez **Guide illustré** dans **Lecteur → Affichage TV**. Dans **Lecteur → Télécommande**, choisissez **Muet** (par défaut), **Info** ou **Désactivé**, puis **Enregistrer le raccourci**. Pendant la lecture, hors menus, maintenez la touche trois secondes puis relâchez pour ouvrir le Guide. Un appui bref sur Muet coupe ou rétablit le son. Seule la touche OK ouvre l’association ; une fois cet écran affiché, l’appui long valide le rôle. Sans bouton OK, affectez d’abord un bouton libre à **OK / Valider**. Si le récepteur émet plusieurs clics au lieu d’un maintien, affectez un bouton libre directement à **Guide illustré**.
+**Guide TV et association.** Activez **Guide illustré** dans **Lecteur → Affichage TV**. Dans **Lecteur → Télécommande**, choisissez **Muet** (par défaut), **Info** ou **Désactivé**, puis **Enregistrer le raccourci**. Pendant la lecture, hors menus, maintenez la touche trois secondes puis relâchez pour ouvrir le Guide. Un appui bref sur Muet coupe ou rétablit le son. En veille, le même appui long ouvre l’association. Sur l’écran de choix du rôle, il valide le choix. Si le récepteur émet plusieurs clics au lieu d’un maintien, affectez un bouton libre à **OK / Valider**.
 
-**Affectations** affiche une ligne par code reconnu, même sans personnalisation. Le filtre `keyboard_name_filter` sélectionne le récepteur ; il ne décrit pas ses boutons physiques. Une affectation **Studio** est prioritaire sur `input.key_overrides` (**YAML**), puis sur l’action **Par défaut**. Pour identifier un bouton sans le modifier, utilisez **Écouter une touche** et ne cliquez pas sur **Enregistrer la touche**.
+**Affectations** affiche une ligne par code reconnu, même sans personnalisation. « 0 Studio · 0 YAML · 57 par défaut » signifie que 57 codes clavier ont une action par défaut, pas que 57 boutons ont été détectés. Les associations bouton infrarouge → code clavier restent dans le récepteur programmable. **Afficher les codes par action** permet de les regrouper par fonction. Le filtre `keyboard_name_filter` sélectionne le récepteur ; il ne décrit pas ses boutons physiques. Une affectation **Studio** est prioritaire sur `input.key_overrides` (**YAML**), puis sur l’action **Par défaut**. Pour identifier un bouton sans le modifier, utilisez **Écouter une touche** et ne cliquez pas sur **Enregistrer la touche**.
 
 **Veille / réveil** suspend ou reprend la lecture sans éteindre la machine. Recherchez « veille » pour voir les codes associés. Avec le volume du lecteur, si `power_off_on_min_volume` est actif et `power_off_command` vide, appuyer de nouveau sur **Volume −** à zéro hors mode muet met aussi Studio en veille. Une commande d’arrêt système configurée localement peut changer ce comportement. **Quitter le lecteur** n’est pas une extinction de Linux.
 
@@ -222,9 +232,11 @@ Si **Écouter** est indisponible, contrôlez `keyboard_name_filter` ou `keyboard
 
 ## 11 · Régler l’image et les profils CRT
 
-Dans **Lecteur → Image**, choisissez **Sans CRT · couleurs d’origine**, **Tube doux**, **Arcade** ou **Cassette VHS**. Chaque profil règle les effets et les couleurs, sans toucher au format ni aux transitions. La mire est indicative : le téléviseur ne change qu’après **Enregistrer le brouillon**. **Cadrer en 4:3** conserve les proportions en ajoutant des bandes.
+Dans **Lecteur → Image**, choisissez **Sans CRT · couleurs d’origine**, **Tube doux**, **Arcade**, **Cassette VHS**, **Noir et blanc**, **Cinéma 35 mm**, **Dessin animé** ou **Télé portable**. Chaque profil règle les effets et les couleurs, sans toucher au format ni aux transitions. La mire est indicative : le téléviseur ne change qu’après **Enregistrer le brouillon**. **Cadrer en 4:3** conserve les proportions en ajoutant des bandes.
 
 La courbure et les coins dessinent le tube ; le vignettage assombrit les bords. Réglez séparément les lignes de balayage, les phosphores RVB, le halo, le flou, le grain et le décalage des couleurs. Ajustez ensuite luminosité, contraste, saturation, gamma et teinte. Pour un appareil peu puissant, commencez sans effet et montez progressivement. Désactiver le tube garde les valeurs.
+
+En haut de **Lecteur → Affichage TV**, l’écran réagit à la police, à la couleur du texte et des points de volume éteints, et au halo. Cliquez sur **Bandeau**, **Volume et message** ou **Zapper** pour tester les durées ; zéro seconde garde le bandeau ou le volume affiché. **Vue fixe** réunit le bandeau et le volume. Les guides sont générés avec le moteur TV et des programmes fictifs. L’animation des effets et les textes restent des simulations, pas des captures du téléviseur.
 
 Dans **Lecteur → Affichage TV**, choisissez la transition **Sans effet**, **Neige** ou **Parasites numériques**, sa durée et le maintien de l’image sans effet. Dans **Image**, **Réinitialiser aussi le format et les transitions** remet les effets, les couleurs, le cadrage et les transitions à leur valeur de départ dans le brouillon. Vérifiez les deux pages avant d’enregistrer.
 
@@ -240,13 +252,17 @@ Dans **Lecteur → Affichage TV**, choisissez la transition **Sans effet**, **Ne
 
 **Lecteur → Lecture.** Ajustez le cache en secondes et sa limite mémoire. Le préchargement du suivant concerne la reprise. La relance après blocage et l’intervalle de sauvegarde sont séparés. Dans **Médiathèque → Analyse**, **Inclure les sous-dossiers** et les extensions s’appliquent à toutes les chaînes. Vérifiez qu’aucune ne devient vide.
 
-**Système → Sauvegardes.** Après avoir enregistré ou abandonné le brouillon, **Restaurer la version précédente** remplace les chaînes, les horaires et les réglages enregistrés. Cette opération peut changer le programme en cours. Elle ne modifie ni le logiciel, ni les fichiers vidéo, ni les touches, ni les options TV, ni les clés.
+**Système → Sauvegardes → Configuration portable.** En administration, enregistrez le brouillon et les options TV puis choisissez **Exporter la configuration**. Sur le nouveau lecteur, préparez les médias et passez en veille. Avec **Importer et prévisualiser**, vérifiez les noms des chaînes et les options avant de confirmer. **Aperçu avant le dernier import** permet de revenir aux réglages d’avant l’import. Voir le [périmètre du transfert](MIGRATION.md).
+
+![Export et import des réglages Studio](images/backups.png)
+
+**Restaurer la version précédente** annule seulement une édition locale des chaînes, des horaires et des réglages du lecteur. Cette opération peut changer le programme en cours. Elle ne modifie ni le logiciel, ni les fichiers vidéo, ni les touches, ni les options TV, ni les clés.
 
 ![Lecteur : démarrage, cache et sauvegarde des positions](images/settings.png)
 
 ## 13 · Suivre la lecture et les nouvelles vidéos
 
-**Système → Diagnostic** se rafraîchit toutes les cinq secondes lorsque l’onglet est visible. **Actualiser** demande un relevé immédiat. Le haut indique l’émission et sa progression pendant la lecture. Cette consultation ne réveille pas le lecteur. Un tiret indique une mesure indisponible, pas une valeur nulle.
+**Système → Informations** se rafraîchit toutes les cinq secondes lorsque l’onglet est visible. **Actualiser** demande un relevé immédiat. Le haut indique l’émission et sa progression pendant la lecture. Cette consultation ne réveille pas le lecteur. Un tiret indique une mesure indisponible, pas une valeur nulle.
 
 **Bibliothèque** totalise les épisodes des chaînes : une vidéo partagée par plusieurs chaînes peut donc compter plusieurs fois. Comparez la définition, le format, le décodage, le tampon et les images perdues. Sur une source réseau qui saccade, comparez le même fichier en local avant d’augmenter le cache. Les capteurs disponibles dépendent de la carte et du système. **Montage externe** ne garantit pas que chaque NAS répond ; consultez **Stockage** pour le détail.
 
@@ -270,7 +286,7 @@ Les extraits reconnus, les sources hors ligne et les fiches déjà enregistrées
 
 **TMDB est facultatif.** Si une clé est présente, Studio essaie d’abord TMDB en français. En haut du **Catalogue**, ouvrez **TMDB · ajouter une clé API**. Avec un accès administrateur, saisissez la clé API v3 ou le jeton de lecture TMDB puis choisissez **Enregistrer la clé**. La valeur reste sur le lecteur et ne s’affiche plus. L’enregistrement ne vérifie pas la clé en ligne. **Retirer la clé** conserve les fiches. Si la clé est gérée par le système, elle est prioritaire et seul l’administrateur système peut la changer.
 
-Dans une fiche, choisissez **Rechercher sur TMDB**, vérifiez les critères à envoyer, puis sélectionnez un résultat. Contrôlez les champs et cliquez sur **Enregistrer la fiche**. Ouvrir une fiche ne lance pas de recherche. Sans activation des fiches automatiques, actualiser les dossiers ne fait aucune requête aux fournisseurs. Vous pouvez toujours renseigner les champs manuellement sur une box dont la base locale est disponible.
+Vérifiez le titre et l’année dans la fiche avant de cliquer sur **Rechercher sur TMDB**. La recherche part immédiatement. Cliquez sur un résultat pour remplir la fiche sans l’enregistrer. Contrôlez les champs et cliquez sur **Enregistrer la fiche**. Ouvrir une fiche ne lance pas de recherche. Sans activation des fiches automatiques, actualiser les dossiers ne fait aucune requête aux fournisseurs. Vous pouvez toujours renseigner les champs manuellement sur une box dont la base locale est disponible.
 
 ## 14 · Monter un NAS ou retrouver le disque USB
 

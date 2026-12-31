@@ -97,6 +97,7 @@ def run(tmp):
             def login():
                 page.fill('#key',a);page.click('#connect');page.wait_for_selector('#console')
             assert page.locator('#brand .stripes').is_visible()
+            assert 'maintenez Muet 3 secondes' in page.inner_text('#pairForm')
             assert page.locator('#pairForm').evaluate('e=>getComputedStyle(e).paddingLeft===getComputedStyle(document.getElementById("login")).paddingLeft')
             page.fill('#key',j);page.click('#connect');page.wait_for_selector('#remote')
             assert page.is_hidden('#quick') and page.is_hidden('#jump') and page.is_hidden('#remotePlus')
@@ -183,7 +184,36 @@ def run(tmp):
                 assert canvas.is_visible() and canvas.evaluate('c=>c.width===512 && c.height===288 && !!c.getAttribute("aria-label")')
                 def picture():
                     return canvas.evaluate('c=>c.toDataURL()')
-                original = picture()
+                def ready_picture():
+                    page.wait_for_selector('#featurePicture:not([aria-busy])')
+                    page.evaluate('() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))')
+                    return picture()
+                original = ready_picture()
+                assert canvas.bounding_box()['y'] < page.locator('#ui_font').bounding_box()['y']
+                original_font=page.input_value('#ui_font')
+                faces=set()
+                for font in ['DejaVu Sans','DejaVu Sans Mono','DejaVu Serif','VT323']:
+                    page.select_option('#ui_font',font);faces.add(ready_picture())
+                assert len(faces)==4
+                page.select_option('#ui_font',original_font)
+                for key in ['ui_color','ui_dim_color']:
+                    field=page.locator('#'+key);before=field.input_value()
+                    for color in ('#df4256',before):
+                        field.evaluate("(e,v)=>{e.value=v;e.dispatchEvent(new Event('input'))}",color)
+                        assert (picture()==original)==(color==before)
+                page.click('#ui_glow');assert picture()!=original
+                page.click('#ui_glow');assert picture()==original
+                for button in ['showBanner','showVolume','showZap']:
+                    page.click('#'+button);assert picture()!=original,button
+                page.click('#showStill');assert picture()==original
+                for field,button in [('channel_bug_seconds','showBanner'),('osd_duration','showVolume')]:
+                    value=page.input_value('#'+field)
+                    page.fill('#'+field,'0.5');page.click('#'+button)
+                    lit=picture();wait(680);assert picture()!=lit
+                    page.fill('#'+field,'0');page.click('#'+button)
+                    lit=picture();wait(680);assert picture()==lit
+                    page.fill('#'+field,value)
+                page.click('#showStill');assert picture()==original
                 assert len(original) > 4000
                 page.check('#feature_now_next')
                 assert picture() != original and app.local.features['now_next'] is False
@@ -193,7 +223,7 @@ def run(tmp):
                 for dest in ['programmes','analysis','image','sleep','integrations','display']:
                     tab(dest);page.wait_for_selector('#featureFields')
                     for box in page.locator('#featuresContent input').all():
-                        box.check();examples.add(picture())
+                        box.check();examples.add(ready_picture())
                         if box.get_attribute('id')=='feature_google_home':box.uncheck()
                 assert len(examples)==10 and original not in examples
                 assert not any(app.local.features.values()) and not page.locator('img.frame:visible').count()
@@ -206,7 +236,8 @@ def run(tmp):
                 assert 'Affichage TV' in dialogs[-1] and 'Chaînes' in dialogs[-1]
                 assert sum(app.local.features.values())==9 and not app.local.features['google_home']
                 assert page.is_enabled('#save') and 'Options TV' not in page.inner_text('#pendingSummary')
-                snapshot('options');page.select_option('#featureExample','');assert picture()==original
+                page.select_option('#featureExample','art_guide');ready_picture();snapshot('guide-preview')
+                page.click('#showStill');snapshot('options');page.select_option('#featureExample','');assert picture()==original
                 tab('soundtrack');assert page.input_value('#initial_volume')=='36'
                 page.click('#reload');assert 'Son et sous-titres' in dialogs[-1] and 'Lecture' in dialogs[-1]
                 page.wait_for_selector('#pendingSummary',state='hidden');assert page.is_disabled('#save')
@@ -240,6 +271,8 @@ def run(tmp):
                 assert 'Quitter le lecteur' in ir_row('KEY_ESC').inner_text() and not page.locator('#irAction option[value=quit]').count()
                 assert 'KEY_POWER' in page.inner_text('#irPower')
                 assert '3 s' in page.inner_text('#irPower') and '10 s' in page.inner_text('#irPower')
+                page.select_option('#irFilter','info');assert ir_row('KEY_F4').is_visible() and not ir_row('KEY_POWER').is_visible()
+                page.select_option('#irFilter','');assert ir_row('KEY_POWER').is_visible()
                 page.fill('#irSearch','KEY_F4');assert page.locator('.irLine:visible').count()==1
                 ir_row('KEY_F4').get_by_text('Modifier').click();assert page.input_value('#irAction')=='info'
                 page.fill('#irSearch','')
@@ -273,6 +306,13 @@ def run(tmp):
                 assert app.local.schedule[0]['episode'];snapshot('horaires')
                 for name in ['image','playback','information','storage','updates']:
                     tab(name)
+                    if name=='image':
+                        assert page.locator('[data-look]').count()==8
+                        looks=set()
+                        for look in ('mono','cinema','vivid','portable'):
+                            page.click('[data-look='+look+']');looks.add(page.locator('#picture').evaluate('e=>e.toDataURL()'))
+                        assert len(looks)==4
+                        page.click('#reload');page.wait_for_selector('[data-look=mono]')
                     if name=='storage':
                         page.locator('#storageContent').get_by_text('Montages détectés par le lecteur').wait_for()
                         assert 'Profils gérés' in page.inner_text('#storageContent')
@@ -319,7 +359,14 @@ def run(tmp):
                     assert not page.is_checked('#st-'+name)
                 for name in ('controls','budget','history','breaks','badge'):
                     page.check('#st-'+name)
+                assert page.is_visible('#stBadge .sampleMark:not([hidden])')
+                page.select_option('#st-corner','bl');assert page.get_attribute('#stBadge','data-corner')=='bl'
+                for mode in ('legacy','sequential','renew','balanced','blocks','chronological','antirepeat'):
+                    page.select_option('#st-mode',mode);page.wait_for_selector('#stSample .sampleItem')
+                    assert page.is_visible('#st-block')==(mode=='blocks')
+                    assert page.is_visible('#st-avoid')==(mode=='antirepeat')
                 page.select_option('#st-mode','renew');page.fill('#st-delay','150')
+                assert '+150 ms' in page.inner_text('#stWatch')
                 page.click('#stSave');page.wait_for_selector('#stSaved');snapshot('policies')
                 tab('remote');page.click('#ctl-pause');page.wait_for_selector('#ctl-pause[aria-pressed=true]')
                 page.click('#ctl-pause');page.wait_for_selector('#ctl-pause[aria-pressed=false]')
@@ -384,9 +431,24 @@ def run(tmp):
                                     assert page.input_value('#tmdbKey')=='' and probe not in page.content()
                                     assert not page.evaluate('s=>JSON.stringify([localStorage,sessionStorage]).includes(s)',probe)
                                     page.click('.mediaEdit');page.wait_for_selector('#mediaKind')
+                                    # Stub only the provider for this UI interaction. No external lookup or save.
+                                    ops=[];before=len(dialogs)
+                                    def provider(route):
+                                        request=route.request.post_data_json
+                                        ops.append(request['op'])
+                                        result=({'results':[{'id':7,'title':'Exemple local','date':'1999'}]}
+                                                if request['op']=='search' else {'fields':{'title':'Exemple local'}})
+                                        route.fulfill(json=result)
+                                    page.route('**/api/lookup',provider)
+                                    page.get_by_text('Rechercher sur TMDB',exact=True).click()
+                                    page.get_by_text('Exemple local · 1999',exact=True).click()
+                                    page.get_by_text('Exemple local · 1999',exact=True).wait_for(state='detached')
+                                    assert page.input_value('#media-title')=='Exemple local'
+                                    assert len(dialogs)==before and ops==['search','details']
+                                    page.unroute('**/api/lookup',provider)
                                     page.keyboard.press('Escape');page.wait_for_selector('#mediaDialog',state='detached')
                                     page.click('#tmdbClear');page.wait_for_selector('#tmdbClear',state='hidden')
-                                    assert not any(route=='lookup' for route,_ in seen)
+                                    assert sum(route=='lookup' for route,_ in seen)==len(ops)
                                     page.fill('#catalogueQuery','Exploration');assert 'Essai local' in page.inner_text('#catalogue')
                                     page.click('.mediaEdit');assert page.input_value('#media-year')=='1999'
                                     page.keyboard.press('Escape');page.wait_for_selector('#mediaDialog',state='detached')
@@ -399,6 +461,24 @@ def run(tmp):
                             if name=='soundtrack':
                                 assert page.input_value('#language')==app.local.studio.options['language']=='fr'
                         widths[lang,width]=layout
+                    if lang=='fr':
+                        tab('remote');page.click('#standby');page.wait_for_selector('#standby[aria-pressed=true]')
+                        tab('backups');page.wait_for_selector('#portableExport');snapshot('backups')
+                        with page.expect_download() as downloaded:
+                            page.click('#portableExport')
+                        source=downloaded.value.path().read_bytes()
+                        doc=json.loads(source)
+                        assert doc['format']=='nbx-studio-1' and 'logos' in doc and 'audio_device' not in doc['options']
+                        # Exercise the large transfer envelope on the real local bus.
+                        page.set_input_files('#portableFile',{'name':'studio.json','mimeType':'application/json','buffer':b' '*150000+source})
+                        page.wait_for_selector('#portableApply')
+                        rev=app.local.revision
+                        page.click('#portableApply');page.wait_for_selector('#portableUndo')
+                        assert app.local.revision==rev+1 and app.standby
+                        page.click('#portableUndo');page.wait_for_selector('#portableApply');page.click('#portableApply')
+                        page.wait_for_selector('#editStatus:has-text("Configuration importée")')
+                        assert app.local.revision==rev+2 and app.standby
+                        tab('remote');page.click('#standby');page.wait_for_selector('#standby[aria-pressed=false]')
                     page.click('#logout');page.wait_for_selector('#entry');assert page.locator('img.frame').count()==0
                     assert page.evaluate('Object.keys(localStorage)')==['nbx.ui.locale']
                 print('layout',{str(k):{n:x for n,x in v.items() if x} for k,v in widths.items()},flush=True)

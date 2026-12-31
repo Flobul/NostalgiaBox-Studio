@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -481,6 +482,94 @@ class TVTest(unittest.TestCase):
             self.step(0)
             overlay.update.assert_not_called()
             self.assertFalse(self.osd)
+
+    @contextmanager
+    def stalled_render(self):
+        import threading
+        from nostalgiabox import tv_art
+
+        release = threading.Event()
+        render = tv_art.render_page
+
+        def delayed(*args):
+            release.wait(3)
+            return render(*args)
+
+        with patch.object(tv_art, "render_page", delayed), \
+                patch("nostalgiabox.tv_osd.monotonic", return_value=10.0) as clock:
+            try:
+                yield clock
+            finally:
+                release.set()
+            self.finish_render()
+
+    @unittest.skipIf(Image is None, "Optional Pillow not installed")
+    def test_bitmap_survives_slow_progress_refresh_then_navigation(self):
+        overlay = self.image_mpv()
+        self.ch.air_times = {self.app._playing_path: 100}
+        self.key("GUIDE")
+        self.finish_render()
+        with self.stalled_render() as clock:
+            self.player.get_time_pos.return_value = 25.0
+            self.step(10)  # Actual automatic guide refresh, not a second key.
+            self.assertEqual(self.tv.page.selected.progress, 25)
+            clock.return_value += 2
+            self.step(2)
+            self.key("NAV_RIGHT")
+            clock.return_value += .4
+            self.step(.4)
+            self.player.set_overlay.assert_not_called()
+            overlay.remove.assert_not_called()
+        self.finish_render()  # most recent selection, not the stale refresh
+        self.assertEqual(overlay.update.call_count, 2)
+        self.player._mpv.create_image_overlay.assert_called_once()
+        self.key("BACK")
+        overlay.remove.assert_called_once()
+
+    @unittest.skipIf(Image is None, "Optional Pillow not installed")
+    def test_blocked_navigation_falls_back_once_and_discards_late_frame(self):
+        overlay = self.image_mpv()
+        self.key("GUIDE")
+        self.finish_render()
+        with self.stalled_render() as clock:
+            self.key("NAV_RIGHT")
+            clock.return_value += .6
+            self.key("NAV_RIGHT")
+            clock.return_value += .5
+            self.step(1.1)
+            self.assertIn("05 · Série 5", self.screen())
+        self.assertIn("05 · Série 5", self.screen())
+        self.assertIsNone(self.tv._menu.display._worker)  # no retry behind ASS
+        overlay.update.assert_called_once()
+        overlay.remove.assert_called_once()
+
+    @unittest.skipIf(Image is None, "Optional Pillow not installed")
+    def test_slow_first_bitmap_keeps_text_until_close_then_retries(self):
+        overlay = self.image_mpv()
+        with self.stalled_render() as clock:
+            self.key("GUIDE")
+            clock.return_value += .4
+            self.step(.4)
+            self.assertIn("Guide TV", self.screen())
+        self.assertIn("Guide TV", self.screen())
+        self.key("NAV_RIGHT")
+        self.assertIn("03 · Série 3", self.screen())
+        overlay.update.assert_not_called()
+        self.key("BACK")
+        self.key("GUIDE")
+        self.finish_render()
+        overlay.update.assert_called_once()
+        self.assertFalse(self.osd)
+
+    @unittest.skipIf(Image is None, "Optional Pillow not installed")
+    def test_fast_lists_do_not_flash_ass_on_open(self):
+        overlay = self.image_mpv()
+        for action in ("LIVE_GUIDE", "BROWSE"):
+            self.key(action)
+            self.finish_render()
+            self.key("BACK")
+        self.assertEqual(overlay.update.call_count, 2)
+        self.assertEqual(self.player.set_overlay.call_count, 0)
 
     @unittest.skipIf(Image is None, "Optional Pillow not installed")
     def test_bitmap_single_overlay_real_pixels_scaled_and_removed(self):

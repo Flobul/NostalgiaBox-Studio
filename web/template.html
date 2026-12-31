@@ -269,7 +269,7 @@
       <h1 id="welcome" data-i18n>Accéder au Studio</h1>
       <form id="pairForm" class="indexCard" method="post" autocomplete="off">
         <h2 data-i18n>Associer ce navigateur</h2>
-        <p data-i18n>Pendant la lecture, fermez les menus de la TV. Sur la télécommande, appuyez sur OK pour ouvrir l’association. Hors de cet écran, l’appui long ouvre le Guide TV si celui-ci est activé.</p>
+        <p data-i18n>TV allumée, hors des menus, appuyez sur OK pour ouvrir l’association. Sans touche OK, mettez le lecteur en veille, maintenez Muet 3 secondes puis relâchez (ou Info si vous avez changé le raccourci). En lecture, cet appui long ouvre le Guide TV.</p>
         <p data-i18n>Choisissez Télécommande ou Administration avec ↑ ↓ ou P+ / P−. Sur la même télécommande, validez avec OK ou maintenez la touche indiquée (Muet ou Info) 3 secondes, puis relâchez. Saisissez ici le code affiché sur la TV.</p>
         <label><span data-i18n>Nom du navigateur (libellé libre, pas un identifiant)</span>
           <input id="pairName" maxlength="40" placeholder="Ex. : Tablette du salon" autocomplete="off" required disabled>
@@ -313,7 +313,7 @@
           <button type="button" data-family="system" data-view="access" id="accessTab" aria-controls="access" hidden data-i18n>Accès</button>
           <button type="button" data-family="system" data-view="integrations" id="integrationsTab" aria-controls="integrations" hidden data-i18n>Intégrations</button>
           <button type="button" data-family="system" data-view="updates" id="updatesTab" aria-controls="updates" hidden data-i18n>Mises à jour</button>
-          <button type="button" data-family="system" data-view="information" id="informationTab" aria-controls="information" hidden data-i18n>Diagnostic</button>
+          <button type="button" data-family="system" data-view="information" id="informationTab" aria-controls="information" hidden data-i18n>Informations</button>
           <button type="button" data-family="system" data-view="backups" id="backupsTab" aria-controls="backups" hidden data-i18n>Sauvegardes</button>
           <button type="button" data-family="shows" data-view="epg" id="epgTab" aria-controls="epg" hidden data-i18n>Grille TV</button>
           <button type="button" data-family="shows" data-view="policies" id="policiesTab" aria-controls="policies" hidden data-i18n>Diffusion</button>
@@ -541,6 +541,9 @@ function openView(name){
   if(view==='infra'&&name!==view)cancelLearn();
   if(!leaveStation(name))return;
   resetNavigation();view=name;text('networkError','');
+  clearTimeout(previewTick);
+  $('editor').classList.toggle('hasDisplay',name==='display');
+  if(name==='display')$('editFields').before($('featuresContent'));else $('editFields').after($('featuresContent'));
   for(const id of editorPages)if(id!==view)$(id).replaceChildren();
   for(const k of pages)$(k).hidden=k!==name;
   $('maintenanceMsg').hidden=!['updates','storage'].includes(name);
@@ -612,6 +615,7 @@ function watchScan(){clearTimeout(scanTimer);if(!key)return;scanTimer=setTimeout
   }catch(e){if(!e.obsolete){if(data)data.scanning=false;controls();text('editError',e.message)}}
 },900)}
 async function rescan(){if(dirty||data.scanning)return;data.scanning=true;controls();text('scanNote',t('Recherche de vidéos…'));try{await api('rescan',{});watchScan()}catch(e){if(!e.obsolete){data.scanning=false;controls();text('editError',e.message)}}}
+__NBX_SAMPLES__
 __NBX_CONTROLS__
 async function play(c,e){if(actionPending||state.standby||dirty||!confirm(t('Lire « {title} » sur la TV dès maintenant ?',{title:e.title})))return;serial++;actionPending=true;controls();try{accept(await api('episode',{channel:c.number,episode:e.id}));text('editStatus',t('Lecture lancée : ')+e.title)}catch(ex){if(!ex.obsolete)text('editError',ex.message)}finally{actionPending=false;controls()}}
 
@@ -714,11 +718,13 @@ function drawInfo(s){
  facts(t('Appareil'),[[t('Modèle détecté'),m.board],[t('Allumé depuis'),clock(m.uptime)],[t('Lecteur actif depuis'),clock(s.elapsed)],[t('Température CPU'),withUnit(m.temperature,'°C')],[t('Charge à 1 min'),m.load],[t('RAM disponible'),m.ram?m.available+' / '+m.ram+t(' Mio'):null],[t('Stockage libre'),m.total?m.free+' / '+m.total+t(' Gio'):null]]),
  facts(t('Connexions'), [[t('Montage externe'),s.mounted?t('Détecté'):t('Aucun détecté')],[t('Signal Wi-Fi'),withUnit(m.signal,'dBm')],[t('Récepteur infrarouge'),({open:t('Ouvert par le lecteur'),detected:t('Détecté'),absent:t('Non détecté')})[s.flirc]],...Object.entries(s.inputs||{}).map(([k,v])=>[({keyboard:t('Clavier / IR'),cec:'HDMI-CEC',stdin:t('Console')})[k],v?t('Activé'):t('Désactivé')])]),
  facts(t('Versions'),[['NostalgiaBox',s.version],['Debian',m.debian],['Linux',m.kernel],['Python',s.python],['mpv',s.mpv],['FFmpeg',s.ffmpeg]]));
- if(!$('infoBody')){const b=block('stack');b.id='infoBody';info.replaceChildren(block('bar',E('h2','',t('Diagnostic')),btn(t('Actualiser'),refresh)),b)}
+ if(!$('infoBody')){const b=block('stack');b.id='infoBody';info.replaceChildren(block('bar',E('h2','',t('Informations')),btn(t('Actualiser'),refresh)),b)}
  $('infoBody').replaceChildren(now,hint(t('Relevé à {time} • Mise à jour toutes les 5 s sur cette page. « — » : mesure indisponible.',{time:s.clock})),board)
 }
 
-function update(k,v){draft.options[k]=v;change();if(view==='image'){cancelAnimationFrame(frame);frame=requestAnimationFrame(preview)}}
+function update(k,v){draft.options[k]=v;change();
+ if(view==='display')playDisplay(['transition','transition_duration','bridge_seconds'].includes(k)?'zap':k==='channel_bug_seconds'?'banner':k==='osd_duration'?'message':'');
+ if(view==='image'){cancelAnimationFrame(frame);frame=requestAnimationFrame(preview)}}
 function toggle(k,help){return flag(settingLabel(k),draft.options[k],v=>update(k,v),k,help)}
 function select(k,choices,detail,parse=v=>v){return label(settingLabel(k),pick(k,draft.options[k],choices,v=>update(k,parse(v))),detail)}
 function num(k,min,max,step=1,info=''){
@@ -765,7 +771,11 @@ function preview(){
 function drawImage(){
  const o=draft.options,canvas=mireCanvas('picture',t('Aperçu approximatif des réglages sur une mire'));
  const profiles=block('profiles');const kinds={plain:[t('Sans CRT · couleurs d’origine'),{crt_enabled:false}],soft:[t('Tube doux'),{crt_enabled:true,crt_scanlines:true,crt_curvature:.08,crt_corner_radius:.055,crt_vignette:.18,crt_scanline_intensity:.14,crt_glow:.1,crt_blur:.15}],
- arcade:[t('Arcade'),{crt_enabled:true,crt_scanlines:true,crt_curvature:.19,crt_vignette:.36,crt_scanline_intensity:.38,crt_phosphor_mask:true,crt_phosphor_intensity:.21,saturation:22,contrast:10}],cassette:[t('Cassette VHS'),{crt_enabled:true,crt_scanlines:true,crt_curvature:.06,crt_noise:.065,crt_blur:.5,crt_chromatic_aberration:.004,saturation:-20,brightness:5}]};
+ arcade:[t('Arcade'),{crt_enabled:true,crt_scanlines:true,crt_curvature:.19,crt_vignette:.36,crt_scanline_intensity:.38,crt_phosphor_mask:true,crt_phosphor_intensity:.21,saturation:22,contrast:10}],cassette:[t('Cassette VHS'),{crt_enabled:true,crt_scanlines:true,crt_curvature:.06,crt_noise:.065,crt_blur:.5,crt_chromatic_aberration:.004,saturation:-20,brightness:5}],
+  mono:[t('Noir et blanc'),{crt_enabled:false,saturation:-100,contrast:15,gamma:4}],
+  cinema:[t('Cinéma 35 mm'),{crt_enabled:true,crt_scanlines:false,crt_phosphor_mask:false,crt_noise:.025,crt_corner_radius:.025,crt_curvature:0,crt_vignette:.32,crt_glow:.04,crt_blur:.05,crt_chromatic_aberration:0,contrast:14,saturation:-12}],
+  vivid:[t('Dessin animé'),{crt_enabled:false,saturation:35,contrast:12,brightness:3}],
+  portable:[t('Télé portable'),{crt_enabled:true,crt_scanlines:true,crt_scanline_intensity:.25,crt_corner_radius:.15,crt_curvature:.28,crt_vignette:.44,crt_blur:.25,crt_noise:.04,crt_phosphor_mask:true,crt_phosphor_intensity:.12,saturation:-40}]};
  for(const [name,[title,values]] of Object.entries(kinds)){
    const b=btn(title,()=>{for(const k in o)if(k.startsWith('crt_')||colors.includes(k))o[k]=data.defaults[k];Object.assign(o,values);change();drawImage();text('editStatus',t('Profil « {title} » à enregistrer',{title}))});b.dataset.look=name;profiles.append(b)
  }
@@ -776,6 +786,67 @@ function drawImage(){
  slider('crt_curvature',0,.5,.005),slider('crt_corner_radius',0,.3,.005),slider('crt_vignette',0,1),toggle('crt_scanlines'),slider('crt_scanline_intensity',0,1),toggle('crt_phosphor_mask'),slider('crt_phosphor_intensity',0,1),slider('crt_glow',0,.6),slider('crt_blur',0,1),slider('crt_noise',0,.12,.005),slider('crt_chromatic_aberration',0,.01,.001)),
  sheet(t('Couleurs et lumière'),...colors.map(k=>slider(k,-100,100,1))));
  $('image').replaceChildren(E('h2','',t('Image et effets')),block('split',left,right));preview()
+}
+function portableSettings(){
+ const file=E('input'),preview=block('stack');
+ file.type='file';file.accept='.json,application/json';file.id='portableFile';file.hidden=true;
+ preview.id='portablePreview';preview.setAttribute('aria-live','polite');
+ async function run(op,selected){
+  if(locked||loading||featureBusy||!file.isConnected)return;
+  if(stale||pendingText()||featureLoading||data.scanning){
+   text('editError',t('Terminez les opérations et enregistrez ou abandonnez les brouillons avant le transfert.'));return;
+  }
+  const revision=data.revision,session=epoch;
+  if(op==='apply'&&!confirm(t('Remplacer les réglages, chaînes, logos, horaires, règles de diffusion, options TV et touches IR par cet aperçu ?')))return;
+  serial++;locked=true;controls();preview.replaceChildren();text('editError','');text('editStatus',t('Vérification…'));
+  try{
+   if(op==='export'){
+    const result=await api('portable',{op});
+    const a=E('a');a.download='nostalgiabox-studio.json';
+    a.href=URL.createObjectURL(new Blob([result.file],{type:'application/json'}));
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    text('editStatus',t('Téléchargement de la configuration lancé.'));return;
+   }
+   if(op==='apply'){
+    const result=await api('portable',{op,token:selected,confirm:true});
+    const fresh=await api('studio');
+    if(result.revision!==revision+1||fresh.revision!==result.revision)throw new Error(t('Configuration modifiée ailleurs. Rechargez avant de continuer.'));
+    extraFeatures=featureDraft=null;featureConflict=false;clearStation();ingest(fresh);accept(await api('state'));
+    text('editStatus',t('Configuration importée. Le lecteur reste en veille.'));return;
+   }
+   const request={op,revision};
+   if(op==='preview'){
+    if(selected.size>3584*1024)throw new Error(t('La sauvegarde dépasse 3,5 Mio.'));
+    try{request.file=new TextDecoder('utf-8',{fatal:true}).decode(await selected.arrayBuffer())}
+    catch{throw new Error(t('Sauvegarde Studio invalide ou incompatible.'))}
+    if(epoch!==session||!file.isConnected)return;
+   }
+   const d=await api('portable',request),yes=v=>v?t('Oui'):t('Non');
+   const apply=btn(t('Confirmer le remplacement'),()=>run('apply',d.token),'primary','portableApply');
+   const cancel=btn(t('Annuler'),()=>preview.replaceChildren());
+   preview.append(E('strong','',t('Aperçu · aucune modification')),
+    note(t('{n} chaîne(s) · {logos} logo(s) · {schedule} horaire(s) · {rules} règle(s) de diffusion · {keys} touche(s) IR',{...d,n:d.channels.length})),
+    hint(d.channels.map(channelLabel).join(' / ')),
+    hint(t('Réglages modifiés : {list}',{list:d.options.map(settingLabel).join(', ')||'—'})),
+    hint(t('Options TV activées : {list}',{list:d.features.map(settingLabel).join(', ')||'—'})),
+    hint(t('Historique : {history} · Temps d’écran limité : {budget} · Appui long : {hold}',{history:yes(d.history),budget:yes(d.budget),hold:actionLabel(d.pairing_hold)})),
+    hint(t('Aperçu valable deux minutes. Seuls les réglages précédant le dernier import pourront être rétablis ici.')),
+    block('buttons',apply,cancel));
+   if(d.features.includes('google_home'))preview.insertBefore(note(t('La commande vocale pourra se connecter avec les identifiants locaux.')),apply.parentElement);
+   text('editStatus','');apply.focus();
+  }catch(e){if(!e.obsolete){
+   text('editError',e.message);text('editStatus','');
+   if(op==='apply'&&(!e.status||e.status>=500)){stale=true;text('editStatus',t('Rechargez avant un nouvel enregistrement.'))}
+  }}finally{if(session===epoch){locked=false;controls();schedule()}}
+ }
+ file.onchange=()=>{const f=file.files[0];file.value='';if(f)run('preview',f)};
+ const undo=data.portable_previous?btn(t('Aperçu avant le dernier import'),()=>run('undo'),'','portableUndo'):null;
+ return sheet(t('Configuration portable'),
+  note(t('Exportez les chaînes, logos, horaires, réglages, règles de diffusion, options TV et touches IR de Studio. Gardez ce fichier privé : il contient des noms de dossiers.')),
+  hint(t('Sur le nouveau lecteur, préparez les mêmes dossiers, épisodes et jingles, puis passez en veille. Importez uniquement un fichier Studio de confiance (JSON, 3,5 Mio maximum).')),
+  hint(t('Les chemins, la sortie audio, les accès et les clés restent locaux. Les vidéos, les fiches du catalogue, l’historique, les positions de lecture et la programmation du récepteur ne sont pas transférés.')),
+  file,block('buttons',btn(t('Exporter la configuration'),()=>run('export'),'','portableExport'),
+    btn(t('Importer et prévisualiser'),()=>file.click(),'','portableImport'),undo),preview);
 }
 function drawSettings(){
  const root=$(view),o=draft.options,langs=[['fr',t('Français')],['en',t('Anglais')],['de',t('Allemand')],['it',t('Italien')],['es',t('Espagnol')]],
@@ -792,11 +863,12 @@ function drawSettings(){
  history=()=>sheet(t('Récupération'),note(data.previous?t('Revenir au dernier enregistrement remplace les réglages, chaînes et horaires actuels.'):t('Après le premier enregistrement, la version précédente sera disponible ici.')),btn(t('Restaurer la version précédente'),()=>save(true),'','restore'),hint(t('Les vidéos, les options TV, les touches, les clés d’accès et la maintenance ne sont pas concernées. Enregistrez ou abandonnez d’abord le brouillon.')));
  const sections={
   playback:()=>block('split',playSection(),perf()),
-  soundtrack:sound, sleep, backups:history, analysis:library,
+  soundtrack:sound, sleep, backups:()=>block('stack',portableSettings(),history()), analysis:library,
   integrations:()=>note(t('La clé de pilotage se configure sur le lecteur. Ne la communiquez pas au service vocal.')),
-  display:()=>block('split',ui(),sheet(t('Changement de chaîne'),select('transition',[['none',t('Sans effet')],['static',t('Neige')],['glitch',t('Parasites numériques')]]),slider('transition_duration',0,10,.1),slider('bridge_seconds',0,10,.1)))
+  display:()=>block('stack',ui(),sheet(t('Changement de chaîne'),select('transition',[['none',t('Sans effet')],['static',t('Neige')],['glitch',t('Parasites numériques')]]),slider('transition_duration',0,10,.1),slider('bridge_seconds',0,10,.1)))
  };
  root.replaceChildren(E('h2','',pageName(view)),sections[view]());
+ if(view==='display')playDisplay();
  if(view==='analysis'){const formats=root.querySelector('.chips');formats.id='formats';formats.tabIndex=-1}
 }
 for(const name of ['up','down','last','mute','info','standby'])$(name).addEventListener('click',()=>command(name));

@@ -9,6 +9,9 @@ from copy import copy
 
 from .channel import BroadcastSchedule, PlayRequest, natural_sort_key
 from .probe import DEFAULT_EPISODE_SECONDS
+from .playlist import ShuffleBag
+
+MODES = ("legacy", "sequential", "renew", "balanced", "blocks", "chronological", "antirepeat")
 
 _SEASON = re.compile(r"(?:saison|season|s)[ ._-]*(\d{1,3})", re.I)
 _EPISODE = re.compile(r"(?:s(\d{1,3})[ ._-]*e|(\d{1,3})x)(\d{1,4})", re.I)
@@ -35,6 +38,8 @@ def _keys(path):
 
 def _series_order(paths, mode, block):
     ordered = sorted((_keys(path), path) for path in paths)
+    if mode == "sequential":
+        return [path for _, path in ordered]
     if mode == "chronological":
         # Rank untagged files naturally within each show and season. Tagged
         # files retain their episode numbers even when episodes are missing.
@@ -63,10 +68,12 @@ def _series_order(paths, mode, block):
 
 def configure(channel, mode, block, avoid, seen):
     """Install a policy without consuming the channel's legacy shuffle stream."""
-    if (mode not in ("legacy", "renew", "balanced", "blocks", "chronological", "antirepeat")
+    if (mode not in MODES
             or type(block) is not int or not 1 <= block <= 10
             or type(avoid) is not int or not 0 <= avoid <= 50):
         raise ValueError("Invalid rotation options")
+    if mode == "sequential":
+        seen = ()  # Strict sequence takes precedence over viewing history.
     key = (mode, block, avoid, frozenset(seen)) if mode != "legacy" else None
     if key == channel._rotation_key:
         return
@@ -84,7 +91,7 @@ class _Rotation:
         self.seed = f"{channel.number}:{channel.config.path}:{mode}"
         self.base = list(channel.episodes)
         self.mode = mode
-        if mode in ("blocks", "balanced", "chronological"):
+        if mode in ("sequential", "blocks", "balanced", "chronological"):
             self.base = _series_order(self.base, mode, block)
         else:
             random.Random(self.seed).shuffle(self.base)
@@ -261,6 +268,25 @@ def _preview(channel):
     if ch.air_times is None:
         ch.air_times = {}  # never probe media from the guide
     return ch
+
+
+def sample(channel, mode, block, avoid, seen, limit=8):
+    """Example lap, not a forecast of the playhead. Never advance the live bag."""
+    if not channel.episodes:
+        return []
+    if mode != 'legacy':
+        return _Rotation(channel, mode, block, avoid,
+                         frozenset() if mode == 'sequential' else frozenset(seen)).order[:limit]
+    if channel._in_order:
+        return channel.episodes[:limit]
+    ch = _preview(channel)
+    ch._rotation = None
+    if ch.tune_in_mode == 'broadcast':
+        ch._broadcast = None
+        ch.tune_in(now=0)
+        return ch._broadcast._episodes[:limit]
+    bag = ShuffleBag(ch.episodes, ch._rng)
+    return [bag.next() for _ in range(min(limit, len(ch.episodes)))]
 
 
 def _duration(times, path):

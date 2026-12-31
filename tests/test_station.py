@@ -202,6 +202,8 @@ def test_logo_png_and_rejected_images(tmp_path,monkeypatch):
             buf=io.BytesIO();Image.new('RGBA',(width,50),'red').save(buf,'PNG')
             assert api(a,'logo',channel=n,png=base64.b64encode(buf.getvalue()).decode())[0]==code
         assert api(a)[1]['channels'][0]['logo']
+        code, result = api(a,'logo',channel=n)
+        assert code==200 and base64.b64decode(result['png']).startswith(b'\x89PNG')
         assert api(a,'logo',channel=n,png=None)[0]==200
         assert not api(a)[1]['channels'][0]['logo']
     finally:a.shutdown()

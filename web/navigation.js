@@ -133,7 +133,7 @@ const descriptions=()=>({
  integrations:t('Pilotage externe du lecteur'),
  updates:t('Consulter les versions du lecteur et du système'),
  information:t('Vérifier le lecteur, le réseau et les périphériques'),
- backups:t('Revenir à la configuration précédente')
+ backups:t('Exporter, importer ou restaurer la configuration')
 });
 let studioAccess=false;
 function resetStudioAccess(){
@@ -396,17 +396,16 @@ async function editMedia(ep,folder,apply){
    const provider=pick('mediaKind',fields.episode.value?'tv':'movie',[['movie',t('Film')],['tv',t('Série')]],()=>results.replaceChildren());
    const find=btn(t('Rechercher sur TMDB'),()=>transact(async()=>{
     const kind=provider.value,query=fields.title.value.trim(),year=fields.year.value,episode=kind==='tv'?fields.episode.value:'';
-    if(!confirm(t('Envoyer à TMDB uniquement ces critères : {q} ?',{q:[query,year,episode].join(' ')})))return;
     results.replaceChildren();const r=await api('lookup',{op:'search',kind,title:query,year});
     if(!r.results.length)results.append(hint(t('Aucun résultat.')));
     for(const entry of r.results)results.append(btn([entry.title,entry.date].join(' · '),()=>transact(async()=>{
      const match=await api('lookup',{op:'details',kind,id:entry.id,episode});
-     if(!dialog.open||!confirm(t('Remplir la fiche avec ce résultat ? Vérifiez-la avant de l’enregistrer.')))return;
+     if(!dialog.open)return;
      for(const [k,v] of Object.entries(match.fields))if(Object.hasOwn(fields,k))fields[k].value=v;
      if(match.image){image=match.image;display(image)}changed=true;results.replaceChildren();
     })));
    }));
-   form.append(block('buttons',provider,find),results,hint('This product uses the TMDB API but is not endorsed or certified by TMDB.'));
+   form.append(hint(t('La recherche transmet le titre et l’année à TMDB, puis le numéro d’épisode si nécessaire. Vérifiez la fiche avant de l’enregistrer.')),block('buttons',provider,find),results,hint('This product uses the TMDB API but is not endorsed or certified by TMDB.'));
   }else form.append(hint(t('TMDB non configuré. Les fiches automatiques fonctionnent aussi sans clé.')));
   const upload=E('input');upload.type='file';upload.accept='image/jpeg';
   upload.onchange=()=>transact(async()=>{

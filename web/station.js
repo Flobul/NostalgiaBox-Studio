@@ -96,10 +96,77 @@ function drawHistory(root,d,items){
  const next=btn(t('Voir la suite'),more);more();root.append(list,next);
 }
 
+function rotationHelp(){return {
+ legacy:t('Respecte le réglage de la chaîne : ordre de la liste ou mélange.'),
+ sequential:t('Une série à la fois, par saison puis épisode. Les autres fichiers suivent l’ordre naturel des noms (2 avant 10).'),
+ renew:t('Chaque fichier passe une fois par tour. Le mélange est renouvelé au tour suivant.'),
+ balanced:t('Un épisode de chaque série à tour de rôle : A1 → B1 → A2 → B2.'),
+ blocks:t('Plusieurs épisodes de suite par série. Par blocs de deux : A1 → A2 → B1 → B2.'),
+ chronological:t('Toutes les séries partagent la même chronologie : les épisodes 1, puis les 2, puis les 3 de la saison.'),
+ antirepeat:t('Le mélange espace deux passages du même fichier, dans la limite du nombre de titres disponibles.')
+}}
+function stationPreview(c,r,v){
+ const order=block('sampleOrder'),explain=note(''),caption=hint('');
+ const sample=block('sampleBox',explain,order,caption);sample.id='stSample';sample.setAttribute('aria-live','polite');
+ const screen=block('badgeScreen'),mark=E('span','sampleMark',c.name.slice(0,30)),picture=E('img','sampleMark');
+ picture.alt=c.name;picture.hidden=true;screen.append(mark,picture);screen.id='stBadge';
+ let imageReady=false,timer,seq=0;
+ function paint(){
+  mark.hidden=!r.badge||imageReady;picture.hidden=!r.badge||!imageReady;
+  screen.dataset.corner=r.corner;screen.style.setProperty('--alpha',Math.min(100,Math.max(1,r.opacity||1))/100);
+ }
+ if(c.logo)stationRequest('logo',{channel:c.number}).then(({png})=>{
+  if(!png||!screen.isConnected)return;
+  picture.onload=()=>{imageReady=true;paint()};picture.src='data:image/png;base64,'+png;
+ }).catch(e=>{if(screen.isConnected)stationError(e)});
+ function update(k){
+  paint();
+  if(k&&!['mode','block','avoid','history','unseen'].includes(k))return;
+  const requestId=++seq;clearTimeout(timer);order.replaceChildren();caption.textContent='';
+  explain.textContent=rotationHelp()[r.mode];
+  const params={channel:c.number,mode:r.mode,block:r.block,avoid:r.avoid,unseen:!!(v.history&&r.unseen)};
+  if(!Number.isInteger(r.block)||r.block<1||r.block>10||!Number.isInteger(r.avoid)||r.avoid<0||r.avoid>50)return;
+  caption.textContent=t('Chargement…');
+  timer=setTimeout(async()=>{
+   if(!sample.isConnected)return;
+   try{
+    const d=await stationRequest('sample',params);
+    if(!sample.isConnected||requestId!==seq)return;
+    if(!d.total){caption.textContent=t('Aucune vidéo sur cette chaîne.');return}
+    for(const i of d.items){
+     const row=block('sampleItem',E('b','',String(i.number)),E('bdi','',i.title||i.file));
+     row.title=i.file;order.append(row);
+    }
+    caption.textContent=(r.mode==='legacy'?(d.shuffle?t('Mélange activé. '):t('Mélange désactivé. ')):'')+
+     t('Exemple sur {total} vidéos : les numéros renvoient à la liste de la chaîne. Le direct et la reprise peuvent démarrer ailleurs.',{total:d.total});
+   }catch(e){if(!e.obsolete&&requestId===seq)caption.textContent=e.message}
+  },120);
+ }
+ return {sample,screen,update};
+}
+function watchExample(box,v){
+ const p=E('progress');p.max=1800;p.value=750;
+ const jump=Number.isFinite(v.jump)?v.jump:0;
+ const trail=block('sampleTrack',E('b','',t('Exemple · épisode 3')),E('span','','12:30 / 30:00'),p);
+ box.replaceChildren(trail);
+ if(v.controls)box.append(block('chips',E('span','','−'+jump+' s → '+clock(750-jump)),E('span','','+'+jump+' s → '+clock(750+jump)),E('span','',t('Audio')+' '+(v.delay>0?'+':'')+(v.delay||0)+' ms')));
+ else box.append(hint(t('Commandes désactivées : aucun saut ni décalage audio.')));
+ box.append(note(v.history?t('Après une pause, « Continuer à regarder » permettra de reprendre à 12:30.'):t('Suivi désactivé : pas de progression enregistrée dans l’historique.')));
+}
 function drawPolicies(d,saved=false){
+ let example;
+ const watch=block('sampleBox');watch.id='stWatch';watchExample(watch,d.values);
+ function illustrate(k){
+  example?.update(k);watchExample(watch,v);
+  if(!example)return;
+  const r=v.channels[stChannel],mode=r.mode;
+  single.querySelector('#st-block').closest('label').hidden=mode!=='blocks';
+  single.querySelector('#st-avoid').closest('label').hidden=mode!=='antirepeat';
+  single.querySelector('#st-unseen').closest('label').hidden=['sequential','legacy'].includes(mode);
+ }
  const root=$('policies'),v=clone(d.values),status=note(''),body=E('fieldset','stack'),single=block('stack');
  status.setAttribute('role','status');
- function edit(model,k,x){model[k]=x;stDirty=true;status.removeAttribute('id');status.textContent=t('Modifications non enregistrées');syncNavigation()}
+ function edit(model,k,x){model[k]=x;illustrate(k);stDirty=true;status.removeAttribute('id');status.textContent=t('Modifications non enregistrées');syncNavigation()}
  const check=(o,k,title,detail)=>flag(title,o[k],x=>edit(o,k,x),'st-'+k,detail),
  field=(o,k,title,min,max)=>label(title,input(min==null?(k==='reset'?'time':'text'):'number','st-'+k,o[k],(x,el)=>edit(o,k,min==null?x.trim():el.valueAsNumber),min==null?{required:true}:{required:true,min,max,step:1})),
  select=(o,k,title,options)=>label(title,pick('st-'+k,o[k],options,x=>edit(o,k,x)));
@@ -115,9 +182,10 @@ function drawPolicies(d,saved=false){
    if(f.size>67500){logo.textContent=t('Image trop volumineuse.');return}
    const reader=new FileReader();reader.onload=()=>sendLogo(reader.result.split(',')[1]);reader.readAsDataURL(f);
   };
+  example=stationPreview(c,r,v);
   single.replaceChildren(sheet(channelLabel(c),select(r,'mode',t('Rotation'),[
-   ['legacy',t('Ordre existant')],['renew',t('Aléatoire renouvelé')],['balanced',t('Rotation équilibrée')],
-   ['blocks',t('Par blocs')],['chronological',t('Chronologique mélangé')],['antirepeat',t('Anti-répétition')]]),
+   ['legacy',t('Ordre existant')],['sequential',t('Ordre chronologique')],['renew',t('Aléatoire renouvelé')],['balanced',t('Rotation équilibrée')],
+   ['blocks',t('Par blocs')],['chronological',t('Chronologie entrelacée')],['antirepeat',t('Anti-répétition')]]),example.sample,
    block('split',field(r,'block',t('Épisodes par bloc'),1,10),field(r,'avoid',t('Épisodes à éviter'),0,50)),
    check(r,'unseen',t('Privilégier les non vus'),t('Avec historique et rotation personnalisée.'))),
    sheet(t('Publicités et jingles'),check(r,'breaks',t('Coupures personnalisées'),t('Sinon, le réglage général des interludes reste applicable.')),
@@ -125,10 +193,11 @@ function drawPolicies(d,saved=false){
    block('split',field(r,'every',t('Tous les X épisodes'),1,100),field(r,'count',t('Nombre maximal de clips'),1,12),
    field(r,'minimum',t('Durée cible minimale (s)'),0,300),field(r,'maximum',t('Durée limite (s)'),1,300)),
    select(r,'folder',t('Dossier sous _breaks'),choices(d.folders)),select(r,'intro',t('Jingle d’ouverture'),choices(d.clips)),select(r,'outro',t('Jingle de fermeture'),choices(d.clips))),
-   sheet(t('Habillage'),check(r,'badge',t('Afficher le logo ou le nom')),
+   sheet(t('Habillage'),example.screen,check(r,'badge',t('Afficher le logo ou le nom')),
    block('split',select(r,'corner',t('Position'),[['tl',t('Haut gauche')],['tr',t('Haut droite')],['bl',t('Bas gauche')],['br',t('Bas droite')]]),field(r,'opacity',t('Opacité (%)'),1,100)),
    label(t('Logo PNG · 640 × 360 max. · 67 ko · envoi immédiat'),upload),logo,
    c.logo?btn(t('Supprimer le logo'),()=>{if(confirm(t('Supprimer le logo ?')))sendLogo(null)}):null));
+  illustrate();
  }
  if(d.channels.length){
   const n=d.channels.some(c=>c.number===stChannel)?stChannel:d.channels[0].number;
@@ -140,7 +209,7 @@ function drawPolicies(d,saved=false){
  const left=note(clock(d.remaining));left.id='stRemaining';
  body.append(sheet(t('Lecture et suivi'),check(v,'controls',t('Commandes de lecture'),t('Direct et touches à associer dans Télécommande. En diffusion continue, revenir sur la chaîne rejoint le direct.')),
   block('split',field(v,'jump',t('Saut (s)'),1,600),field(v,'delay',t('Décalage audio (ms)'),-5000,5000)),
-  check(v,'history',t('Historique local et reprise'))),
+  check(v,'history',t('Historique local et reprise')),watch),
   sheet(t('Temps d’écran'),check(v,'budget',t('Limiter le temps de visionnage')),
    block('split',field(v,'weekday',t('Semaine (min/jour)'),0,1440),field(v,'weekend',t('Week-end (min/jour)'),0,1440),
     field(v,'reset',t('Remise à zéro')),field(v,'warning',t('Avertir avant (min)'),0,60)),

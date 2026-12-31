@@ -298,13 +298,14 @@ class TVApp:
             self._toggle_standby()
             return
 
-        # While in standby, ignore everything except POWER/QUIT (handled above).
+        # A scoped physical receiver may pair in standby without waking the
+        # player. Playback, volume and channel controls remain disabled.
+        if self.local and self.local.studio and self.local.pairing.handle(event):
+            return  # A deferred IR press must not discard a typed channel.
         if self.standby:
             return
 
         if self.local and self.local.studio:
-            if self.local.pairing.handle(event):
-                return  # A deferred IR press must not discard a typed channel.
             from .station import CONTROL
             if action is not None and action.name.lower() in CONTROL:
                 try:

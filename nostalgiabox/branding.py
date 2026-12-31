@@ -50,7 +50,18 @@ class Branding:
 
     def logo_request(self,d):
         n=d.get('channel')
-        if type(n)!=int or not self.a.lineup.has_number(n) or set(d)!={'op','channel','png'}:
+        if type(n)!=int or not self.a.lineup.has_number(n):
+            return 400,{}
+        if set(d)=={'op','channel'}:
+            try:
+                with self.logo_file(n).open('rb') as f:
+                    png = f.read(80001)
+            except FileNotFoundError:
+                return 200,{'png':None}
+            if len(png)>80000 or not png.startswith(b'\x89PNG\r\n\x1a\n'):
+                return 400,{}
+            return 200,{'png':base64.b64encode(png).decode('ascii')}
+        if set(d)!={'op','channel','png'}:
             return 400,{}
         path=self.logo_file(n)
         if d['png'] is None:
@@ -70,6 +81,7 @@ class Branding:
             atomic(path,buf.getvalue())
         else:
             return 400,{}
+        self.logo_revision = getattr(self, 'logo_revision', 0) + 1
         self.clear_badge()
         return 200,{}
 

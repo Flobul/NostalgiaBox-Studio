@@ -9,6 +9,7 @@ from .branding import Branding
 from .local_tv import atomic, read_json
 from .programming import Programming
 from .viewing import Viewing
+from .rotation import MODES, sample
 
 CONTROL = ('pause', 'skip_forward', 'skip_back', 'restart_episode', 'next_episode', 'previous_episode', 'audio_plus', 'audio_minus')
 log = logging.getLogger(__name__)
@@ -18,7 +19,6 @@ DEFAULT = dict(controls=False, jump=15, delay=0, history=False, budget=False,
 CHANNEL = dict(mode='legacy', block=2, avoid=5, unseen=False, breaks=False, suppress=False,
                every=1, minimum=0, maximum=90, count=2, folder='', intro='', outro='',
                badge=False, corner='tr', opacity=70)
-MODES = ('legacy','renew','balanced','blocks','chronological','antirepeat')
 CLOCK = r'(?:[01]\d|2[0-3]):[0-5]\d'
 
 
@@ -88,6 +88,8 @@ class Station(Viewing, Branding, Programming):
             return self.timetable(d)
         if op=='search' and len(d)==2:
             return self.search(d.get('q'))
+        if op=='sample':
+            return self.preview(d)
         if op=='logo':
             return self.logo_request(d)
         if op in ('history','mark','resume','purge'):
@@ -118,6 +120,24 @@ class Station(Viewing, Branding, Programming):
         elif op != 'read' or len(d)!=1:
             return 400,{}
         return 200,self.view()
+
+    def preview(self, d):
+        if (set(d) != {'op','channel','mode','block','avoid','unseen'}
+                or type(d['channel']) is not int or d['mode'] not in MODES
+                or type(d['block']) is not int or not 1 <= d['block'] <= 10
+                or type(d['avoid']) is not int or not 0 <= d['avoid'] <= 50
+                or type(d['unseen']) is not bool):
+            return 400, {}
+        ch = next((ch for ch in self.a.lineup if ch.number == d['channel']), None)
+        if ch is None:
+            return 400, {}
+        seen = {p for p in ch.episodes if d['unseen'] and self.v['history'] and
+                self.items.get(self.s.media.paths.get(p), {}).get('seen')}
+        order = sample(ch, d['mode'], d['block'], d['avoid'], seen)
+        numbers = {p:i for i,p in enumerate(ch.episodes, 1)}
+        items = [dict(number=numbers[p], title=self.s.media.label(p)[:90], file=p.name[:140])
+                 for p in order]
+        return 200, dict(items=items, total=len(ch.episodes), shuffle=not ch._in_order)
 
     def view(self):
         v = deepcopy(self.v)

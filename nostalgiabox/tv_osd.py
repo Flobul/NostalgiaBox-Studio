@@ -232,17 +232,17 @@ class MenuOverlay:
         self._text = False
         self._worker = None
         self._wanted = None
-        self._disabled = False
+        self._focus = None
+        self._fallback_at = None
 
     def show(self, page, root):
-        # Coalesce navigation: at most one running job and one desired page.
-        # Give the first mosaic a chance to appear without flashing the text menu.
-        # Repeated key presses must not postpone the fallback on a slow share.
-        if self._wanted is None:
-            self._fallback_at = monotonic() + (0.35 if self._image is None and page.kind == "art_guide" else 0.12)
+        # A progress/metadata refresh can keep the current bitmap indefinitely.
+        # Bound the wait for a new selection, even under continuous navigation.
+        if self._focus == (page.kind, page.cursor):
+            self._fallback_at = None
+        elif self._fallback_at is None:
+            self._fallback_at = monotonic() + (0.35 if self._image is None else 1.0)
         self._wanted = (page, root)
-        if self._text or (self._image is None and page.kind != "art_guide"):
-            self._show_text(page)
         self.tick()
 
     def tick(self):
@@ -254,10 +254,8 @@ class MenuOverlay:
         page, _ = self._wanted
         try:
             mpv = getattr(self.player, "_mpv", None)
-            if self._disabled or mpv is None:
-                if not self._text:
-                    self._show_text(page)
-                self._wanted = None
+            if self._text or mpv is None:
+                self._show_text(page)
                 return
             if self._worker is None:
                 # Identity, not equality: a closed and reopened page may look identical.
@@ -268,21 +266,22 @@ class MenuOverlay:
                     if self._image is None:
                         self._image = mpv.create_image_overlay()
                     self._image.update(frame, pos=pos)
+                    self._focus = (page.kind, page.cursor)
+                    self._fallback_at = None
                     self._wanted = None
-                    self._clear_text()
                     return
                 next_job = _Render(self._wanted, _display_size(mpv))
                 next_job.start()
                 self._worker = next_job
-            if not self._text and monotonic() >= self._fallback_at:
+            if self._fallback_at is not None and monotonic() >= self._fallback_at:
                 self._show_text(page)
         except Exception:
             log.debug("Bitmap menu unavailable, using ASS", exc_info=True)
-            self._wanted = None
-            self._disabled = True
             self._show_text(page)
 
     def _show_text(self, page):
+        # Commit to ASS until close: never swap back when a late job finishes.
+        self._wanted = None
         self._remove_image()
         self._text = True
         self.player.set_overlay(MENU, ass_page(page), WIDTH, HEIGHT)
@@ -301,7 +300,7 @@ class MenuOverlay:
             self._text = False
 
     def clear(self):
+        self._focus = self._fallback_at = None
         self._wanted = None
-        self._disabled = False
         self._remove_image()
         self._clear_text()

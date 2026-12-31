@@ -62,55 +62,111 @@ async function showExtra(name){
  }catch(e){if(!e.obsolete)root.replaceChildren(E('p','notice',e.message))}
 }
 // Local examples only: no TV command, screenshot, programme lookup or voice connection.
-function previewFeature(canvas,id){
- const g=canvas.getContext('2d'),{width:w,height:h}=canvas;
- g.save();
- paintMire(g,{ui_color:'#21413e',ui_glow:false});
- const rect=(x,y,width,height,color)=>{g.fillStyle=color;g.fillRect(x,y,width,height)};
- const line=(s,x,y,size,color='#fffae7',width=440)=>{
-  g.fillStyle=color;g.font=`bold ${size}px sans-serif`;g.fillText(s,x,y,width);
- };
- const mint='#9be4ce',gold='#ffce86',dark='#11282afa';
- const shows=[t('Le grand départ'),t('Tous à bord'),t('Le passage')];
- const stations=[t('Horizons'),t('Les Planètes'),t('Récits de voyage')];
- if(id==='art_guide'||id==='live_guide'||id==='episode_browser'){
-  rect(0,0,w,h,'#101e24aa');rect(22,31,468,226,dark);
-  const grid=id==='art_guide',episodes=id==='episode_browser';
-  line(grid?t('Guide TV'):episodes?t('Épisodes · Horizons'):t('À l’antenne'),42,68,24);
-  stations.forEach((s,i)=>{
-   if(grid){
-    const x=42+i*146;
-    if(!i)rect(x-4,86,143,108,gold);
-    rect(x,90,135,100,['#226c68','#92553d','#3a587c'][i]);
-    line(pad(i+1),x+12,137,32);line(s,x+12,174,16,'#fff',111);
-   }else{
-    const y=85+42*i;
-    rect(42,y,428,37,i?'#203c40':'#f9cc87');
-    line(episodes?`0${i+1}   ${shows[i]}`:s,53,y+25,17,i?'#fff':dark);
-    if(!episodes)line(shows[i],255,y+25,16,i?mint:dark,200);
+// Demonstration frames: same renderer as the TV. No screen capture or remote assets.
+const tvFrames=new Map();
+function tvImage(source,canvas){
+ let image=tvFrames.get(source);
+ if(!image){image=new Image();tvFrames.set(source,image);image.src=source}
+ if(image.complete&&image.naturalWidth)return image;
+ canvas.setAttribute('aria-busy','true');
+ image.onload=()=>{if(canvas.isConnected)previewFeature(canvas,$('featureExample').value)};
+ return null;
+}
+function demoScene(g,old=false){
+ const sky=g.createLinearGradient(0,0,0,720);
+ sky.addColorStop(0,old?'#293d56':'#101d35');sky.addColorStop(.64,old?'#cb8977':'#44898d');sky.addColorStop(1,'#17243b');
+ g.fillStyle=sky;g.fillRect(0,0,1280,720);
+ g.fillStyle=old?'#fff5ce':'#ffd691';g.beginPath();g.arc(old?880:345,310,88,0,2*Math.PI);g.fill();
+ for(let j=0;j<3;j++){
+  g.fillStyle=['#31516b','#1d3d51','#0f2333'][j];g.beginPath();g.moveTo(0,720);
+  for(let i=0;i<17;i++)g.lineTo(i*80,388+j*80+Math.sin(j*4+i*.8)*61+Math.cos(i*5)*22);
+  g.lineTo(1280,720);g.fill();
+ }
+}
+function displayDemo(g,canvas,elapsed,action){
+ const o=draft?.options;if(!o)return;
+ const noEffect=o.transition==='none',duration=Number(noEffect?o.bridge_seconds:o.transition_duration)||0;
+ const switching=action==='zap'&&elapsed<duration,delay=action==='zap'&&noEffect?duration:0;
+ demoScene(g,switching&&noEffect);
+ if(switching&&!noEffect){
+  const seed=Math.floor(elapsed*12),glitch=o.transition==='glitch';
+  if(glitch){
+   for(let y=0;y<720;y+=28){
+    const dx=Math.round(90*Math.sin(y+seed));g.drawImage(canvas,0,y*.4,512,11,dx,y,1280,28);
+    g.fillStyle=y%84?'#42f2f331':'#ff396e66';g.fillRect(0,y,1280,9);
    }
-  });
-  line(t('OK   Sélectionner      Retour   Fermer'),42,235,15,mint);
- }else if(id){
-  if(id==='crt_remote'){
-   for(let y=0;y<h;y+=3)rect(0,y,w,1,'#0a142879');
-   const shade=g.createRadialGradient(w/2,h/2,80,w/2,h/2,284);
-   shade.addColorStop(0,'#0000');shade.addColorStop(1,'#090f1bc4');rect(0,0,w,h,shade);
+  }else{
+   const noise=g.createImageData(256,144);
+   for(let i=0;i<noise.data.length;i+=4){
+    const n=(Math.imul(i+seed*119,1597334677)>>>21)&255;
+    noise.data.set([n,n,n,255],i);
+   }
+   const tmp=E('canvas');tmp.width=256;tmp.height=144;tmp.getContext('2d').putImageData(noise,0,0);
+   g.imageSmoothingEnabled=false;g.drawImage(tmp,0,0,1280,720);g.imageSmoothingEnabled=true;
   }
-  const samples={
-   now_next:[t('EN COURS   ')+shows[0],t('À SUIVRE   ')+shows[1]],
-   intermissions:[t('INTERLUDE'),t('Jingle entre deux épisodes')],
-   crt_remote:[t('IMAGE'),t('Tube doux')],
-   bedtime:[t('VEILLE'),t('À la fin du programme')],
-   mixed_channels:[t('PROGRAMMES'),t('Chaîne mixte · Horizons + Les Planètes')],
-   auto_scan:[t('BIBLIOTHÈQUE'),t('Nouvelles vidéos · double vérification')],
-   google_home:[t('COMMANDE VOCALE'),t('« Mets la chaîne 2 »')]
+ }
+ const channel=action!=='message'&&elapsed>=delay&&(!o.channel_bug_seconds||elapsed-delay<o.channel_bug_seconds);
+ const volume=(!action||action==='message')&&(!o.osd_duration||elapsed<o.osd_duration);
+ const mask=tvImage(tvSamples[o.ui_font],canvas);
+ if(mask){
+  const flat=E('canvas');flat.width=1280;flat.height=720;
+  const a=flat.getContext('2d');a.drawImage(mask,0,0);a.globalCompositeOperation='source-in';a.fillStyle=o.ui_color;a.fillRect(0,0,1280,720);
+  const glyph=(x,y,w,h)=>{
+   g.shadowColor=o.ui_glow?o.ui_color:'#000';g.shadowBlur=o.ui_glow?8:2;
+   g.drawImage(flat,x,y,w,h,x,y,w,h);g.shadowBlur=0;
   };
-  const [first,second]=samples[id];
-  rect(22,190,468,78,dark);rect(22,190,5,78,gold);
-  line(first,44,219,17,mint);line(second,44,249,21);
+  if(channel)glyph(701,0,579,250);
+  if(volume)glyph(0,510,700,110);
+  if(action==='message'&&volume)glyph(570,0,130,150);
+ }
+ if(volume){
+  for(let i=0;i<20;i++){
+   const x=271+i*38;
+   if(i<14){g.fillStyle=o.ui_color;g.fillRect(x,629,16,48)}
+   else{g.fillStyle=o.ui_dim_color;g.beginPath();g.arc(x+8,653,6,0,Math.PI*2);g.fill()}
+  }
+ }
+ return switching||channel&&o.channel_bug_seconds>0||volume&&o.osd_duration>0;
+}
+let previewTick;
+function previewFeature(canvas,id){
+ clearTimeout(previewTick);
+ canvas.removeAttribute('aria-busy');
+ const g=canvas.getContext('2d');g.save();g.scale(canvas.width/1280,canvas.height/720);
+ const redraw=()=>{if(canvas.isConnected&&view==='display')previewFeature(canvas,id)};
+ if(!id&&view==='display'){
+  const action=canvas.dataset.event||'',elapsed=action?(performance.now()-Number(canvas.dataset.begin))/1000:0;
+  const active=displayDemo(g,canvas,elapsed,action);
+  if(active&&action)previewTick=setTimeout(redraw,85);
+ }else if(['art_guide','live_guide','episode_browser'].includes(id)){
+  const key=id+(featureDraft.episode_browser&&id!=='episode_browser'?'_browse':'');
+  const frame=tvImage(tvSamples[locale][key],canvas);
+  g.fillStyle='#0c1628';g.fillRect(0,0,1280,720);
+  if(frame)g.drawImage(frame,0,0,1280,720);
+ }else if(!id){g.restore();g.save();paintMire(g,{ui_color:'#21413e',ui_glow:false})}
+ else{
+  demoScene(g);
+  const sample={now_next:[['EN COURS',t('Le grand départ')],['À SUIVRE',t('Tous à bord')]],
+   bedtime:[['VEILLE','À la fin du programme'],['ANNULER','Rappuyez sur Coucher']],
+   crt_remote:[['IMAGE','Tube doux']],intermissions:[[t('INTERLUDE'),t('Jingle entre deux épisodes')]],
+   mixed_channels:[[t('PROGRAMMES'),t('Chaîne mixte · Horizons + Les Planètes')]],
+   auto_scan:[[t('BIBLIOTHÈQUE'),t('Nouvelles vidéos · double vérification')]],
+   google_home:[[t('COMMANDE VOCALE'),t('« Mets la chaîne 2 »')]]}[id];
+  const h=sample.length*47+22,y=665-h;
+  g.fillStyle='#101b31';g.fillRect(204,y,872,h);g.fillStyle='#57f9b8';g.fillRect(204,y,8,h);
+  g.textBaseline='top';g.textAlign='left';
+  sample.forEach(([label,title],i)=>{
+   const top=y+13+47*i;
+   g.font='bold 26px monospace';g.fillStyle='#57f9b8';g.fillText(label,232,top+3,173);
+   g.font='bold 32px monospace';g.fillStyle='#fff6f1';g.fillText(title,420,top,632);
+  });
  }
  g.restore();
+}
+function playDisplay(action=''){
+ const canvas=$('featurePicture');if(view!=='display'||!canvas)return;
+ $('featureExample').value='';canvas.dataset.event=action;canvas.dataset.begin=performance.now();
+ previewFeature(canvas,'');
 }
 // These ten switches use a different endpoint and revision than the Studio draft.
 let featureDraft=null,featureLoading=false,featureConflict=false;
@@ -171,24 +227,32 @@ function drawFeatures(saved=false){
   scope.textContent=featureConflict?t('Rechargez les options TV avant de continuer.'):featureDirty()?t('Options TV à appliquer : {pages}',{pages:featureScope()}):t('Enregistrement indépendant du brouillon.');
  }
  const canvas=mireCanvas('featurePicture',t('Mire indicative des options TV'));
- const example=pick('featureExample','',[],id=>previewFeature(canvas,id));
+ const display=view==='display';
+ const example=pick('featureExample','',[],id=>{canvas.dataset.event='';previewFeature(canvas,id)});
  function redraw(preferred){
   const enabled=featureList.filter(([id])=>values[id]);
-  example.replaceChildren(new Option(t('Mire seule'),''),...enabled.map(([id,title])=>new Option(title,id)));
+  example.replaceChildren(new Option(display?t('Bandeau et volume'):t('Mire seule'),''),...enabled.map(([id,title])=>new Option(title,id)));
   example.disabled=!enabled.length;
-  example.value=values[preferred]?preferred:enabled[0]?.[0]||'';
+  example.value=values[preferred]?preferred:display?'':enabled[0]?.[0]||'';canvas.dataset.event='';
   previewFeature(canvas,example.value);
  }
  for(const [id,title,help] of featureList)flags.append(flag(title,values[id],on=>{
   values[id]=on;redraw(on?id:example.value);updateScope();controls();message.textContent=featureDirty()?t('Modifications non enregistrées.'):'';
  },'feature_'+id,help));
  redraw();
- const panel=block('stack featurePanel',label(t('Exemple affiché'),example,t('Mire indicative. Aucun changement sur la TV avant application.')));
+ const panel=block('stack featurePanel',label(t('Exemple affiché'),example,display?t('Exemples de démonstration. La TV reste inchangée.'):t('Mire indicative. Aucun changement sur la TV avant application.')));
+ if(display){
+  panel.append(block('buttons',btn(t('Bandeau'),()=>playDisplay('banner'),'','showBanner'),
+   btn(t('Volume et message'),()=>playDisplay('message'),'','showVolume'),btn(t('Zapper'),()=>playDisplay('zap'),'','showZap'),
+   btn(t('Vue fixe'),()=>playDisplay(),'flat','showStill')),hint(t('Durées réelles dans cet aperçu. 0 s laisse le bandeau ou le volume affiché. Sans effet, le maintien retarde le changement d’image.')));
+ }
  const editor=E('fieldset','stack');editor.id='featureFields';
  if(view==='programmes')flags.append(note(t('Clips disponibles : {count}',{count:d.clips})));
  if(view==='integrations')flags.append(note(t('Commande vocale : {status}',{status:voice[d.voice]||t('non disponible')})));
- editor.append(E('h3','',t('Options TV')),block('split featureLayout',block('stack featureScreen',block('bezel',canvas),panel),
-  block('stack',flags,scope,block('buttons',saveTV,btn(t('Recharger les options TV'),()=>showFeatures(true),'','reloadFeatures')),message)));
+ const screen=block('stack featureScreen',block('bezel',canvas),panel);
+ const tools=block('stack',flags,scope,block('buttons',saveTV,btn(t('Recharger les options TV'),()=>showFeatures(true),'','reloadFeatures')),message);
+ if(display)editor.append(screen,sheet(t('Options TV'),tools));
+ else editor.append(E('h3','',t('Options TV')),block('split featureLayout',screen,tools));
  root.replaceChildren(editor);updateScope();
 }
 function drawIR(d,feedback=''){
@@ -222,7 +286,7 @@ function drawIR(d,feedback=''){
        const stateIR=await api('ir',body);if(token!==learner||view!=='infra')return;
        if(stateIR.learning){learnTimer=setTimeout(()=>listen({}),450);return}
        if(stateIR.captured){
-        const code=stateIR.captured;selectKey(code);
+        const code=stateIR.captured;selectKey(code);$('irFilter').value='';search.value=code;search.dispatchEvent(new Event('input'));
         done(t('Touche reçue. ')+(Object.hasOwn(active,code)?title(active[code])+' · '+source(code)+'.':t('Aucune action attribuée.'))+t(' Seul l’enregistrement modifie la touche.'));
        }
        else done(t('Délai expiré. Vérifiez le récepteur puis réessayez.'));
@@ -254,7 +318,7 @@ function drawIR(d,feedback=''){
  const pairing=sheet(t('Guide TV et association'),
   hint(t('Pour ajouter une touche OK, cliquez sur « Écouter une touche », appuyez sur le bouton voulu, choisissez « OK / Valider » et enregistrez la touche.')),
   label(t('Appui long pour le Guide TV'),hold),holdCodes,
-  hint(supported?t('Pendant la lecture, hors menus, maintenez la touche 3 secondes puis relâchez pour ouvrir le Guide TV. Activez la mosaïque dans Options TV. Un appui bref conserve sa fonction. Seule la touche OK ouvre l’association. Sur cet écran, l’appui long sert à valider.'):t('Le raccourci nécessite une mise à jour du lecteur.')),saveHold);
+  hint(supported?t('Maintenez la touche 3 secondes puis relâchez. En lecture, hors menus, elle ouvre le Guide TV. En veille, elle ouvre l’association du navigateur. Sur l’écran de choix du rôle, répétez ce geste pour afficher le code. OK permet aussi d’ouvrir et de valider l’association.'):t('Le raccourci nécessite une mise à jour du lecteur.')),saveHold);
  pairing.id='irPairing';
  const power=sheet(t('Veille et réveil'),
   note(powerKeys.length?t('Codes associés : ')+powerKeys.join(' · '):t('Aucun code associé à la veille.')),
@@ -272,7 +336,7 @@ function drawIR(d,feedback=''){
  const empty=note(t('Aucun code correspondant.'));
  const search=input('search','irSearch','',value=>{
   const query=value.trim().toLowerCase();let found=false;
-  for(const row of list.children){row.hidden=!row.textContent.toLowerCase().includes(query);if(!row.hidden)found=true}
+  for(const row of list.children){row.hidden=!!($('irFilter').value&&row.dataset.action!==$('irFilter').value)||!row.textContent.toLowerCase().includes(query);if(!row.hidden)found=true}
   empty.hidden=found;
  },{placeholder:t('Ex. KEY_POWER, volume, YAML'),autocomplete:'off'});
  const order=code=>Object.hasOwn(studio,code)?0:Object.hasOwn(yaml,code)?1:active[code]==='power'?2:3;
@@ -284,10 +348,10 @@ function drawIR(d,feedback=''){
   const reset=custom?btn(t('Rétablir'),()=>{
    if(confirm(t('Rétablir {code} : {fallback} ?',{code,fallback})))refresh({op:'forget',key:code,revision:d.revision});
   },'flat'):null;
-  list.append(block('irLine',E('code','',code),caption,edit,reset));
+  const row=block('irLine',E('code','',code),caption,edit,reset);row.dataset.action=active[code];list.append(row);
  }
  list.classList.add('irList');empty.hidden=!!codes.length;
- const summary=t('{studio} Studio · {yaml} YAML · {defaults} par défaut',{studio:Object.keys(studio).length,yaml:Object.keys(yaml).length,defaults:Object.keys(defaults).length});
+ const summary=t('{studio} Studio · {yaml} YAML · {defaults} par défaut',{studio:codes.filter(k=>Object.hasOwn(studio,k)).length,yaml:codes.filter(k=>source(k)==='YAML').length,defaults:codes.filter(k=>!Object.hasOwn(studio,k)&&!Object.hasOwn(yaml,k)).length});
  const editor=sheet(t('Apprendre une touche'),note(!d.available?t('Précisez le récepteur dans la configuration de la box.'):d.opened?t('Récepteur ouvert · écoute uniquement sur demande.'):t('Récepteur configuré mais non ouvert. Saisie manuelle disponible.')),learn,label(t('Code Linux'),keyName),label(t('Action sur la TV'),choice),conflict,bind,status);
  const backup=btn(t('Exporter'),()=>{
   const a=E('a');a.download='nostalgiabox-ir.json';
@@ -324,6 +388,10 @@ function drawIR(d,feedback=''){
  root.replaceChildren(heading(t('Télécommande infrarouge'),t('Le lecteur reconnaît ces codes. Utilisez « Écouter une touche » pour identifier un bouton de la télécommande.')),
   block('split',block('stack',editor,pairing,power),sheet(t('Affectations'),
    note(d.defaults?summary:t('Fonctions de base indisponibles avec cette version du lecteur.')),
+   hint(t('Ce sont des codes clavier, pas des boutons détectés. Un récepteur programmable associe les boutons aux codes en interne. « Écouter une touche » permet de voir le code reçu et son action, sans rien modifier.')),
+   label(t('Afficher les codes par action'),pick('irFilter','',[['',t('Toutes les actions')],...[...new Set(Object.values(active))].map(a=>[a,title(a)])],()=>{
+    search.value='';search.dispatchEvent(new Event('input'));
+   })),
    hint(t('Priorité : Studio, puis YAML, puis réglages par défaut. Rétablir retire la personnalisation Studio. Désactiver neutralise la touche.')),
    label(t('Rechercher un code, une action ou une source'),search),list,empty)));
 }

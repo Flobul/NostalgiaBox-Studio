@@ -20,7 +20,7 @@ def tv(tmp_path, monkeypatch):
         monkeypatch.delenv(key, raising=False)
     names = {28: 'KEY_ENTER', 103: 'KEY_UP', 108: 'KEY_DOWN', 158: 'KEY_BACK',
              50: 'KEY_M', 113: 'KEY_MUTE', 2: 'KEY_2', 352: 'KEY_OK',
-             62: 'KEY_F4', 358: 'KEY_INFO', 402: 'KEY_CHANNELUP', 403: 'KEY_CHANNELDOWN'}
+             62: 'KEY_F4', 102: 'KEY_HOME', 358: 'KEY_INFO', 402: 'KEY_CHANNELUP', 403: 'KEY_CHANNELDOWN'}
     monkeypatch.setitem(sys.modules, 'evdev', SimpleNamespace(ecodes=SimpleNamespace(KEY=names)))
     device = object()
     keyboard = KeyboardBackend(name_filter='receiver')
@@ -260,12 +260,61 @@ def test_mute_needs_a_new_physical_hold_after_the_prompt_on_the_same_receiver(tv
     assert not tv.screen()
 
 
-def test_mute_does_not_open_from_standby_guide_digit_entry_or_transition(tv, monkeypatch):
+@pytest.mark.parametrize(('shortcut', 'key'), [('mute', 113), ('info', 358)])
+def test_standby_hold_opens_roles_then_separate_hold_shows_private_code(tv, shortcut, key, caplog):
+    set_shortcut(tv, shortcut, KEY_HOME='guide', KEY_MUTE='mute')
+    tv.local.features.update(art_guide=True, live_guide=True, now_next=True,
+                             episode_browser=True, crt_remote=True)
+    tv.press(102)  # HOME remains the mosaic even with both guides enabled.
+    tv.press(102, value=2)
+    assert tv.local.tv.page.kind == 'art_guide'
+    tv.local.request('command', {'action': 'standby'})
+    assert not tv.local.tv.page and 22 not in tv.player.overlays
+    played = list(tv.player.played)
+    tv.press(key)
+    tv.press(key, value=2, after=3)
+    assert not tv.screen()
+    tv.press(key, value=0, after=.1)
+    assert 'Télécommande' in tv.screen() and not tv.local.pairing.code
+    tv.press(403)  # P− selects Administration, not a channel change.
+    assert '> Administration' in tv.screen()
+    assert tv.local.request('tv', {'action': 'enter'})[0] == 409
+    assert not tv.local.pairing.code
+    hold_button(tv, key)
+    code = tv.local.pairing.code
+    assert code and re.fullmatch('[0-9]{6}', code) and code in tv.screen()
+    assert tv.local.request('capture', {})[0] == 409
+    assert code not in caplog.text
+    for route in ('state', 'studio', 'features', 'ir'):
+        assert code not in json.dumps(tv.local.request(route, {}))
+    assert exchange(tv, code)[1]['role'] == 'admin'
+    assert exchange(tv, code)[0] == 401
+    assert not tv.screen() and 3 in tv.player.overlays and not tv.local.tv.page
+    assert tv.app.standby and tv.player.played == played and not tv.player.muted
+
+
+def test_standby_ok_requires_live_receiver_and_cancels_on_wake(tv, monkeypatch):
+    tv.local.request('command', {'action': 'standby'})
+    tv.app.handle_event(InputEvent(Action.ENTER))
+    tv.press(source=object())
+    tv.press(113)
+    tv.press(113, value=0, after=.1)
+    assert not tv.screen() and not tv.player.muted
+    tv.press()
+    assert 'Télécommande' in tv.screen()
+    tv.press()
+    code = tv.local.pairing.code
+    assert code and tv.app.standby
+    tv.local.request('command', {'action': 'standby'})
+    assert not tv.app.standby and not tv.screen() and exchange(tv, code)[0] == 401
+    tv.local.request('command', {'action': 'standby'})
+    monkeypatch.setattr(tv.player, 'power_display_ready', lambda: False)
+    hold_button(tv, 113)
+    assert not tv.screen() and not tv.local.pairing.active
+
+
+def test_mute_does_not_open_from_guide_digit_entry_or_transition(tv, monkeypatch):
     monkeypatch.setattr(tv.app, '_toggle_mute', lambda: pytest.fail('unexpected mute'))
-    tv.local.request('command', {'action': 'standby'})
-    hold_button(tv)
-    assert tv.app.standby and not tv.screen()
-    tv.local.request('command', {'action': 'standby'})
     tv.local.features['art_guide'] = True
     assert tv.local.request('tv', {'action': 'guide'})[0] == 200
     hold_button(tv)

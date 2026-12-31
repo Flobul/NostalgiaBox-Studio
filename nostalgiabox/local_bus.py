@@ -22,7 +22,12 @@ class Handler(socketserver.StreamRequestHandler):
         code, result = 400, {}
         try:
             raw = self.rfile.readline(131105)
-            if not raw.endswith(b"\n") or len(raw) > 131104:
+            limit = 131104
+            if len(raw) > limit and raw.startswith(b'["portable",'):
+                limit = 4 * 1024 * 1024 + 32  # nbxweb's escaped file envelope
+                if not raw.endswith(b"\n"):
+                    raw += self.rfile.readline(limit + 1 - len(raw))
+            if not raw.endswith(b"\n") or len(raw) > limit:
                 raise ValueError()
             msg = json.loads(raw)
             if (

@@ -784,10 +784,6 @@ class Studio:
             if local.tv.in_break:
                 local.tv.finish_break()
             local.tv.cancel()
-        self.programs = body["channels"]
-        self.options = body["options"]
-        local.schedule = body["schedule"]
-        local.revision = body["revision"]
         for ch in lineup:
             if ch.number in preserved:
                 prior = next(v for v in app.lineup if v.number == ch.number)
@@ -795,19 +791,7 @@ class Studio:
                 prior.air_times = self.air_times
                 lineup._channels[lineup.index_of(ch.number)] = prior
                 lineup._by_number[ch.number] = prior
-        local.positions = {}
-        # A preview already consumed an item from the queue. Do not lose that item when disabling future reads.
-        local.upcoming = {n: r for n, r in local.upcoming.items() if n in preserved}
-        if lineup.current.number not in preserved:
-            local.watching = None
-        local.next_save = app._clock() + self.options["save_interval"]
-        app.lineup = lineup
-        local.station.configure()
-        self.applied_signature=(getattr(self.index,"signature",None),self.directories)
-        app.config = cfg
-        app.overlay._config = cfg
-        app.overlay._ui = cfg.ui
-        app._transition_path = app._resolve_transition_asset()
+        self.install_plan(body, cfg, lineup, preserved)
         if loading:
             app.volume = cfg.initial_volume
             app.player.set_volume(app.volume)
@@ -823,6 +807,26 @@ class Studio:
         if not loading:
             local.save()
         return 200, self.view()
+
+    def install_plan(self, body, cfg, lineup, preserved=()):
+        app, local = self.app, self.local
+        self.programs = body["channels"]
+        self.options = body["options"]
+        local.schedule = body["schedule"]
+        local.revision = body["revision"]
+        local.positions = {}
+        # A preview already consumed an item from the queue. Do not lose that item when disabling future reads.
+        local.upcoming = {n: r for n, r in local.upcoming.items() if n in preserved}
+        if lineup.current.number not in preserved:
+            local.watching = None
+        local.next_save = app._clock() + self.options["save_interval"]
+        app.lineup = lineup
+        local.station.configure()
+        self.applied_signature=(getattr(self.index,"signature",None),self.directories)
+        app.config = cfg
+        app.overlay._config = cfg
+        app.overlay._ui = cfg.ui
+        app._transition_path = app._resolve_transition_asset()
 
     def _commit(self, body):
         # An atomic rename cannot by itself preserve both the current and undo
@@ -931,6 +935,7 @@ class Studio:
             "scan_error": self.scan_error,
             "generation": self.generation,
             "previous": (self.local.folder / "settings.previous.json").is_file(),
+            "portable_previous": (self.local.folder / "portable.previous.json").is_file(),
         }
 
 

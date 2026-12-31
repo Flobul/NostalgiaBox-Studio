@@ -589,7 +589,10 @@ class Handler(BaseHTTPRequestHandler):
             size = self.headers.get("Content-Length", "")
             if not re.fullmatch("[1-9][0-9]{0,8}", size):
                 return self.reply(400)
-            if int(size) > (131072 if self.path in ("/api/station", "/api/update", "/api/media", "/api/ir") else 8192):
+            limit = 131072 if self.path in ("/api/station", "/api/update", "/api/media", "/api/ir") else 8192
+            if self.path == "/api/portable":
+                limit = 4 * 1024 * 1024  # includes the JSON envelope and encoded logos
+            if int(size) > limit:
                 return self.reply(413)
             raw = self.rfile.read(int(size))
             if len(raw) != int(size):
@@ -626,6 +629,7 @@ class Handler(BaseHTTPRequestHandler):
             ("POST", "/api/episode"): "episode",
             ("POST", "/api/update"): "update",
             ("POST", "/api/restore"): "restore",
+            ("POST", "/api/portable"): "portable",
             ("POST", "/api/rescan"): "rescan",
             ("POST", "/api/command"): "command",
             ("POST", "/api/settings"): "settings",
@@ -719,7 +723,7 @@ def bridge(route, obj):
         json.dumps([route, obj], ensure_ascii=False, separators=(",", ":")).encode()
         + b"\n"
     )
-    if len(msg) > 131104:
+    if len(msg) > (4 * 1024 * 1024 + 32 if route == "portable" else 131104):
         return 413, {}
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
         s.settimeout(3)
@@ -796,7 +800,7 @@ def panel():
     root=Path(__file__).with_name('web')
     page=(root/'template.html').read_text(encoding='utf-8')
     for tag,asset in (('STYLE','studio.css'),('MAINTENANCE','maintenance.js'),
-                      ('LOCALE','locale.js'),('NAVIGATION','navigation.js'),('CONTROLS','controls.js'),('STATION','station.js')):
+                      ('LOCALE','locale.js'),('NAVIGATION','navigation.js'),('CONTROLS','controls.js'),('SAMPLES','tv-samples.js'),('STATION','station.js')):
         marker='__NBX_'+tag+'__'
         if page.count(marker)!=1:
             raise ValueError('incomplete panel')

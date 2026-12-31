@@ -163,7 +163,7 @@ def _channel_bug_ass(number: int, name: str, ui: UiConfig) -> str:
 
 
 def _volume_ass(level: int, muted: bool, ui: UiConfig) -> str:
-    """A 'Volume' label with solid green bars (level) then green dots (remainder)."""
+    """A 'Volume' label with solid green bars (level) then dim dots (remainder)."""
     level = max(0, min(100, int(level)))
     segments = 20
     filled = 0 if muted else round(level / 100 * segments)
@@ -176,6 +176,7 @@ def _volume_ass(level: int, muted: bool, ui: UiConfig) -> str:
     row_top = _IY1 - bar_h                  # sit just above the bottom safe edge
     dot_r = 6
     green = _hex_to_ass(ui.color)
+    dim = _hex_to_ass(ui.dim_color)
 
     label = "Mute" if muted else "Volume"
     parts = [
@@ -189,7 +190,7 @@ def _volume_ass(level: int, muted: bool, ui: UiConfig) -> str:
                 _filled_rect(x=x0 + i * pitch, y=row_top, w=bar_w, h=bar_h, fill=green)
             )
         else:
-            parts.append(_dot(cx=cx, cy=row_top + bar_h / 2, r=dot_r, fill=green))
+            parts.append(_dot(cx=cx, cy=row_top + bar_h / 2, r=dot_r, fill=dim))
     return "\n".join(parts)
 
 

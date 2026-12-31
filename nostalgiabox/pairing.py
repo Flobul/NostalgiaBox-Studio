@@ -146,15 +146,15 @@ class Pairing:
                    for opened in backend._devices)
 
     def tick(self, now):
-        if self.active and (now >= self.deadline or self.app.standby
+        if self.active and (now >= self.deadline or self.app.standby != self._standby
                             or self.epoch != self.local.remote.gesture_epoch
                             or not self._connected(self.device)
                             or self.app.player.power_display_ready() is not True):
             self.cancel()
 
-    def _playback_ready(self):
+    def _can_open(self):
         return (not self.app._digit_buffer and not self.local.tv.page
-                and self.app._switch_deadline is None and not self.app.standby)
+                and self.app._switch_deadline is None)
 
     def handle(self, event):
         now = self.app._clock()
@@ -166,7 +166,7 @@ class Pairing:
         if isinstance(event, HoldRelease):
             if pending is None:
                 return self.active
-            down, guide_ready = pending
+            down, can_open = pending
             if (event.press is not down or not self._connected(down.device)
                     or down.gesture_epoch != remote.gesture_epoch or down.action != remote.hold_action
                     or not -0.05 <= now - event.when <= 1):
@@ -180,11 +180,15 @@ class Pairing:
                 else:
                     self.app.handle_event(InputEvent(down.action))
                 return True
-            # A hold can validate an existing prompt, never create one.
+            # During playback the shortcut still opens Guide. In standby,
+            # remotes without OK can open the role picker, never a code in
+            # one gesture. A power transition cancels both pending edges.
             if not self.active:
-                if guide_ready and self._playback_ready():
+                if not can_open or not self._can_open():
+                    return True
+                if not self.app.standby:
                     self.local.tv.handle(InputEvent(Action.GUIDE))
-                return True
+                    return True
             event, action = down, Action.ENTER
         elif not isinstance(event, PhysicalPress):
             return self.active
@@ -199,11 +203,12 @@ class Pairing:
         if action == remote.hold_action and not self.code:
             # Even in a menu defer mute until UP. A transition ending during
             # the hold must not turn a blocked press into a Guide shortcut.
-            self._hold_down = (event, not self.active and self._playback_ready())
+            self._hold_down = (event, not self.active and self._can_open())
             return True
         if not self.active:
-            if action != Action.ENTER or not self._playback_ready():
+            if action != Action.ENTER or not self._can_open():
                 return False
+            self._standby = self.app.standby
             self.device = event.device
             self.epoch = remote.gesture_epoch
             self.options = LABELS

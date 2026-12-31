@@ -76,6 +76,10 @@ class LocalTV(Extensions):
         self.retry = False
         from .pairing import Pairing
         self.pairing = Pairing(self)
+        if self.studio:
+            from .portable import recover
+            recover(self.folder)
+            self.portable_preview = None
         self.init_extensions()
         self.station = None
         if self.studio:
@@ -474,6 +478,9 @@ class LocalTV(Extensions):
                 return request(self.studio, body)
             if self.studio and route == "rescan" and not body:
                 return self.studio.rescan()
+            if self.studio and route == "portable":
+                from .portable import request
+                return request(self, body)
             if self.studio and route == "update":
                 return self.studio.apply(body)
             if self.studio and route == "restore":

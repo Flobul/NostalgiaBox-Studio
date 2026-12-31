@@ -26,6 +26,12 @@ _DEFAULTS = _labels(evdev_defaults())
 _PAIRING_HOLDS = ('mute', 'info', 'none')
 
 
+def valid_replacement(mapping, hold):
+    return (hold in _PAIRING_HOLDS and type(mapping) is dict and len(mapping) <= 180
+            and all(type(k) is str and KEY.fullmatch(k) and type(v) is str and v in ACTIONS
+                    for k, v in mapping.items()))
+
+
 class Bindings:
     def __init__(self, folder, backends, clock):
         self.path = folder / 'remote.json'
@@ -79,6 +85,22 @@ class Bindings:
                 self.last=(key,now)
             return False
 
+    def protects_power(self, mapping):
+        # Never turn a power key into an association gesture through the editor or an import.
+        return all(action not in ('enter', 'mute', 'info') or self.mapping.get(key) == action
+                   or 'power' not in (_DEFAULTS.get(key), self._yaml.get(key), self.mapping.get(key))
+                   for key, action in mapping.items())
+
+    def install(self, state):
+        # Called under self.lock after validation and durable write.
+        self.pairing_hold = state['pairing_hold']
+        self.mapping = state['keys']
+        self.events = {k:ACTIONS[v] for k,v in self.mapping.items()}
+        self.revision = state['revision']
+        self.gesture_epoch += 1
+        self.captured = None
+        self.deadline = 0
+
     def request(self, body):
         with self.lock:
             now = self.clock()
@@ -96,10 +118,7 @@ class Bindings:
                     mapping = body.get('keys')
                     hold = body.get('pairing_hold', hold)
                     if (set(body) - {'pairing_hold'} != {'op', 'keys', 'revision'}
-                            or type(body['revision']) is not int or hold not in _PAIRING_HOLDS
-                            or type(mapping) is not dict or len(mapping) > 180
-                            or not all(type(k) is str and KEY.fullmatch(k) and type(v) is str
-                                       and v in ACTIONS for k, v in mapping.items())):
+                            or type(body['revision']) is not int or not valid_replacement(mapping, hold)):
                         return 400, {}
                     if body['revision'] != self.revision:
                         return 409, {'error':'La configuration a changé. Rechargez les touches.'}
@@ -120,21 +139,11 @@ class Bindings:
                         mapping.pop(key,None)
                 if len(mapping)>180:
                     return 400,{}
-                # Preserve existing overrides, but never turn a power key into
-                # an association gesture through the editor or an import.
-                for key, action in mapping.items():
-                    if (action in ('enter', 'mute', 'info') and self.mapping.get(key) != action
-                            and 'power' in (_DEFAULTS.get(key), self._yaml.get(key), self.mapping.get(key))):
-                        return 400, {'error': 'Cette touche est réservée à la veille.'}
+                if not self.protects_power(mapping):
+                    return 400, {'error': 'Cette touche est réservée à la veille.'}
                 state = {'revision': self.revision + 1, 'keys': mapping, 'pairing_hold': hold}
                 atomic(self.path, json.dumps(state).encode())
-                self.pairing_hold = hold
-                self.mapping=mapping
-                self.events={k:ACTIONS[v] for k,v in mapping.items()}
-                self.revision+=1
-                self.gesture_epoch += 1
-                self.captured=None
-                self.deadline=0
+                self.install(state)
             return 200,{'available':bool(self.devices),'opened':any(b._devices for b in self.devices),
               'keys':self.mapping,'revision':self.revision,'actions':list(ACTIONS),
               'pairing_hold':self.pairing_hold,
