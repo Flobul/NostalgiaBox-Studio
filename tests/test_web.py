@@ -42,6 +42,9 @@ def test_isolated_https_panel(tmp_path, monkeypatch):
         calls.append((r, d))
         return 200, {"channel": 2}
 
+    combined = tmp_path / 'combined.pem'
+    combined.write_bytes(cert.read_bytes() + key.read_bytes() + cert.read_bytes())
+    assert nbxweb.public_certificate(combined) == cert.read_bytes()
     srv = nbxweb.create(
         ("127.0.0.1", 0),
         cert,
@@ -83,6 +86,21 @@ def test_isolated_https_panel(tmp_path, monkeypatch):
         assert req("/api/state")[0] == 401
         assert req("/api/state?token=" + a)[0] in (400, 404)
         import json
+        import io, base64, zipfile
+        from pathlib import Path
+        path = '/api/jeedom-kit'
+        assert req(path)[0] == 401
+        assert req(path, j)[0] == 403
+        assert req(path+'?file=key', a)[0] == 404
+        assert req(path, a, 'POST', '{}')[0] == 404
+        code, raw, headers = req(path, a)
+        assert code == 200 and 'no-store' in headers['Cache-Control']
+        data = json.loads(raw)
+        assert set(data) == {'zip'}
+        with zipfile.ZipFile(io.BytesIO(base64.b64decode(data['zip'], validate=True))) as z:
+            assert sorted(z.namelist()) == ['NostalgiaBox.crt', 'NostalgiaBox.php']
+            assert z.read('NostalgiaBox.php') == (Path(nbxweb.__file__).parent / 'integrations/jeedom/NostalgiaBox.php').read_bytes()
+            assert z.read('NostalgiaBox.crt') == cert.read_bytes()
         for token, can_edit in ((j, False), (a, True)):
             status, state, _ = req("/api/state", token)
             assert status == 200 and json.loads(state)["studio_access"] is can_edit

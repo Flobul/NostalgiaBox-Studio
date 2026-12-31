@@ -305,24 +305,37 @@ function localApi(){
  const code=(text,cls='')=>E('pre',cls,text);
  const example=(name,...body)=>put(E('details'),E('summary','',name),block('stack',...body));
  const volume='{"action":"volume","value":25}';
+ const feedback=hint('');feedback.setAttribute('role','status');
+ const kit=btn(t('Télécharger le kit Jeedom'),async()=>{
+  kit.disabled=true;feedback.textContent=t('Chargement');
+  try{
+   const {zip}=await api('jeedom-kit');if(!kit.isConnected)return;
+   const link=E('a');link.download='NostalgiaBox-Jeedom.zip';
+   link.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(zip),c=>c.charCodeAt(0))],{type:'application/zip'}));
+   try{link.click()}finally{setTimeout(()=>URL.revokeObjectURL(link.href),1000)}
+   feedback.textContent='';
+  }catch(e){report(e,feedback)}finally{kit.disabled=false}
+ },'primary','jeedomKit');
  return sheet(t('API locale'),note(t('Consultez l’état du lecteur et pilotez la lecture depuis votre serveur domotique, sans service vocal.')),code(location.origin),
+  example(t('1 · Autoriser le serveur domotique'),note(t('NBX_ALLOW est la liste des adresses IP autorisées à joindre le lecteur. Si le serveur y figure déjà, ne changez rien. Sinon, ajoutez son IP suivie de /32, séparée des autres par une virgule. Gardez les adresses existantes.')),hint(t('Sur le lecteur, ce réglage se trouve dans /etc/nostalgiabox/studio.env ou dans la configuration du service nbxweb. Une modification nécessite de redémarrer ce service.'))),
+  example(t('2 · Trouver la clé de pilotage'),note(t('Cette clé appartient au lecteur. Ce n’est ni la clé API de Jeedom, ni la clé d’administration, ni le code à six chiffres. Elle permet de consulter l’état et de piloter la lecture.')),note(t('Sur le mini-PC, la ligne LoadCredential=automation: indique le fichier à transférer. Cette commande affiche son chemin, pas son contenu.')),code("systemctl cat nbxweb.service | grep '^LoadCredential=automation:/'"),hint(t('Selon l’installation : /etc/nbxweb/jeedom.token ou /etc/nostalgiabox/automation. Ne créez pas de nouvelle clé.'))),
+  block('buttons',kit),feedback,hint(t('Le ZIP contient le client PHP et le certificat public de ce lecteur. Il ne contient aucune clé secrète. Vérifiez le certificat auprès du lecteur avant de lui faire confiance.')),
   example(t('Accès et commandes HTTP'),
-   note(t('Dans NBX_ALLOW, autorisez uniquement l’adresse IP du serveur domotique (/32) en plus des clients existants. Vérifiez que le client reconnaît le certificat HTTPS du lecteur et que celui-ci couvre son adresse IP.')),
-   note(t('Remplacez <AUTOMATION> par la clé de pilotage du lecteur (/etc/nostalgiabox/automation), jamais par la clé d’administration. Utilisez cet en-tête pour les deux requêtes. Ne mettez la clé ni dans l’URL ni dans les journaux.')),
+   note(t('Pour chaque requête, remplacez <AUTOMATION> par le contenu du fichier de clé, jamais par son chemin. Gardez la vérification HTTPS active. Ne mettez pas la clé dans une URL ou un journal.')),
    code('Authorization: Bearer <AUTOMATION>'),
    code('GET /api/state'),note(t('Lisez d’abord l’état JSON : status, standby (veille), channel (chaîne), volume et muted (son coupé).')),
    code('POST /api/command\nContent-Type: application/json\n\n'+volume),note(t('Cette commande règle le volume à 25 % et réactive le son. En cas de succès, le lecteur renvoie son état (HTTP 200).')),
    hint(t('Avec value : volume (entier de 0 à 100) ou channel (numéro de chaîne existant). Sans value : up, down, last, info, mute ou standby.')),code('{"action":"info"}'),hint(t('Les commandes mute et standby inversent l’état actuel. En veille, seule standby est acceptée (sinon HTTP 409). Après un délai dépassé, relisez l’état avant de réessayer.'))),
   example(t('Jeedom · bloc code de scénario'),
-   note(t('Dans /etc/jeedom/nostalgiabox, placez le client fourni (integrations/jeedom/NostalgiaBox.php), le certificat public vérifié du lecteur (NostalgiaBox.crt) et la clé de pilotage (automation). Réservez la lecture de la clé à Jeedom et à son administrateur.')),
+   note(t('Sur le serveur Jeedom, créez /etc/jeedom/nostalgiabox/ hors du site web. Décompressez-y NostalgiaBox.php et NostalgiaBox.crt.')),note(t('Copiez séparément le fichier de clé du mini-PC par SSH dans ce même dossier sous le nom automation. Seuls le compte PHP de Jeedom et son administrateur doivent pouvoir le lire.')),hint(t('Dans un bloc code de scénario, commencez par lire l’état. Le dernier bloc est facultatif : il règle le volume et réactive le son.')),
    code(`$dir = '/etc/jeedom/nostalgiabox';
 require_once $dir . '/NostalgiaBox.php';
 $key = trim(file_get_contents($dir . '/automation'));
 $tv = new NostalgiaBox($key, '${location.hostname}', ${location.port||443});
 $state = $tv->state();
-if (!$state['standby']) {
-    $tv->command('volume', 25);
-}`,'apiPHP')),
+$scenario->setLog('NostalgiaBox : ' . $state['status']);
+
+// if (!$state['standby']) { $tv->command('volume', 25); }`,'apiPHP')),
   example(t('Home Assistant · commande REST'),
    note(t('Dans secrets.yaml, remplacez uniquement <AUTOMATION>. Gardez ce fichier privé.')),code('nbx_authorization: "Bearer <AUTOMATION>"'),
    note(t('Ajoutez la commande dans configuration.yaml. Après redémarrage de Home Assistant, lancez l’action rest_command.nbx_volume lorsque le lecteur est allumé.')),
@@ -433,42 +446,78 @@ async function editMedia(ep,folder,apply){
  try{
   const current=await api('media',{op:'get',id:ep.id});if(!dialog.open)return;
   const fields={},grid=block('split'),preview=E('img','mediaPoster'),results=block('stack');
+  const edited=new Set();
   let image,series=false;
   function display(raw){preview.hidden=!raw;if(raw)preview.src='data:image/jpeg;base64,'+raw;else preview.removeAttribute('src')}
   preview.alt=t('Affiche');display(current.image);
   const properties=[['title',t('Titre'),160],['original',t('Titre original'),160],['year',t('Année'),4],['episode',t('Épisode (S01E01)'),10],['subtitle',t('Titre de l’épisode'),160],['genre',t('Genres'),128],['date',t('Date (AAAA-MM-JJ)'),10],['minutes',t('Durée (min)'),4],['cast',t('Distribution'),400],['rating',t('Note et source'),48],['certificate',t('Classification'),64],['reference',t('Référence'),64],['overview',t('Résumé'),2500]];
   for(const [key,name,maxLength] of properties){
    const el=key==='overview'?E('textarea'):E('input');el.id='media-'+key;el.maxLength=maxLength;el.value=current.fields[key]||'';
-   fields[key]=el;el.oninput=()=>{changed=true};grid.append(label(name,el));
+   fields[key]=el;el.oninput=()=>{edited.add(key);changed=true};grid.append(label(name,el));
   }
   async function transact(action){
    if(busy)return;busy=true;close.disabled=true;form.inert=true;status.textContent=t('Chargement');
-   try{await action();status.textContent=''}catch(e){if(!e.obsolete){status.textContent=e.message;status.scrollIntoView({block:'nearest'})}}
+   let focus;
+   try{focus=await action();status.textContent=''}catch(e){if(!e.obsolete){status.textContent=e.message;status.scrollIntoView({block:'nearest'})}}
    finally{form.inert=false;close.disabled=false;busy=false}
+   if(focus&&dialog.open){focus.focus();focus.select?.()}
   }
   form.append(hint(t('Vous pouvez corriger les informations proposées. Vos modifications ont priorité.')));
   if(data.lookup){
-   const provider=pick('mediaKind',fields.episode.value?'tv':'movie',[['movie',t('Film')],['tv',t('Série')]],()=>results.replaceChildren());
+   let generation=0;
+   const feedback=hint('');feedback.setAttribute('aria-live','polite');
+   function clear(){generation++;results.replaceChildren();feedback.textContent=''}
+   const provider=pick('mediaKind',fields.episode.value?'tv':'movie',[['movie',t('Film')],['tv',t('Série')]],clear);
+   const query=input('text','mediaQuery',fields.title.value,clear,{maxLength:160,autocomplete:'off'});
+   const year=input('text','mediaQueryYear',fields.year.value,clear,{maxLength:4,inputMode:'numeric',autocomplete:'off'});
+   fields.episode.addEventListener('input',clear);
    const find=btn(t('Rechercher sur TMDB'),()=>transact(async()=>{
-    const kind=provider.value,query=fields.title.value.trim(),year=fields.year.value,episode=kind==='tv'?fields.episode.value:'';
-    results.replaceChildren();const r=await api('lookup',{op:'search',kind,title:query,year});
-    if(!r.results.length)results.append(hint(t('Aucun résultat.')));
-    for(const entry of r.results)results.append(btn([entry.title,entry.date].join(' · '),()=>transact(async()=>{
-     const match=await api('lookup',{op:'details',kind,id:entry.id,episode});
-     if(!dialog.open)return;
-     for(const [k,v] of Object.entries(match.fields))if(Object.hasOwn(fields,k))fields[k].value=v;
-     if(match.image){image=match.image;display(image)}changed=true;results.replaceChildren();
-    })));
+    const kind=provider.value,episode=kind==='tv'?fields.episode.value.trim():'';
+    clear();
+    const request=generation,active=()=>dialog.open&&request===generation;
+    if(!query.value.trim()){results.append(hint(t('Indiquez un titre.')));return query}
+    if(year.value&&!/^[12][0-9]{3}$/.test(year.value)){results.append(hint(t('Indiquez une année à quatre chiffres ou laissez ce champ vide.')));return year}
+    let response;
+    try{response=await api('lookup',{op:'search',kind,title:query.value.trim(),year:year.value})}
+    catch(e){if(!e.obsolete&&active()){feedback.textContent=e.message;return query}return}
+    if(!active())return;
+    const rows=response?.results;
+    if(!Array.isArray(rows)){feedback.textContent=t('Opération impossible.');return query}
+    if(!rows.length){feedback.textContent=t('Aucun résultat. Modifiez le titre ou retirez l’année, puis appuyez sur Entrée pour réessayer.');return query}
+    async function details(entry){
+     if(!active())return;
+     feedback.textContent=t('Chargement');
+     let match;
+     try{match=await api('lookup',{op:'details',kind,id:entry.id,episode})}
+     catch(e){if(e.obsolete)return}
+     if(!active())return;
+     if(typeof match?.fields?.title!=='string'||!match.fields.title.trim()){
+      feedback.textContent=t('Détails TMDB indisponibles. Choisissez un autre résultat ou relancez la recherche.');
+      return rows.length===1?query:results.firstElementChild;
+     }
+     for(const [k,v] of Object.entries(match.fields)){
+      if(Object.hasOwn(fields,k)&&!edited.has(k)&&typeof v==='string'&&v.trim())fields[k].value=v;
+     }
+     if(match.image&&!edited.has('image')){image=match.image;display(image)}
+     changed=true;clear();feedback.textContent=t('Fiche préremplie. Vérifiez-la avant de l’enregistrer.');
+    }
+    if(rows.length===1)return details(rows[0]);
+    for(const entry of rows)results.append(btn([entry.title,entry.date].filter(Boolean).join(' · '),()=>transact(()=>details(entry))));
+    return results.firstElementChild;
    }));
-   form.append(hint(t('La recherche transmet le titre et l’année à TMDB, puis le numéro d’épisode si nécessaire. Vérifiez la fiche avant de l’enregistrer.')),block('buttons',provider,find),results,hint('This product uses the TMDB API but is not endorsed or certified by TMDB.'));
+   for(const el of [query,year])el.addEventListener('keydown',e=>{
+    if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(!e.repeat)find.click()}
+   });
+   form.append(label(t('Titre de recherche TMDB'),query),block('split',label(t('Année (facultative)'),year),label(t('Type de vidéo'),provider),find),
+    hint(t('La recherche transmet le titre et l’année à TMDB, puis le numéro d’épisode si nécessaire. Vérifiez la fiche avant de l’enregistrer.')),feedback,results,hint('This product uses the TMDB API but is not endorsed or certified by TMDB.'));
   }else form.append(hint(t('TMDB non configuré. Les fiches automatiques fonctionnent aussi sans clé.')));
   const upload=E('input');upload.type='file';upload.accept='image/jpeg';
   upload.onchange=()=>transact(async()=>{
    const file=upload.files[0];upload.value='';if(!file)return;
    if(file.size>65536||file.type!=='image/jpeg')throw Error(t('Sélectionnez un JPEG de 64 Kio maximum.'));
-   image=btoa(Array.from(new Uint8Array(await file.arrayBuffer()),n=>String.fromCharCode(n)).join(''));display(image);changed=true;
+   edited.add('image');image=btoa(Array.from(new Uint8Array(await file.arrayBuffer()),n=>String.fromCharCode(n)).join(''));display(image);changed=true;
   });
-  form.append(block('buttons',preview,label(t('Affiche JPEG · 64 Kio max.'),upload),btn(t('Retirer l’affiche'),()=>{image=null;display(null);changed=true},'flat')),grid);
+  form.append(block('buttons',preview,label(t('Affiche JPEG · 64 Kio max.'),upload),btn(t('Retirer l’affiche'),()=>{edited.add('image');image=null;display(null);changed=true},'flat')),grid);
   if(current.meta.episode)form.append(flag(t('Appliquer les informations communes aux autres épisodes de cette série dans ce dossier'),false,v=>{series=v}));
   const save=btn(t('Enregistrer la fiche'),()=>transact(async()=>{
    const values=Object.fromEntries(Object.entries(fields).map(([k,el])=>[k,el.value.trim().replace(/\s+/g,' ')]));

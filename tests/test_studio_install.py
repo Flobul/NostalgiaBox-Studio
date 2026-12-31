@@ -14,7 +14,8 @@ def test_stage_offline_empty_library(tmp_path,monkeypatch):
     subprocess.run(['bash',str(p),'--stage',str(root)],check=True)
     fonts=root/'opt/nostalgiabox/nostalgiabox/assets/fonts'
     from PIL import ImageFont
-    for name in ('Press Start 2P','Silkscreen','Rubik Mono One','Monoton','Pacifico','Bungee Shade'):
+    from nostalgiabox.tv_fonts import RETRO
+    for name in RETRO:
         prefix=name.replace(' ','')
         assert ImageFont.truetype(str(fonts/(prefix+'-Regular.ttf')),32).getname()[0]==name
         assert 'SIL OPEN FONT LICENSE Version 1.1' in (fonts/(prefix+'-OFL.txt')).read_text()
@@ -24,6 +25,8 @@ def test_stage_offline_empty_library(tmp_path,monkeypatch):
     env=root/'etc/nostalgiabox'
     assert not (env/'admin').exists() and (root/'usr/local/lib/nbxweb/web/maintenance.js').exists()
     subprocess.run([sys.executable,'-I','-c',f'import sys;sys.path.insert(0,{str(root/"usr/local/lib/nbxweb")!r}); import nbxweb,nbx_public,nbx_metadata;assert b"feature_" in nbxweb.panel()'],check=True)
+    client='integrations/jeedom/NostalgiaBox.php'
+    assert (root/'usr/local/lib/nbxweb'/client).read_bytes()==(BASE/client).read_bytes()
     units=root/'etc/systemd/system'
     for unit in ('nostalgiabox','nbxweb'):
         text=(units/(unit+'.service')).read_text()

@@ -7,9 +7,14 @@ from pathlib import Path
 
 
 ASSETS = Path(__file__).resolve().parent / "assets" / "fonts"
+DEJAVU = Path("/usr/share/fonts/truetype/dejavu")
 # Bundled and system masks live in tv-samples.js, not in every Studio response.
 STANDARD = ("VT323", "DejaVu Sans", "DejaVu Sans Mono", "DejaVu Serif")
-RETRO = ("Press Start 2P", "Silkscreen", "Rubik Mono One", "Monoton", "Pacifico", "Bungee Shade")
+RETRO = (
+    "Press Start 2P", "Silkscreen", "Rubik Mono One", "Monoton", "Pacifico", "Bungee Shade",
+    "Jersey 10", "Tiny5", "Share Tech Mono", "Audiowide", "Faster One",
+    "Lobster", "Modak", "Bungee Inline", "Bungee Outline",
+)
 
 
 def sample_mask(path, *, standard=False, stroke=0):
@@ -77,8 +82,24 @@ def local_faces(folder):
     return result
 
 
+def face_path(name, system_dir):
+    stem = name.replace(" ", "")
+    if name in RETRO or name == "VT323":
+        return ASSETS / (stem + "-Regular.ttf")
+    return system_dir / (stem + "-Bold.ttf")
+
+
 def catalog(files):
-    names = {name: name for name in STANDARD + RETRO}
+    from PIL import ImageFont
+
+    names = {}
+    for name in STANDARD + RETRO:
+        path = face_path(name, DEJAVU)
+        try:
+            if path.is_file() and ImageFont.truetype(str(path), 32).getname()[0] == name:
+                names[name] = name
+        except (OSError, ValueError):
+            continue
     samples = {}
     for name in OPTIONAL:
         if name in files:

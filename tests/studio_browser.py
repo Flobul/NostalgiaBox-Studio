@@ -24,6 +24,60 @@ class Maintenance(socketserver.BaseRequestHandler):
         server.exchange(self.request,self.server.controller)
 
 
+def check_tmdb_search(page,ops,dialogs):
+    calls=[]
+    def provider(route):
+        body=route.request.post_data_json
+        calls.append(body);ops.append(body['op'])
+        if body['op']=='search':
+            rows=[{'id':7,'title':'Exemple local','date':'1999'}]
+            if body['title']=='Essai local':rows=[]
+            if body['title']=='Deux':rows.append({'id':8,'title':'Autre','date':'2000'})
+            if body['title']=='Incomplet':rows[0]['id']=8
+            route.fulfill(json={'results':rows})
+        elif body['id']==8:route.fulfill(json={'fields':{}})
+        else:route.fulfill(json={'fields':{'title':'Exemple local','genre':'Fiction'}})
+    page.route('**/api/lookup',provider)
+    before=len(dialogs)
+    query=page.locator('#mediaQuery');year=page.locator('#mediaQueryYear')
+    assert query.input_value()=='Essai local' and year.input_value()=='1999'
+    assert page.locator('#mediaDialog').evaluate('d=>d.scrollWidth<=d.clientWidth+1')
+    page.get_by_text('Rechercher sur TMDB',exact=True).click()
+    page.wait_for_selector('#mediaQuery:focus')
+    assert 'Aucun résultat' in page.inner_text('#mediaDialog')
+    assert calls==[dict(op='search',kind='movie',title='Essai local',year='1999')]
+    query.fill('   ');query.press('Enter');page.wait_for_selector('#mediaQuery:focus')
+    query.fill(' Autre titre ');year.fill('20');year.press('Enter')
+    page.wait_for_selector('#mediaQueryYear:focus');year.fill('')
+    assert page.input_value('#media-title')=='Essai local' and page.input_value('#media-year')=='1999'
+    page.fill('#media-genre','Ma correction')
+    assert len(calls)==1
+    year.press('Enter')
+    page.wait_for_selector('#mediaDialog .stack[inert]',state='detached')
+    assert calls[1:]==[dict(op='search',kind='movie',title='Autre titre',year=''),
+                       dict(op='details',kind='movie',id=7,episode='')]
+    assert page.input_value('#media-title')=='Exemple local'
+    assert page.input_value('#media-genre')=='Ma correction'
+    assert len(dialogs)==before
+    query.fill('Incomplet');query.press('Enter')
+    page.get_by_text('Détails TMDB indisponibles.',exact=False).wait_for()
+    assert page.input_value('#media-title')=='Exemple local' and page.locator('#mediaQuery:focus').count()==1
+    query.fill('Deux');query.press('Enter')
+    other=page.get_by_text('Autre · 2000',exact=True);other.wait_for()
+    assert ops[-1]=='search'
+    page.select_option('#mediaKind','tv');assert not other.count()
+    query.press('Enter');other.wait_for()
+    page.fill('#media-episode','S02E04');assert not other.count()
+    query.press('Enter');other.click()
+    page.get_by_text('Détails TMDB indisponibles.',exact=False).wait_for()
+    assert page.input_value('#media-title')=='Exemple local'
+    assert calls[-1]==dict(op='details',kind='tv',id=8,episode='S02E04')
+    page.get_by_text('Exemple local · 1999',exact=True).click()
+    other.wait_for(state='detached')
+    assert calls[-1]==dict(op='details',kind='tv',id=7,episode='S02E04')
+    page.unroute('**/api/lookup',provider)
+
+
 def check_catalogue_posters(page,ops):
     import base64,io
     def poster(color):
@@ -37,7 +91,9 @@ def check_catalogue_posters(page,ops):
     page.check('#mediaDialog input[type=checkbox]')
     page.click('#mediaSave');page.wait_for_selector('#mediaDialog',state='detached')
     thumbs=page.locator('#catalogue .mediaThumb')
-    thumbs.nth(3).wait_for(state='visible')
+    # The observer may queue the four reads in any order. Finish the initial batch
+    # before tracking requests for the editor and its post-save refresh.
+    for i in range(4):thumbs.nth(i).wait_for(state='visible')
     assert thumbs.count()==4
     # Replace the provider only. Real HTTPS, save, JPEG processing and thumbnail reads.
     def lookup(route):
@@ -53,8 +109,10 @@ def check_catalogue_posters(page,ops):
         first.click();page.wait_for_selector('#mediaKind')
         if change:
             page.get_by_text('Rechercher sur TMDB',exact=True).click()
-            page.get_by_text('Orbite · 2000',exact=True).click()
-            page.wait_for_selector('#mediaDialog .mediaPoster[src]')
+            page.wait_for_selector('#mediaDialog .stack[inert]',state='detached')
+            assert page.get_attribute('#mediaDialog .mediaPoster','src')=='data:image/jpeg;base64,'+base64.b64encode(poster('blue')).decode()
+            assert not page.is_checked('#mediaDialog input[type=checkbox]')
+            assert ops[-2:]==['search','details']
             page.check('#mediaDialog input[type=checkbox]')
         else:page.fill('#media-year','2001')
         assert page.input_value('#media-title')=='Orbite'
@@ -63,8 +121,12 @@ def check_catalogue_posters(page,ops):
             await Promise.all(images.map(i=>i.decode()));
             return images.map(img=>{const old={img,src:img.src,loads:0};img.onload=()=>old.loads++;return old});
         }""")
-        edited=gets[-1];gets.clear()
-        page.click('#mediaSave');page.wait_for_selector('#mediaDialog',state='detached')
+        assert len(gets)==1, ('editor reads',gets)
+        edited=gets.pop()
+        with page.expect_request(lambda r:r.url.endswith('/api/media') and r.post_data_json['op']=='save') as saved:
+            page.click('#mediaSave')
+        assert saved.value.post_data_json['id']==edited
+        page.wait_for_selector('#mediaDialog',state='detached')
         thumbs.first.wait_for(state='visible');thumbs.nth(3).wait_for(state='visible')
         assert 'Orbite' in first.get_attribute('aria-label')
         if not change:assert '2001' in page.locator('.catalogueRow').first.inner_text()
@@ -76,7 +138,8 @@ def check_catalogue_posters(page,ops):
         print('catalogue: changed',change,'retained',kept,'poster reads',len(gets),flush=True)
         assert kept==[not change,True,True,True]
         if change:assert thumbs.first.get_attribute('src')!=thumbs.last.get_attribute('src')
-        assert gets==([edited] if change else [])
+        assert gets==([edited] if change else []), (edited, gets)
+        gets.clear()
         before.dispose()
     page.remove_listener('request',track);page.unroute('**/api/lookup',lookup)
 
@@ -91,6 +154,15 @@ def check_api_examples(page,lang,url,cert,admin,automation):
     assert 'Jeedom' in text and 'Home Assistant' in text and url in text
     assert admin not in text and automation not in text
     assert panel.evaluate('p=>p.scrollWidth<=p.clientWidth+1')
+    import zipfile
+    assert '/etc/nbxweb/jeedom.token' in text and 'NBX_ALLOW' in text
+    with page.expect_download() as downloaded:
+        panel.locator('#jeedomKit').click()
+    assert downloaded.value.suggested_filename=='NostalgiaBox-Jeedom.zip'
+    with zipfile.ZipFile(downloaded.value.path()) as kit:
+        assert sorted(kit.namelist())==['NostalgiaBox.crt','NostalgiaBox.php']
+        assert kit.read('NostalgiaBox.php')==(ROOT/'integrations/jeedom/NostalgiaBox.php').read_bytes()
+        assert kit.read('NostalgiaBox.crt')==cert.read_bytes()
     php=panel.locator('.apiPHP').text_content()
     assert f"'127.0.0.1', {urlsplit(url).port}" in php and '$tv->state()' in php
     assert "$tv->command('volume', 25)" in php
@@ -286,9 +358,10 @@ def run(tmp):
                 assert canvas.bounding_box()['y'] < page.locator('#ui_font').bounding_box()['y']
                 original_font=page.input_value('#ui_font')
                 faces=set()
-                fonts=['DejaVu Sans','DejaVu Sans Mono','DejaVu Serif','VT323','Press Start 2P',
-                       'Silkscreen','Rubik Mono One','Monoton','Pacifico','Bungee Shade']
-                assert set(fonts) <= set(page.locator('#ui_font option').evaluate_all('opts=>opts.map(o=>o.value)'))
+                from nostalgiabox.tv_fonts import RETRO
+                fonts=tuple(app.local.studio.fonts)
+                assert {'VT323',*RETRO} <= set(fonts)
+                assert set(fonts)==set(page.locator('#ui_font option').evaluate_all('opts=>opts.map(o=>o.value)'))
                 for font in fonts:
                     page.select_option('#ui_font',font);faces.add(ready_picture())
                 assert len(faces)==len(fonts)
@@ -351,6 +424,8 @@ def run(tmp):
                         assert resp.value.status==200
                 tab('infra');page.wait_for_selector('#irLearn')
                 assert page.locator('#irAction option[value=enter]').text_content()=='OK / Valider'
+                page.click('#irReceiverHelp summary')
+                assert 'KEY_ENTER' in page.inner_text('#irReceiverHelp')
                 assert page.input_value('#irPairHold')=='mute'
                 for gesture in ('info','none','mute'):
                     page.select_option('#irPairHold',gesture)
@@ -529,21 +604,7 @@ def run(tmp):
                                     assert page.input_value('#tmdbKey')=='' and probe not in page.content()
                                     assert not page.evaluate('s=>JSON.stringify([localStorage,sessionStorage]).includes(s)',probe)
                                     page.click('.mediaEdit');page.wait_for_selector('#mediaKind')
-                                    # Stub only the provider for this UI interaction. No external lookup or save.
-                                    ops=[];before=len(dialogs)
-                                    def provider(route):
-                                        request=route.request.post_data_json
-                                        ops.append(request['op'])
-                                        result=({'results':[{'id':7,'title':'Exemple local','date':'1999'}]}
-                                                if request['op']=='search' else {'fields':{'title':'Exemple local'}})
-                                        route.fulfill(json=result)
-                                    page.route('**/api/lookup',provider)
-                                    page.get_by_text('Rechercher sur TMDB',exact=True).click()
-                                    page.get_by_text('Exemple local · 1999',exact=True).click()
-                                    page.get_by_text('Exemple local · 1999',exact=True).wait_for(state='detached')
-                                    assert page.input_value('#media-title')=='Exemple local'
-                                    assert len(dialogs)==before and ops==['search','details']
-                                    page.unroute('**/api/lookup',provider)
+                                    ops=[];check_tmdb_search(page,ops,dialogs)
                                     page.keyboard.press('Escape');page.wait_for_selector('#mediaDialog',state='detached')
                                     check_catalogue_posters(page,ops)
                                     page.click('#tmdbClear');page.wait_for_selector('#tmdbClear',state='hidden')
@@ -554,6 +615,10 @@ def run(tmp):
                                 page.fill('#catalogueQuery','Les Planètes');assert 'Les Planètes' in page.inner_text('#catalogue')
                                 assert page.locator('.catalogueRow').evaluate_all("""rows=>rows.length>1&&rows.every((r,i)=>
                                     r.scrollWidth<=r.clientWidth+1&&(!i||r.getBoundingClientRect().top>=rows[i-1].getBoundingClientRect().bottom-.5))""")
+                            if name=='display':
+                                hint='L’aperçu fonctionne hors ligne avec les polices disponibles sur le lecteur.' if lang=='fr' else 'The preview works offline with fonts available on the player.'
+                                assert hint in page.inner_text('#display')
+                                assert not page.locator('#ui_font optgroup, #ui_font option:disabled').count()
                             if name=='display' and lang=='fr' and width==360:snapshot('mobile')
                             if name=='display' and lang=='en' and width==1220:
                                 assert 'Transition effect' in page.inner_text('#display');snapshot('display-en')

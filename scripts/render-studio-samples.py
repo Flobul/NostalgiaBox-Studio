@@ -68,12 +68,7 @@ def build(fonts):
         tiles = [demo_tile(Path(folder), i) for i in range(6)]
         assets = {lang: dict(examples(lang == 'en', tiles)) for lang in ('fr', 'en')}
     for name in tv_fonts.STANDARD + tv_fonts.RETRO:
-        if name == 'VT323':
-            path = tv_art._PIXEL_FONT
-        elif name in tv_fonts.RETRO:
-            path = tv_fonts.ASSETS / (name.replace(' ', '') + '-Regular.ttf')
-        else:
-            path = fonts / (name.replace(' ', '') + '-Bold.ttf')
+        path = tv_fonts.face_path(name, fonts)
         mask = tv_fonts.sample_mask(path, standard=name in tv_fonts.STANDARD, stroke=int(name == 'VT323'))
         assets[name] = encoded(mask.convert('RGBA'))
     return assets

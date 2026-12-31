@@ -212,6 +212,8 @@ L’apprentissage concerne les codes de touches Linux d’un **récepteur dédi�
 
 **Aucun code reçu ?** Testez une touche connue, puis relancez l’écoute pour le nouveau bouton. Si seul ce dernier reste silencieux, programmez-le dans le logiciel FLIRC sur une touche clavier libre avant de recommencer. Pour obtenir OK directement avec les réglages par défaut, sélectionnez **Entrée** dans FLIRC puis appuyez sur ce bouton. N’effacez pas le reste des associations. Si aucun bouton ne répond, vérifiez que le récepteur est ouvert. Une touche reçue (`KEY_…` ou `BTN_…`) sans action apparaît provisoirement dans la liste ; elle n’est mémorisée qu’après enregistrement.
 
+**Si un bouton ne donne rien.** Testez une touche connue, puis le nouveau bouton, avec une écoute distincte pour chacun. Si seul le nouveau est invisible, associez-le dans le logiciel du récepteur USB : cliquez sur une touche clavier libre, puis appuyez sur le bouton physique. Pour valider, choisissez Entrée (`KEY_ENTER`). Gardez les associations existantes : utilisez l’apprentissage manuel, sans réinitialiser le récepteur. Rebranchez le récepteur, vérifiez qu’il est ouvert et relancez l’écoute. Saisir un code dans Studio ne programme pas le récepteur.
+
 **OK / Valider.** Dans **Lecteur → Télécommande**, cliquez sur **Écouter une touche**, appuyez sur un bouton libre, choisissez **OK / Valider** et cliquez sur **Enregistrer la touche**. Ne choisissez pas la touche de veille.
 
 **Guide TV et association.** Activez **Guide illustré** dans **Lecteur → Affichage TV**. Dans **Lecteur → Télécommande**, choisissez **Muet** (par défaut), **Info** ou **Désactivé**, puis **Enregistrer le raccourci**. Pendant la lecture, hors menus, maintenez la touche trois secondes puis relâchez pour ouvrir le Guide. Un appui bref sur Muet coupe ou rétablit le son. En veille, le même appui long ouvre l’association. Sur l’écran de choix du rôle, il valide le choix. Si le récepteur émet plusieurs clics au lieu d’un maintien, affectez un bouton libre à **OK / Valider**.
@@ -242,19 +244,17 @@ La courbure et les coins dessinent le tube ; le vignettage assombrit les bords. 
 
 En haut de **Lecteur → Affichage TV**, l’écran réagit à la police, à la couleur du texte et des points de volume éteints, et au halo. Cliquez sur **Bandeau**, **Volume et message** ou **Zapper** pour tester les durées ; zéro seconde garde le bandeau ou le volume affiché. **Vue fixe** réunit le bandeau et le volume. Les guides sont générés avec le moteur TV et des programmes fictifs. L’animation des effets et les textes restent des simulations, pas des captures du téléviseur.
 
-**Polices rétro incluses.** Pour une borne d’arcade, essayez Press Start 2P ou Silkscreen. Pour les génériques, essayez Rubik Mono One (lettres épaisses), Pacifico (manuscrite), Monoton (lignes) ou Bungee Shade (relief). Ces six polices proviennent de Google Fonts. Les licences OFL figurent dans `nostalgiabox/assets/fonts/` avec celle de VT323. L’aperçu fonctionne hors ligne.
+**Polices rétro incluses.** Dans **Lecteur → Affichage TV**, choisissez une police et comparez le bandeau, les chiffres et le volume sur l’aperçu hors ligne.
 
-**Pourquoi certains noms sont-ils grisés ?** Les fichiers supplémentaires sont à installer séparément, selon leurs conditions d’utilisation. Sources : [Arcade de Yuji Adachi](https://www.dafont.com/arcade-ya.font) (Normal, Rounded et Interlaced), [Arcade Classic de Glitch](https://www.dafont.com/arcade-classic.font), [VCR OSD Mono](https://www.dafont.com/vcr-osd-mono.font) et [Boogie Nights ShadowNF de Nick Curtis](https://www.wfonts.com/font/boogie-nights-shadow). Le lecteur reconnaît aussi les familles prévues pour [Arcade Classic de Pizzadude](https://www.dafont.com/arcade-classic-2.font), [Lazer 84](https://www.dafont.com/lazer84.font), Bayshore, [TeleVision](https://www.dafont.com/television.font), Cooper Black, [Alba](https://www.dafont.com/alba.font), [Vonique 64](https://www.dafont.com/vonique-64.font) et [Prisma](https://www.dafont.com/prisma.font). Le nom interne de la police compte : renommer un fichier ne suffit pas.
+- **Arcade et pixels** : Press Start 2P, Silkscreen, Jersey 10 et Tiny5.
+- **Terminal et VHS** : VT323 et Share Tech Mono.
+- **Génériques** : Audiowide, Faster One et Rubik Mono One.
+- **Manuscrites et groovy** : Pacifico, Lobster et Modak.
+- **Lignes, relief et contours** : Monoton, Bungee Inline, Bungee Shade et Bungee Outline.
 
-1. Décompressez les fichiers autorisés sur le lecteur. Utilisez des fichiers TTF ou OTF de 4 Mio maximum chacun, pas un ZIP, un lien symbolique ou une police web.
-2. Depuis le dossier des fichiers, copiez les variantes souhaitées dans le dossier privé du lecteur. Exemple pour les trois variantes de Yuji Adachi :
+Le menu ne propose que les polices disponibles sur le lecteur. Les polices privées déjà reconnues restent utilisables. Le navigateur reçoit des aperçus en image, jamais les fichiers de police. Si une police privée sélectionnée disparaît, le lecteur revient à VT323 au démarrage sans perdre vos chaînes.
 
-   ```sh
-   sudo install -d -m 700 -o nostalgiabox -g nostalgiabox /var/lib/nostalgiabox/fonts
-   sudo install -m 600 -o nostalgiabox -g nostalgiabox ARCADE_N.TTF ARCADE_R.TTF ARCADE_I.TTF /var/lib/nostalgiabox/fonts/
-   ```
-
-3. Lorsque vous pouvez interrompre la lecture, lancez `sudo systemctl restart nostalgiabox`, rechargez le Studio, choisissez la police puis appliquez le réglage. Seul un aperçu en image est envoyé au navigateur. Si le fichier sélectionné est retiré, le lecteur revient à VT323 au démarrage sans perdre vos chaînes.
+Les polices rétro et leurs licences SIL OFL 1.1 figurent dans `nostalgiabox/assets/fonts/`. Les fichiers proviennent de [Google Fonts](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl), avec la [version statique de Tiny5](https://github.com/google/fonts/tree/f265cc2d8e08067dac782ba633458b97661ab85d/ofl/tiny5) pour le rendu TV.
 
 Dans **Lecteur → Affichage TV**, choisissez la transition **Sans effet**, **Neige** ou **Parasites numériques**, sa durée et le maintien de l’image sans effet. Dans **Image**, **Réinitialiser aussi le format et les transitions** remet les effets, les couleurs, le cadrage et les transitions à leur valeur de départ dans le brouillon. Vérifiez les deux pages avant d’enregistrer.
 
@@ -304,7 +304,11 @@ Les extraits reconnus, les sources hors ligne et les fiches déjà enregistrées
 
 **TMDB est facultatif.** Si une clé est présente, Studio essaie d’abord TMDB en français. En haut du **Catalogue**, ouvrez **TMDB · ajouter une clé API**. Avec un accès administrateur, saisissez la clé API v3 ou le jeton de lecture TMDB puis choisissez **Enregistrer la clé**. La valeur reste sur le lecteur et ne s’affiche plus. L’enregistrement ne vérifie pas la clé en ligne. **Retirer la clé** conserve les fiches. Si la clé est gérée par le système, elle est prioritaire et seul l’administrateur système peut la changer.
 
-Vérifiez le titre et l’année dans la fiche avant de cliquer sur **Rechercher sur TMDB**. La recherche part immédiatement. Cliquez sur un résultat pour remplir la fiche sans l’enregistrer. Contrôlez les champs et cliquez sur **Enregistrer la fiche**. Ouvrir une fiche ne lance pas de recherche. Sans activation des fiches automatiques, actualiser les dossiers ne fait aucune requête aux fournisseurs. Vous pouvez toujours renseigner les champs manuellement sur une box dont la base locale est disponible.
+Dans la fiche, **Titre de recherche TMDB** et **Année (facultative)** reprennent les valeurs de la fiche sans les modifier. Choisissez **Film** ou **Série**. Pour un épisode, vérifiez son numéro dans la fiche (par exemple `S01E03`) et utilisez l’année de première diffusion de la série. Cliquez sur **Rechercher sur TMDB** ou appuyez sur **Entrée** dans un champ de recherche. Sans résultat, le titre est sélectionné : corrigez-le ou effacez l’année, puis appuyez de nouveau sur **Entrée**.
+
+Un seul résultat préremplit la fiche et charge l’affiche si elle est disponible. S’il y en a plusieurs, cliquez sur celui qui convient. Les champs et l’affiche modifiés à la main depuis l’ouverture de la fiche sont conservés. Si les détails sont indisponibles, choisissez un autre résultat ou relancez la recherche. Vérifiez les informations, puis cliquez sur **Enregistrer la fiche** pour les conserver. L’application aux autres épisodes reste facultative.
+
+Ouvrir une fiche ne lance pas de recherche. Sans activation des fiches automatiques, actualiser les dossiers ne fait aucune requête aux fournisseurs. Vous pouvez toujours renseigner les champs manuellement sur une box dont la base locale est disponible.
 
 ## 14 · Monter un NAS ou retrouver le disque USB
 
@@ -341,7 +345,7 @@ Un seul travail à la fois. Un aperçu est valable au maximum dix minutes, pour 
 
 **Voix.** Le pont Google Home passe par Sinric Pro, un service externe facultatif. Configurez d’abord l’appareil TV, le module et les trois clés locales selon [Intégrations](INTEGRATIONS.md). Dans **Système → Intégrations**, cochez ensuite l’option, appliquez et confirmez la connexion. Associez le compte dans Google Home. Pour tester, demandez un volume précis puis observez **Zapper**. Le lecteur prend aussi en charge la veille, le réveil, la sourdine et les chaînes numérotées. La disponibilité des formulations dépend du service.
 
-**Pilotage externe.** Ouvrez **Système → Intégrations → API locale**. L’adresse de votre lecteur et les exemples HTTP, Jeedom (bloc PHP de scénario) et Home Assistant (commande REST et `secrets.yaml`) y figurent. Utilisez la clé de pilotage et non celle d’administration. Faites reconnaître le certificat HTTPS du lecteur par votre serveur domotique. Commencez par `GET /api/state` avant d’envoyer `POST /api/command` : l’exemple de volume remet le son à 25 %. Les commandes `mute` et `standby` inversent l’état ; après un délai dépassé, relisez-le avant de réessayer. Ce droit ne permet ni de modifier les chaînes, ni de prendre une capture, ni de lancer une mise à jour. Voir [Intégrations](INTEGRATIONS.md).
+**Pilotage externe.** Ouvrez **Système → Intégrations → API locale**. L’adresse de votre lecteur et les exemples HTTP, Jeedom (bloc PHP de scénario) et Home Assistant (commande REST et `secrets.yaml`) y figurent. Le bouton **Télécharger le kit Jeedom** fournit le client PHP et le certificat public. Transférez à part la clé de pilotage indiquée par `LoadCredential=automation:` sur le lecteur (par exemple `/etc/nbxweb/jeedom.token`), jamais la clé d’administration. Faites reconnaître le certificat HTTPS du lecteur par votre serveur domotique. Commencez par `GET /api/state` avant d’envoyer `POST /api/command` : l’exemple de volume remet le son à 25 %. Les commandes `mute` et `standby` inversent l’état ; après un délai dépassé, relisez-le avant de réessayer. Ce droit ne permet ni de modifier les chaînes, ni de prendre une capture, ni de lancer une mise à jour. Voir [Intégrations](INTEGRATIONS.md).
 
 | Symptôme | Action à essayer en premier |
 | --- | --- |

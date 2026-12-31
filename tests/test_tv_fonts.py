@@ -10,7 +10,11 @@ from tests.test_studio import setup_studio, edit
 
 
 FONTS = Path(__file__).resolve().parents[1] / 'nostalgiabox/assets/fonts'
-RETRO = ('Press Start 2P', 'Silkscreen', 'Rubik Mono One', 'Monoton', 'Pacifico', 'Bungee Shade')
+RETRO = (
+    'Press Start 2P', 'Silkscreen', 'Rubik Mono One', 'Monoton', 'Pacifico', 'Bungee Shade',
+    'Jersey 10', 'Tiny5', 'Share Tech Mono', 'Audiowide', 'Faster One',
+    'Lobster', 'Modak', 'Bungee Inline', 'Bungee Outline',
+)
 
 
 def test_retro_selection_survives_restart_and_has_its_own_bitmap(tmp_path, monkeypatch):
@@ -73,6 +77,28 @@ def test_libmpv_really_resolves_bundled_fonts(tmp_path, monkeypatch):
         player.close()
 
 
+def test_catalog_omits_missing_bundled_and_system_fonts(tmp_path, monkeypatch):
+    from nostalgiabox import tv_fonts
+
+    monkeypatch.setattr(tv_fonts, 'ASSETS', tmp_path)
+    monkeypatch.setattr(tv_fonts, 'DEJAVU', tmp_path)
+    vt = 'VT323-Regular.ttf'
+    (tmp_path / vt).write_bytes((FONTS / vt).read_bytes())
+    names, _ = tv_fonts.catalog({})
+    assert list(names) == ['VT323']
+
+
+def test_font_picker_has_no_install_prompts_in_either_language():
+    import nbxweb
+
+    panel = nbxweb.panel().decode()
+    assert 'L’aperçu fonctionne hors ligne avec les polices disponibles sur le lecteur.' in panel
+    assert 'The preview works offline with fonts available on the player.' in panel
+    for obsolete in ('missing_fonts', 'À installer sur le lecteur', 'Install on the player',
+                     'polices grisées', 'For unavailable fonts', 'TTF ou OTF', 'TTF or OTF'):
+        assert obsolete not in panel
+
+
 def test_two_vonique_styles_have_distinct_menu_labels():
     from nostalgiabox.tv_fonts import OPTIONAL
     assert OPTIONAL['Vonique64'] != OPTIONAL['Vonique 64']
@@ -99,6 +125,7 @@ def test_local_faces_use_verified_names_not_filenames_and_never_export_files(tmp
         monkeypatch.setitem(tv_fonts.OPTIONAL, name, name)
     app, _, _ = setup_studio(tmp_path, monkeypatch)
     view = app.local.studio.view()
+    assert 'missing_fonts' not in view
     assert not expected.intersection(view['fonts'])
     assert 'Press Start 2P' not in view['fonts']
     assert view['font_samples']['Silkscreen'].startswith('data:image/png;base64,')

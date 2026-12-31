@@ -660,6 +660,9 @@ def test_https_browser_authority_and_legacy_keys(https, caplog):
     assert req('session', Cookie=admin[0])[:2] == (200, {'id': admin[1]})
     assert req('state', browser=remote)[1]['studio_access'] is False
     assert req('state', browser=admin)[1]['studio_access'] is True
+    assert req('jeedom-kit', browser=admin)[0] == 200
+    assert req('jeedom-kit', browser=remote)[0] == 403
+    assert req('jeedom-kit', browser=admin, bearer=https.automation)[0] == 403
     assert req('command', {'action':'info'}, remote)[0] == 200
     for route in ['maintenance','revoke','capture','tv','ir','features','restore','settings',
                   'episode','mix','update','rescan','information','studio','sessions']:

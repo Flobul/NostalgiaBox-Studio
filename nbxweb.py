@@ -614,6 +614,7 @@ class Handler(BaseHTTPRequestHandler):
             ("POST", "/api/logout"): "logout",
             ("GET", "/api/state"): "state",
             ("GET", "/api/information"): "information",
+            ("GET", "/api/jeedom-kit"): "jeedom-kit",
             ("GET", "/api/studio"): "studio",
             ("POST", "/api/station"): "station",
             ("POST", "/api/tv"): "tv",
@@ -697,6 +698,8 @@ class Handler(BaseHTTPRequestHandler):
                 status, _ = server.rpc(route, dict(data, ip=self.client_address[0]))
                 # Never relay any prompt content or a grant from this endpoint.
                 return self.reply(status if status in (200, 409, 429) else 503, {})
+            if route == 'jeedom-kit':
+                return self.reply(200, {'zip': jeedom_kit(server.public_cert)})
             if route == 'tmdb':
                 return self.reply(*configure_tmdb(data))
             if route == 'metadata':
@@ -760,6 +763,29 @@ def listen(address, retries=600):
             time.sleep(1)
 
 
+def public_certificate(cert):
+    # A PEM file can contain a chain or even a private key. Export only the leaf.
+    raw = Path(cert).read_bytes()
+    match = re.search(rb'-----BEGIN CERTIFICATE-----\s+([A-Za-z0-9+/=\r\n]+)-----END CERTIFICATE-----', raw)
+    if not match:
+        return None
+    der = base64.b64decode(b''.join(match[1].split()), validate=True)
+    return ssl.DER_cert_to_PEM_cert(der).encode('ascii')
+
+
+def jeedom_kit(public_cert):
+    import io
+    import zipfile
+    if not public_cert:
+        raise ValueError('missing public certificate')
+    client = Path(__file__).resolve().parent / 'integrations/jeedom/NostalgiaBox.php'
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, 'w') as archive:
+        archive.writestr('NostalgiaBox.php', client.read_bytes())
+        archive.writestr('NostalgiaBox.crt', public_cert)
+    return base64.b64encode(data.getvalue()).decode('ascii')
+
+
 def create(address, cert, key, admin, automation, page, rpc, networks):
     if (
         not all(re.fullmatch(r"[A-Za-z0-9_-]{40,96}", x) for x in (admin, automation))
@@ -770,7 +796,9 @@ def create(address, cert, key, admin, automation, page, rpc, networks):
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.load_cert_chain(cert, key)
     hashes = script_hashes(page)
+    leaf = public_certificate(cert)
     server = listen(address)
+    server.public_cert = leaf
     server.networks = [ipaddress.ip_network(n) for n in networks]
     server.capacity = threading.BoundedSemaphore(10)
     server.host = "%s:%d" % server.server_address

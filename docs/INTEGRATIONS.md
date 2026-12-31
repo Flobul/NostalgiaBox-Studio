@@ -43,20 +43,32 @@ Le pont comprend marche/veille, niveau absolu et variation de volume, sourdine, 
 
 ## Jeedom : télécommande locale
 
-Le [client PHP](../integrations/jeedom/NostalgiaBox.php) utilise PHP 7.4 ou supérieur avec cURL et JSON. Il ne demande que la clé **automation**, jamais celle d’administration. Les seuls appels autorisés sont `GET /api/state` et `POST /api/command`.
+Le [client PHP](../integrations/jeedom/NostalgiaBox.php) utilise PHP 7.4 ou supérieur avec cURL et JSON. Il envoie des requêtes HTTPS locales : `GET /api/state` lit l’état, `POST /api/command` agit sur la lecture. Pas besoin de Google Home ni d’ouvrir un port Internet.
 
-1. Autorisez uniquement l’adresse du serveur Jeedom dans `NBX_ALLOW`. Pour une autre machine, suivez la section réseau de l’installation ; le certificat doit couvrir exactement l’IP utilisée.
-2. Placez la classe et une copie du certificat **public** `/etc/nostalgiabox/cert` nommée `NostalgiaBox.crt` dans un dossier hors de la racine web, lisible par PHP. Vérifiez son empreinte sur les deux hôtes. Ne transférez pas la clé TLS privée.
-3. Transférez séparément `/etc/nostalgiabox/automation` par un canal protégé. Réservez sa lecture au processus Jeedom et à son administrateur. Dans cet exemple les trois fichiers se trouvent dans `/etc/jeedom/nostalgiabox/`. Remplacez l’adresse d’exemple. Dans un bloc code de scénario, ne mettez pas de balise `<?php`.
+### Sur le mini-PC qui lit les vidéos
+
+1. `NBX_ALLOW` est la liste des adresses **sources** autorisées par le service `nbxweb`. Ce n’est ni une clé, ni un champ à créer dans Jeedom. Si l’adresse de Jeedom est déjà couverte, ne changez rien. Sinon, conservez les entrées existantes et ajoutez uniquement son IPv4 suivie de `/32` (par exemple `,192.0.2.21/32`) dans la configuration active du service. Selon l’installation : `/etc/nostalgiabox/studio.env` ou un complément de `nbxweb.service` comme `90-lan-access.conf`. Après une modification d’unité, rechargez systemd ; ne redémarrez `nbxweb` que si nécessaire.
+2. La **clé de pilotage** appartient au lecteur. Ce n’est ni la clé API Jeedom, ni la clé d’administration du Studio, ni un code d’association. Pour repérer les chemins réellement utilisés, sans afficher les secrets :
+
+```sh
+systemctl cat nbxweb.service | grep -E '^LoadCredential=(automation|cert):/'
+```
+
+La ligne `LoadCredential=automation:` indique le fichier à copier. Exemple : `/etc/nbxweb/jeedom.token` sur une installation existante, `/etc/nostalgiabox/automation` sur une installation standard. N’en créez pas un second. La ligne `cert:` indique le certificat **public**.
+
+### Sur le serveur Jeedom
+
+1. Dans **Studio → Système → Intégrations → API locale**, choisissez **Télécharger le kit Jeedom** avec un accès administrateur. Le ZIP contient `NostalgiaBox.php` et `NostalgiaBox.crt`, sans secret. Hors interface, le client se trouve aussi dans `integrations/jeedom/` **à l’intérieur de l’archive Studio**. Ne copiez jamais la clé privée HTTPS.
+2. Créez `/etc/jeedom/nostalgiabox/` sur le serveur Jeedom, hors de la racine web. Décompressez-y les deux fichiers. Comparez l’empreinte publique sur les deux machines avec `openssl x509 -in FICHIER -noout -fingerprint -sha256` en adaptant `FICHIER`.
+3. Transférez séparément le fichier de pilotage par SSH, sous le nom `/etc/jeedom/nostalgiabox/automation`, sans extension. Réservez sa lecture à l’administrateur et au compte PHP Jeedom (par exemple propriétaire root, groupe PHP dédié, dossier `0750`, clé `0640`). Ne collez pas son contenu dans un scénario, une URL ou un journal.
+4. Essayez d’abord la lecture seule dans un bloc code de scénario **sans balise PHP**. Remplacez l’adresse par l’IPv4 du mini-PC couverte par son certificat. Le code ci-dessous ne change ni la chaîne ni le volume.
 
 ```php
 $dir = '/etc/jeedom/nostalgiabox';
 require_once $dir . '/NostalgiaBox.php';
 $tv = new NostalgiaBox(trim(file_get_contents($dir . '/automation')), '192.0.2.10', 8443);
 $etat = $tv->state();
-if (!$etat['standby'] && $etat['channel'] !== 2) {
-    $etat = $tv->command('channel', 2);
-}
+$scenario->setLog('État du lecteur : ' . $etat['status']);
 ```
 
 - `state()` fournit notamment `status`, `standby`, `channel`, `channels`, `volume`, `muted`, `schedule` et `revision`. Les états possibles sont `playing`, `switching`, `waiting`, `standby`.

@@ -102,7 +102,9 @@ def test_studio_access_stays_generic_and_integrations_document_only_playback():
     assert 'jeedom' not in html and 'home assistant' not in html
     for example in ('Jeedom', 'Home Assistant', 'GET /api/state', 'POST /api/command',
                     'Authorization: Bearer <AUTOMATION>', 'Content-Type: application/json',
-                    'NBX_ALLOW', '/etc/nostalgiabox/automation', '!secret nbx_authorization'):
+                    'NBX_ALLOW', '/etc/nostalgiabox/automation', '!secret nbx_authorization',
+                    '/etc/nbxweb/jeedom.token', 'NostalgiaBox-Jeedom.zip', 'jeedomKit', 'jeedom-kit',
+                    'KEY_ENTER', 'irReceiverHelp'):
         assert example in bundle
     assert 'verify_ssl: false' not in bundle and '?token=' not in bundle
     assert 'sinric pro' not in bundle.casefold()

@@ -362,7 +362,8 @@ function drawIR(d,feedback=''){
  }
  list.classList.add('irList');empty.hidden=!!codes.length;
  const summary=t('{studio} Studio · {yaml} YAML · {defaults} par défaut',{studio:codes.filter(k=>Object.hasOwn(studio,k)).length,yaml:codes.filter(k=>source(k)==='YAML').length,defaults:codes.filter(k=>!Object.hasOwn(studio,k)&&!Object.hasOwn(yaml,k)).length});
- const editor=sheet(t('Apprendre une touche'),note(!d.available?t('Précisez le récepteur dans la configuration de la box.'):d.opened?t('Récepteur ouvert · écoute uniquement sur demande.'):t('Récepteur configuré mais non ouvert. Saisie manuelle disponible.')),learn,label(t('Code Linux'),keyName),label(t('Action sur la TV'),choice),conflict,bind,status);
+ const help=put(E('details'),E('summary','',t('Pourquoi une touche reste-t-elle invisible ?')),note(t('Testez une touche connue, puis le nouveau bouton. Si seul le nouveau bouton reste muet, le récepteur ne transmet peut-être pas encore de code clavier.')),hint(t('Dans le logiciel du récepteur USB, associez ce bouton à une touche libre du clavier, sans effacer les autres. Pour obtenir OK, choisissez Entrée (KEY_ENTER). Rebranchez le récepteur au lecteur et relancez l’écoute.')));help.id='irReceiverHelp';
+ const editor=sheet(t('Apprendre une touche'),note(!d.available?t('Précisez le récepteur dans la configuration de la box.'):d.opened?t('Récepteur ouvert · écoute uniquement sur demande.'):t('Récepteur configuré mais non ouvert. Saisie manuelle disponible.')),learn,help,label(t('Code Linux'),keyName),label(t('Action sur la TV'),choice),conflict,bind,status);
  const backup=btn(t('Exporter'),()=>{
   const a=E('a');a.download='nostalgiabox-ir.json';
   const doc=supported?{format:'nbx-ir-2',keys:studio,pairing_hold:d.pairing_hold}:{format:'nbx-ir-1',keys:studio};

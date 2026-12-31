@@ -586,7 +586,8 @@ class Studio:
             opts['audio_device']='auto'
         # A local license/file may have been removed since the last save. Keep the lineup.
         if loading and isinstance(opts, dict) and isinstance(opts.get("ui_font"), str):
-            if opts["ui_font"] in tv_fonts.OPTIONAL and opts["ui_font"] not in self.fonts:
+            font = opts["ui_font"]
+            if font not in self.fonts and (font in tv_fonts.OPTIONAL or font in tv_fonts.STANDARD + tv_fonts.RETRO):
                 opts["ui_font"] = "VT323"
         cfg = check_options(self.base, opts, self.devices, self.fonts)
         rows = body["channels"]
@@ -939,7 +940,6 @@ class Studio:
             "directories": self.directories,
             "audio_devices": self.devices,
             "fonts": dict(self.fonts),
-            "missing_fonts": sorted(set(tv_fonts.OPTIONAL.values()) - set(self.fonts.values())),
             "font_samples": dict(self.font_samples),
             "extensions": list(DEFAULT_VIDEO_EXTENSIONS),
             "scanning": self.scanning,

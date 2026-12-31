@@ -860,13 +860,8 @@ function portableSettings(){
     btn(t('Importer et prévisualiser'),()=>file.click(),'','portableImport'),undo),preview);
 }
 function fontPicker(){
- const choices=data.fonts?Object.entries(data.fonts):Object.keys(tvSamples).filter(n=>typeof tvSamples[n]==='string').map(n=>[n,n]);
- const input=pick('ui_font',draft.options.ui_font,choices,v=>update('ui_font',v));
- if(!data.missing_fonts?.length)return label(settingLabel('ui_font'),input);
- const missing=E('optgroup');missing.disabled=true;missing.label=t('À installer sur le lecteur');
- for(const name of data.missing_fonts)missing.append(new Option(name,''));
- input.append(missing);
- return label(settingLabel('ui_font'),input,t('Pour les polices grisées, installez vos fichiers TTF ou OTF autorisés dans le dossier fonts du lecteur, puis redémarrez le service. Seul un aperçu en image est envoyé au navigateur.'))
+ const input=pick('ui_font',draft.options.ui_font,Object.entries(data.fonts),v=>update('ui_font',v));
+ return label(settingLabel('ui_font'),input,t('L’aperçu fonctionne hors ligne avec les polices disponibles sur le lecteur.'));
 }
 function drawSettings(){
  const root=$(view),o=draft.options,langs=[['fr',t('Français')],['en',t('Anglais')],['de',t('Allemand')],['it',t('Italien')],['es',t('Espagnol')]],
