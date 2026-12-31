@@ -32,7 +32,7 @@ function startExtensions(){
     caption.textContent=(r.mode==='window'?t('Fenêtre du lecteur'):t('Vidéo seule · sans les menus'))+' · '+new Date().toLocaleTimeString(locale);
    }catch(e){report(e,caption)}finally{delete captureFrame.dataset.busy;if(key)syncNavigation()}
  },'primary','captureFrame');
- for(const [action,title] of [['guide',t('Guide')],['live_guide',t('En cours')],['browse',t('Épisodes')],['back',t('Retour')],['nav_up','↑'],['crt','CRT'],['nav_left','←'],['enter','OK'],['nav_right','→'],['bedtime',t('Coucher')],['nav_down','↓']]){
+ for(const [action,title] of [['guide',t('Guide illustré')],['live_guide',t('En cours')],['browse',t('Épisodes')],['back',t('Retour')],['nav_up','↑'],['crt','CRT'],['nav_left','←'],['enter','OK'],['nav_right','→'],['bedtime',t('Coucher')],['nav_down','↓']]){
   const b=btn(title,async()=>{msg.textContent='';try{await api('tv',{action})}catch(e){report(e,msg)}},action==='enter'?'primary':'','tv_'+action);
   b.setAttribute('aria-label',actionLabel(action));keys.append(b);
  }
@@ -122,7 +122,7 @@ function featureScope(){
 function visibleFeatures(){return featureKeys.filter(k=>Object.hasOwn(settingsByPage[view]||{},k))}
 async function showFeatures(reload=false){
  const root=$('featuresContent');root.hidden=!visibleFeatures().length;
- if(root.hidden){root.replaceChildren();if(view!=='menus'||featureDirty())return}
+ if(root.hidden){root.replaceChildren();return}
  if(featureLoading){if(!root.hidden)root.replaceChildren(note(t('Chargement…')));return}
  if(!reload&&featureDirty()){drawFeatures();return}
  if(reload&&featureDirty()&&!confirm(t('Abandonner les options TV : {pages} ?',{pages:featureScope()})))return;
@@ -130,11 +130,10 @@ async function showFeatures(reload=false){
  try{
   const d=await api('features',{});
   extraFeatures=d;featureDraft={...d.values};featureConflict=false;
-  if(view==='menus')drawDirectory();else if(!root.hidden)drawFeatures();
+  if(!root.hidden)drawFeatures();
   syncMix();
  }catch(e){
-  if(!e.obsolete&&view==='menus')directoryError(e.message);
-  else if(!e.obsolete&&!root.hidden){
+  if(!e.obsolete&&!root.hidden){
    if(featureDraft)drawFeatures();else root.replaceChildren(btn(t('Réessayer'),()=>showFeatures(true)));
    root.prepend(E('p','notice',e.message));
   }

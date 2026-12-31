@@ -160,9 +160,12 @@ class MenuOverlay:
 
     def show(self, page, root):
         # Coalesce navigation: at most one running job and one desired page.
+        # Give the first mosaic a chance to appear without flashing the text menu.
+        # Repeated key presses must not postpone the fallback on a slow share.
+        if self._wanted is None:
+            self._fallback_at = monotonic() + (0.35 if self._image is None and page.kind == "art_guide" else 0.12)
         self._wanted = (page, root)
-        self._fallback_at = monotonic() + 0.12
-        if self._image is None:
+        if self._text or (self._image is None and page.kind != "art_guide"):
             self._show_text(page)
         self.tick()
 
@@ -176,6 +179,8 @@ class MenuOverlay:
         try:
             mpv = getattr(self.player, "_mpv", None)
             if self._disabled or mpv is None:
+                if not self._text:
+                    self._show_text(page)
                 self._wanted = None
                 return
             if self._worker is None:
@@ -193,7 +198,7 @@ class MenuOverlay:
                 next_job = _Render(self._wanted, _display_size(mpv))
                 next_job.start()
                 self._worker = next_job
-            if self._image is not None and monotonic() >= self._fallback_at:
+            if not self._text and monotonic() >= self._fallback_at:
                 self._show_text(page)
         except Exception:
             log.debug("Bitmap menu unavailable, using ASS", exc_info=True)

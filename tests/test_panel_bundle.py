@@ -81,14 +81,17 @@ def test_localized_api_errors_keep_numbers_and_leave_unknown_details_alone():
     """
     subprocess.run(['node'], input=js, text=True, check=True)
 
-def test_studio_front_page_is_the_live_directory_not_the_old_remote():
+def test_studio_opens_on_live_tv_with_shared_category_search():
     import nbxweb
     bundle = nbxweb.panel().decode()
-    assert 'id="menusTab"' in bundle and 'id="directory"' in bundle
-    assert 'Où trouver chaque réglage ?' in bundle and 'Where can I find each setting?' in bundle
     assert 'id="brand"' in bundle and 'class="stripes"' in bundle
-    assert set(re.findall(r'data-shortcut="(\w+)"', bundle)) == {
-        'menus', 'remote', 'access', 'infra', 'storage', 'updates', 'catalogue'}
+    assert 'id="menusTab"' not in bundle and 'id="directory"' not in bundle
+    assert 'data-shortcut' not in bundle and 'drawDirectory' not in bundle
+    header = bundle.split('<header id="masthead"', 1)[1].split('</header>', 1)[0]
+    assert bundle.count('id="jump"') == 1 and header.index('id="quick"') < header.index('id="jump"')
+    groups = re.findall(r'data-group="(\w+)"', header)
+    assert groups == ['live', 'shows', 'media', 'player', 'system']
+    assert set(groups) == set(re.findall(r'data-family="(\w+)"', bundle))
 
 
 def test_studio_text_is_not_specific_to_a_home_automation_system():

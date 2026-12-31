@@ -453,13 +453,20 @@ class TVTest(unittest.TestCase):
             finished.set()
             return Image.new("RGBA", (1280, 720))
 
-        with patch.object(tv_art, "render_page", stalled):
+        with patch.object(tv_art, "render_page", stalled), \
+                patch("nostalgiabox.tv_osd.monotonic", return_value=10.0) as clock:
             try:
                 self.assertTrue(self.key("GUIDE"))
                 self.assertTrue(started.wait(1))
                 self.assertFalse(finished.is_set(), "Guide waited for the artwork")
+                self.assertFalse(self.osd)
+                clock.return_value = 10.2
+                self.key("NAV_RIGHT")
+                self.assertFalse(self.osd)
+                clock.return_value = 10.4
+                self.step(0)
                 self.assertIn("Guide TV", self.screen())
-                for _ in range(9):
+                for _ in range(8):
                     self.key("NAV_RIGHT")
                     self.step(0)
                 self.assertEqual(self.tv.page.selected.number, 3)
@@ -482,6 +489,7 @@ class TVTest(unittest.TestCase):
         Image.new("RGB", (640, 480), "#66affe").save(folder / "tile.png")
         self.key("GUIDE")
         self.finish_render()
+        self.player.set_overlay.assert_not_called()  # No flash of the text-only guide.
         overlay.update.assert_called_once()
         (frame,), kwargs = overlay.update.call_args
         self.assertEqual(frame.mode, "RGBA")

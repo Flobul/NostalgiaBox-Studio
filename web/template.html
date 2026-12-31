@@ -248,15 +248,20 @@
           <button type="button" id="logout" hidden data-i18n>Déconnexion</button>
         </div>
       </div>
-      <nav id="quick" aria-label="Accès rapide" hidden>
-        <button type="button" data-shortcut="menus" id="menusTab" aria-controls="directory" data-i18n>Menus</button>
-        <button type="button" data-shortcut="access" data-i18n>Connexion</button>
-        <button type="button" data-shortcut="infra" data-i18n>Touches IR</button>
-        <button type="button" data-shortcut="storage" data-i18n>Stockage</button>
-        <button type="button" data-shortcut="updates" data-i18n>Versions</button>
-        <button type="button" data-shortcut="catalogue" data-i18n>Catalogue</button>
-        <button type="button" data-shortcut="remote" data-i18n>Direct</button>
-      </nav>
+      <div id="toolbar" hidden>
+        <nav id="quick" aria-label="Catégories">
+          <button type="button" aria-controls="destinations" data-group="live" data-i18n>Direct</button>
+          <button type="button" aria-controls="destinations" data-group="shows" data-i18n>Programmes</button>
+          <button type="button" aria-controls="destinations" data-group="media" data-i18n>Médiathèque</button>
+          <button type="button" aria-controls="destinations" data-group="player" data-i18n>Lecteur</button>
+          <button type="button" aria-controls="destinations" data-group="system" data-i18n>Système</button>
+          <select id="categorySelect" aria-label="Catégories" autocomplete="off"></select>
+        </nav>
+        <div class="jump" role="search">
+          <input type="search" id="jump" autocomplete="off" aria-label="Rechercher un réglage" placeholder="Rechercher…" aria-controls="matches">
+          <div id="matches" class="stack" hidden></div>
+        </div>
+      </div>
     </div>
   </header>
   <main class="wrap" id="box">
@@ -291,25 +296,7 @@
       <noscript>Activez JavaScript pour utiliser la télécommande.</noscript>
     </section>
     <section id="console" aria-labelledby="brand" hidden>
-      <div id="indexIntro">
-        <p class="kicker" data-i18n>Plan des réglages</p>
-        <h1 id="indexHeading" data-i18n>Où trouver chaque réglage ?</h1>
-        <p class="hint" data-i18n>Choisissez une page ou ouvrez directement un réglage. Les valeurs tiennent compte de vos modifications en cours.</p>
-      </div>
-      <nav id="navigation" aria-label="Navigation du Studio">
-        <div class="jump">
-          <input type="search" id="jump" autocomplete="off" aria-label="Rechercher un réglage" placeholder="Ex. sous-titres, cache, touches, volume…" aria-controls="directory matches">
-          <span id="count" role="status"></span>
-          <div id="matches" class="stack" hidden></div>
-        </div>
-        <div id="filters" role="group" aria-label="Filtrer par rubrique">
-          <button type="button" id="allGroups" data-i18n>Tout</button>
-          <button type="button" data-group="live" data-i18n>Direct</button>
-          <button type="button" data-group="shows" data-i18n>Programmes</button>
-          <button type="button" data-group="media" data-i18n>Médiathèque</button>
-          <button type="button" data-group="player" data-i18n>Lecteur</button>
-          <button type="button" data-group="system" data-i18n>Système</button>
-        </div>
+      <nav id="navigation" aria-label="Navigation du Studio" hidden>
         <div class="destinations" id="destinations">
           <button type="button" data-family="live" data-view="remote" id="remoteTab" aria-controls="remote" hidden data-i18n>Zapper</button>
           <button type="button" data-family="shows" data-view="programmes" id="programmesTab" aria-controls="programmes" hidden data-i18n>Chaînes</button>
@@ -333,7 +320,6 @@
       <p class="hint" role="status" id="pendingSummary" hidden></p>
       <p class="notice" role="alert" id="networkError"></p>
       <p class="subtitle" role="status" id="maintenanceMsg" hidden></p>
-      <section id="directory" aria-labelledby="indexHeading" hidden></section>
       <section id="remote" aria-label="Télécommande">
         <div class="deck">
           <div class="bezel">
@@ -490,7 +476,7 @@ function leave(message=''){
   stopExtensions();resetNavigation();text('maintenanceMsg','');++epoch;for(const c of pending)c.abort();clearTimeout(timer);clearTimeout(scanTimer);cancelAnimationFrame(frame);
   key='';state=draft=data=null;focusIndex=0;locked=dirty=stale=loading=refreshing=sliding=actionPending=false;view='remote';lastPaint='';
   cataloguePending=false;for(const id of ['channels','networkError','editError','editStatus','savedRev','number','station','sound','status','tvStatus','tvSound','commandError','level','information',...editorPages])$(id).replaceChildren();
-  $('sessionsList').replaceChildren();$('pairForm').reset();$('key').value='';$('volume').value='0';resetDirectory();
+  $('sessionsList').replaceChildren();$('pairForm').reset();$('key').value='';$('volume').value='0';resetStudioAccess();
   $('console').hidden=true;$('entry').hidden=false;text('loginError',message);entryBusy(location.protocol!=='https:');
 }
 function accept(s){
@@ -506,7 +492,7 @@ function accept(s){
   $('noChannels').hidden=!!s.channels.length;
   for(const b of $('channels').children)b.setAttribute('aria-pressed',String(+b.dataset.number===s.channel));
   if(wasIdle!==s.standby&&$('readHint'))text('readHint',s.standby?t('Lecture directe indisponible en veille.'):'');
-  if(data&&s.revision!==data.revision&&!locked){if(dirty){stale=true;text('editError',t('Cette configuration a changé ailleurs. Rechargez-la pour repartir de la version enregistrée.'))}else if(!editorPages.includes(view)&&view!=='menus'){data=draft=null;cataloguePending=false}else{loadEditor()}}
+  if(data&&s.revision!==data.revision&&!locked){if(dirty){stale=true;text('editError',t('Cette configuration a changé ailleurs. Rechargez-la pour repartir de la version enregistrée.'))}else if(!editorPages.includes(view)){data=draft=null;cataloguePending=false}else{loadEditor()}}
   controls();
 }
 function controls(){
@@ -538,10 +524,9 @@ async function refresh(){
   try{const val=await api(info?'information':'state');if(stamp===serial&&!actionPending&&!locked&&!loading&&info===(view==='information')){accept(val);if(info)drawInfo(val);text('networkError','')}}catch(e){if(!e.obsolete)text('networkError',e.message)}finally{refreshing=false;schedule()}
 }
 function openView(name){
-  if((name!=='menus'&&!pages.includes(name))||!key||locked||featureBusy||(!studioAccess&&name!=='remote'))return;
+  if(!pages.includes(name)||!key||locked||featureBusy||(!studioAccess&&name!=='remote'))return;
   if(view==='infra'&&name!==view)cancelLearn();
   resetNavigation();view=name;text('networkError','');
-  if(view!=='menus')$('directory').replaceChildren();
   for(const id of editorPages)if(id!==view)$(id).replaceChildren();
   for(const k of pages)$(k).hidden=k!==name;
   $('maintenanceMsg').hidden=!['updates','storage'].includes(name);
@@ -551,19 +536,18 @@ function openView(name){
   if(name==='access')listSessions();
   showFeatures();
   if(name==='information'){if(!$('information').children.length)$('information').append(note(t('Lecture de l’état de la box…')));refresh()}
-  if(name==='menus'){drawDirectory();if(!draft)loadEditor()}
-  else if(editorPages.includes(name)){if(!draft)loadEditor();else drawEditor()}
+  if(editorPages.includes(name)){if(!draft)loadEditor();else drawEditor()}
   window.scrollTo(0,0);
 }
 function ingest(result){
   data=result;draft=clone({channels:data.channels,options:data.options,schedule:data.schedule,revision:data.revision});
   focusIndex=Math.max(0,Math.min(focusIndex,draft.channels.length-1));cataloguePending=dirty=stale=false;
-  text('editStatus','');text('editError','');if(view==='menus')drawDirectory();else drawEditor();controls();
+  text('editStatus','');text('editError','');drawEditor();controls();
 }
 async function loadEditor(){
   if(loading||locked)return;loading=true;controls();text('editError','');text('editStatus',t('Chargement du catalogue…'));
   try{const result=await api('studio');ingest(result);if(result.scanning)watchScan()}
-  catch(e){if(!e.obsolete){text('editStatus','');if(e.status===403){openView('remote');text('networkError',e.message)}else if(view==='menus')directoryError(e.message);else text('editError',e.message)}}
+  catch(e){if(!e.obsolete){text('editStatus','');if(e.status===403){openView('remote');text('networkError',e.message)}else text('editError',e.message)}}
   finally{loading=false;controls();focusSetting()}
 }
 function drawEditor(){
@@ -856,7 +840,7 @@ async function connect(method){
    $('entry').hidden=true;$('console').hidden=false;$('logout').hidden=false;
    $('keyNote').hidden=!!key.id;$('browserNote').hidden=!key.id;
    $('remotePlus').hidden=!studioAccess;if(studioAccess)startExtensions();
-   openView(studioAccess?'menus':'remote');$('brand').focus();schedule();
+   openView('remote');$('brand').focus();schedule();
  }catch(err){if(!err.obsolete)leave(err.message)}
  finally{if(!key)entryBusy(false);text('connectLabel',t('Se connecter'))}
 }

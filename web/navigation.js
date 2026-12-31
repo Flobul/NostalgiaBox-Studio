@@ -105,9 +105,13 @@ function pendingText(){
  if(featureDirty())parts.push(t('Options TV : {pages}',{pages:featureScope()}));
  return parts.join(' · ');
 }
-// The directory and shortcuts open existing pages, never a second set of controls.
-const shortcuts=[...$('quick').querySelectorAll('[data-shortcut]')];
-const filters=[...$('filters').querySelectorAll('button')];
+const categories=[...$('quick').querySelectorAll('[data-group]')];
+const categorySelect=$('categorySelect');
+function localizeCategories(){
+ categorySelect.replaceChildren(...categories.map(b=>new Option(b.textContent,b.dataset.group)));
+}
+localizeCategories();
+localeSelect.addEventListener('change',localizeCategories);
 const descriptions=()=>({
  remote:t('Changer de chaîne, régler le volume et capturer l’image de la TV'),
  programmes:t('Composition des chaînes, ordre et sélection des épisodes'),
@@ -119,7 +123,7 @@ const descriptions=()=>({
  soundtrack:t('Sortie audio, volume et langues'),
  image:t('Format, couleurs et effets du tube'),
  display:t('Bandeaux, menus et transitions'),
- infra:t('Identifier une touche et modifier son affectation'),
+ infra:t('Touches IR')+' · '+t('Identifier une touche et modifier son affectation'),
  sleep:t('Mise en veille et mode coucher'),
  access:t('Gérer la session et changer de clé'),
  integrations:t('Pilotage externe du lecteur'),
@@ -127,25 +131,24 @@ const descriptions=()=>({
  information:t('Vérifier le lecteur, le réseau et les périphériques'),
  backups:t('Revenir à la configuration précédente')
 });
-let studioAccess=false,category='',indexError='';
-function resetDirectory(){
- studioAccess=false;category='';
- $('quick').hidden=$('logout').hidden=true;
- $('uiLocale').hidden=false;text('playerStatus',t('Accès local'));
- $('directory').replaceChildren();text('count','');text('pendingSummary','');
+let studioAccess=false;
+function resetStudioAccess(){
+ studioAccess=false;
+ $('toolbar').hidden=$('navigation').hidden=$('logout').hidden=true;
+ $('uiLocale').hidden=false;text('playerStatus',t('Accès local'));text('pendingSummary','');
 }
 function syncNavigation(){
- const busy=locked||featureBusy,index=view==='menus',group=index?'':selectedGroup();
- $('quick').hidden=$('navigation').hidden=!studioAccess;
- $('indexIntro').hidden=$('filters').hidden=$('count').hidden=$('directory').hidden=!index;
- $('destinations').hidden=index||view==='remote';$('jump').disabled=busy;
+ const busy=locked||featureBusy,group=selectedGroup();
+ $('toolbar').hidden=!studioAccess;
+ $('navigation').hidden=!studioAccess||view==='remote';
+ $('jump').disabled=categorySelect.disabled=busy;
  // A language change never rebuilds an active edit, an IR listener or a maintenance form.
- $('uiLocale').hidden=!!state&&!index&&view!=='access';
+ $('uiLocale').hidden=!!state&&(!studioAccess||view!=='remote'&&view!=='access');
  $('uiLocale').disabled=busy||!!key&&!state||!!$('captureFrame')?.dataset.busy;
- for(const b of shortcuts){
+ categorySelect.value=group;
+ for(const b of categories){
   b.disabled=busy;
-  b.classList.toggle('active',b.dataset.shortcut===view);
-  if(index&&b.id==='menusTab')b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+  if(b.dataset.group===group)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');
  }
  for(const b of tabs){
   b.disabled=busy;b.hidden=b.dataset.family!==group;
@@ -156,7 +159,7 @@ function syncNavigation(){
 function clearSearch(){
  $('jump').value='';$('matches').replaceChildren();$('matches').hidden=true;
 }
-function resetNavigation(){indexError='';jumpTarget='';category='';clearSearch()}
+function resetNavigation(){jumpTarget='';clearSearch()}
 function focusSetting(){
  if(!jumpTarget)return;
  const el=$(jumpTarget);
@@ -170,88 +173,39 @@ function goToSetting(id,k){
  jumpTarget=featureKeys.includes(k)?'feature_'+k:k==='video_extensions'?'formats':k;
  focusSetting();
 }
-function settingValue(k){
- const value=featureKeys.includes(k)?featureDraft?.[k]:draft?.options[k];
- if(value===undefined)return '—';
- if(typeof value==='boolean')return value?t('Activé'):t('Désactivé');
- if(Array.isArray(value))return value.join(', ');
- if(value===null)return k==='shuffle_seed'?t('Aléatoire'):k==='start_channel'?t('Première chaîne'):'—';
- if(k==='start_channel'){
-  const channel=draft.channels.find(c=>c.number===value);if(channel)return channelLabel(channel);
- }
- if(typeof value==='number')return value.toLocaleString(locale,{maximumFractionDigits:4});
- if(value==='auto')return t('Automatique');
- if(k==='language'||k==='subtitles')return ({fr:t('Français'),en:t('Anglais'),de:t('Allemand'),it:t('Italien'),es:t('Espagnol'),ja:t('Japonais'),no:t('Désactivés')})[value]??value;
- if(k==='tune_in')return ({resume:t('Reprise par chaîne'),random:t('Départ décalé'),broadcast:t('Diffusion continue simulée')})[value]??value;
- if(k==='transition')return ({none:t('Sans effet'),static:t('Neige'),glitch:t('Parasites numériques')})[value]??value;
- return String(value);
-}
 const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase(locale);
 const fieldName=k=>k==='google_home'?'voice_control':k;
-function matchedPages(query,filter){
- const q=fold(query.trim()),info=descriptions(),out=[];
+function searchSettings(){
+ const q=fold($('jump').value.trim()),root=$('matches'),info=descriptions();
+ root.hidden=!q;root.replaceChildren();if(!q||!studioAccess)return;
  for(const tab of tabs){
   const {view:id,family}=tab.dataset;
-  if(filter&&family!==filter)continue;
-  const group=filters.find(b=>b.dataset.group===family).textContent;
-  const keys=Object.keys(settingsByPage[id]||{});
-  const hit=fold([group,pageName(id),info[id]].join(' ')).includes(q);
-  const matches=keys.filter(k=>hit||fold(settingLabel(k)+' '+fieldName(k)).includes(q));
-  if(hit||matches.length)out.push({id,group,info:info[id],keys:matches});
- }
- return out;
-}
-function drawDirectory(){
- if(view!=='menus'||!studioAccess)return;
- const query=$('jump').value,root=$('directory');root.replaceChildren();
- for(const b of filters)b.setAttribute('aria-pressed',String((b.dataset.group||'')===category));
- const rows=matchedPages(query,category);let count=0;
- for(const {id,group,info,keys} of rows){
-  const card=E('article','indexCard');
-  const link=btn(pageName(id),()=>openView(id),'pageLink');link.dataset.open=id;
-  put(card,E('div','kicker',group),put(E('h2'),link),E('p',keys.length?'subhead':'hint',info));
-  for(const k of keys){
-   const row=btn('',()=>goToSetting(id,k),'indexRow');row.dataset.opt=k;
-   const label=put(E('span','',settingLabel(k)),E('small','',fieldName(k)));
-   put(row,label,E('bdi','value',settingValue(k)),E('span','editLink',t('Modifier')+' →'));
-   card.append(row);count++;
-  }
-  root.append(card);
- }
- const counts={count,total:Object.keys(settingNames).length,pages:rows.length};
- text('count',rows.length===1?t('{count} / {total} réglages · 1 page',counts):t('{count} / {total} réglages · {pages} pages',counts));
- if(indexError)directoryError(indexError);
- if(!rows.length)root.append(note(t('Aucun réglage trouvé.')));
- if(query||category)root.append(btn(t('Tout afficher'),()=>{resetNavigation();drawDirectory();$('jump').focus()}));
-}
-function directoryError(message){
- indexError=message;$('indexError')?.remove();
- const retry=btn(t('Réessayer'),()=>openView('menus'));
- const box=block('indexCard',E('p','notice',message),retry);box.id='indexError';$('directory').prepend(box);
-}
-function searchSettings(){
- if(view==='menus'){drawDirectory();return}
- const q=$('jump').value.trim(),root=$('matches');root.hidden=!q;root.replaceChildren();if(!q)return;
- for(const {id,keys} of matchedPages(q,'')){
+  const group=categories.find(b=>b.dataset.group===family).textContent;
   const prefix=pageName(id);
-  if(!keys.length||fold(prefix).includes(fold(q)))root.append(btn(prefix,()=>openView(id)));
-  for(const k of keys)root.append(btn(prefix+' › '+settingLabel(k),()=>goToSetting(id,k)));
+  if(fold([group,prefix,info[id]].join(' ')).includes(q)){
+   root.append(btn(group+' › '+prefix,()=>openView(id)));
+  }
+  for(const k of Object.keys(settingsByPage[id]||{})){
+   if(fold(settingLabel(k)+' '+fieldName(k)).includes(q)){
+    root.append(btn(prefix+' › '+settingLabel(k),()=>goToSetting(id,k)));
+   }
+  }
  }
  if(!root.childElementCount)root.append(note(t('Aucun réglage trouvé.')));
 }
+const jumpBox=$('jump').closest('.jump');
 $('jump').addEventListener('input',searchSettings);
-$('jump').addEventListener('keydown',e=>{
- if(e.key==='Escape'){e.preventDefault();clearSearch();drawDirectory()}
- if(e.key==='Enter'){
-  const first=$('directory').querySelector('article');
-  if(view==='menus'&&$('jump').value.trim())(first?.querySelector('[data-opt]')||first?.querySelector('[data-open]'))?.click();
-  else $('matches').querySelector('button')?.click();
- }
+jumpBox.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){e.preventDefault();clearSearch();$('jump').focus()}
+ if(e.target===$('jump')&&e.key==='Enter'){e.preventDefault();$('matches').querySelector('button')?.click()}
 });
-for(const b of filters)b.addEventListener('click',()=>{category=b.dataset.group||'';drawDirectory()});
-for(const b of shortcuts)b.addEventListener('click',()=>{
- const id=b.dataset.shortcut;if(id!==view||id==='menus')openView(id);
-});
+document.addEventListener('pointerdown',e=>{if(!$('matches').hidden&&!jumpBox.contains(e.target))clearSearch()});
+document.addEventListener('focusin',e=>{if(!$('matches').hidden&&!jumpBox.contains(e.target))clearSearch()});
+function openCategory(group){
+ if(group!==selectedGroup())openView(tabs.find(b=>b.dataset.family===group).dataset.view);
+}
+for(const b of categories)b.addEventListener('click',()=>openCategory(b.dataset.group));
+categorySelect.addEventListener('change',()=>openCategory(categorySelect.value));
 for(const b of tabs)b.addEventListener('click',()=>{if(b.dataset.view!==view)openView(b.dataset.view)});
 function mediaName(ep){
  const m=ep?.meta;
@@ -466,5 +420,5 @@ localeSelect.addEventListener('change',()=>{
  startExtensions();maintenanceStop?.localize();
  $('information').replaceChildren();text('commandError','');
  if($('jump').value)searchSettings();
- accept(state);drawDirectory();
+ accept(state);
 });

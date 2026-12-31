@@ -700,17 +700,17 @@ def test_browser_pair_reload_revoke_and_logout(tv, https):
 
         try:
             remote = visitor(False, 'fr-FR')
-            assert remote.is_hidden('#menusTab') and remote.is_hidden('#remotePlus')
+            assert remote.is_hidden('#quick') and remote.is_hidden('#jump') and remote.is_hidden('#remotePlus')
             admin = visitor(True, 'en-US')
             admin.reload()
-            admin.click('[data-shortcut="infra"]')
+            admin.select_option('#categorySelect','player');admin.click('#infraTab')
             assert admin.locator('#irAction option[value=enter]').inner_text() == 'OK / Confirm'
             assert admin.input_value('#irPairHold') == 'mute'
             admin.select_option('#irPairHold', 'info')
             admin.click('#irPairSave')
             admin.wait_for_selector('#irPairSave:disabled')
             admin.reload()
-            admin.click('[data-shortcut="infra"]')
+            admin.select_option('#categorySelect','player');admin.click('#infraTab')
             assert admin.input_value('#irPairHold') == 'info'
             assert 'KEY_INFO' in admin.inner_text('#irPairing')
             assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -732,7 +732,7 @@ def test_browser_pair_reload_revoke_and_logout(tv, https):
             admin.wait_for_selector('#irPairHold option[value=info]:checked', state='attached')
             assert tv.local.remote.pairing_hold == 'info'
             assert tv.local.remote.mapping == {'KEY_F4': 'enter'}
-            admin.click('[data-shortcut="access"]')
+            admin.select_option('#categorySelect','system')
             admin.wait_for_selector('#sessionsList button')
             assert 'Last active' in admin.inner_text('#sessionsList')
             assert '<b>Salon</b>' in admin.inner_text('#sessionsList')
@@ -749,7 +749,7 @@ def test_browser_pair_reload_revoke_and_logout(tv, https):
             admin.fill('#key', https.automation)
             admin.click('#connect')
             admin.wait_for_selector('#remote')
-            assert admin.is_hidden('#menusTab') and not errors
+            assert admin.is_hidden('#quick') and admin.is_hidden('#jump') and not errors
             assert tv.local.request('sessions', {})[1]['sessions'] == []
         finally:
             chromium.close()

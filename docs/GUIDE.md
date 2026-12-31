@@ -13,11 +13,11 @@ Les images de ce guide ont été produites avec le panneau HTTPS et le moteur de
 1. Ouvrez l’adresse HTTPS de la box. Par défaut : `https://127.0.0.1:8443/` sur la machine ou par le tunnel décrit dans l’installation. Depuis le téléphone, utilisez l’IP autorisée de la box et vérifiez le certificat.
 2. Choisissez **Français** ou **English** dans le bandeau **Langue de l’interface**. Studio reprend la langue du navigateur (anglais ou, par défaut, français) puis mémorise votre choix si le navigateur l’autorise. Ce choix ne modifie ni les menus sur le téléviseur, ni les pistes audio, ni les sous-titres. Saisissez la clé **admin** dans **Clé d’accès**, puis choisissez **Se connecter**. La clé reste dans cet onglet : une actualisation complète de la page ou une déconnexion l’efface.
 3. Dans **Médiathèque → Analyse**, choisissez **Actualiser les dossiers** et attendez la fin de la recherche. Vérifiez le fichier dans **Programmes → Chaînes → Toutes les vidéos**, puis choisissez **Enregistrer le brouillon**. Si vos médias sont ailleurs, remplacez le dossier de cette première chaîne plutôt que de conserver une chaîne vide.
-4. Dans **Direct → Zapper**, choisissez la chaîne 2. Vérifiez le son, puis **Capturer l’image**. Un premier JPEG confirme que le lecteur décode la vidéo, pas que le câble HDMI ou les haut-parleurs fonctionnent.
+4. Dans **Direct**, choisissez la chaîne 2. Vérifiez le son, puis **Capturer l’image**. Un premier JPEG confirme que le lecteur décode la vidéo, pas que le câble HDMI ou les haut-parleurs fonctionnent.
 
-**Menus** s’ouvre avec la clé d’administration. Les cinq filtres regroupent les 17 pages ; choisissez le titre d’une carte pour ouvrir la page, ou un réglage pour atteindre directement sa commande. Les valeurs incluent vos modifications en cours. Les raccourcis du bandeau ouvrent **Connexion** (Accès), **Touches IR** (Télécommande), **Stockage**, **Versions** (Mises à jour), **Catalogue** et **Direct** (Zapper). La clé de pilotage ouvre uniquement la télécommande.
+**Direct** s’ouvre dès la connexion. Avec l’accès Administration, choisissez une catégorie dans le bandeau : **Direct**, **Programmes**, **Médiathèque**, **Lecteur** ou **Système**. La première page de la catégorie s’ouvre et ses autres pages apparaissent juste en dessous. La clé de pilotage donne uniquement accès à la télécommande.
 
-**Pour retrouver un réglage**, saisissez par exemple `luminosite` dans la recherche. Sélectionnez le résultat pour accéder directement au curseur ; Entrée choisit le premier résultat et Échap ferme la liste. Dans **Médiathèque → Catalogue**, une recherche distincte porte sur les vidéos, même celles qui ne sont affectées à aucune chaîne.
+**Pour retrouver un réglage**, saisissez par exemple `luminosite` dans la barre de recherche à droite des catégories. Elle permet de retrouver une page ou un réglage depuis n’importe quelle rubrique. Sélectionnez le résultat pour accéder directement au curseur ; Entrée choisit le premier résultat et Échap ferme la liste. Dans **Médiathèque → Catalogue**, une recherche distincte porte sur les vidéos, même celles qui ne sont affectées à aucune chaîne.
 
 | Rubrique | Pages |
 | --- | --- |
@@ -29,9 +29,9 @@ Les images de ce guide ont été produites avec le panneau HTTPS et le moteur de
 
 **Où enregistrer ?** Les chaînes, horaires et réglages partagent un brouillon. La liste des pages modifiées reste visible en naviguant. **Enregistrer le brouillon** applique l’ensemble, **Recharger le brouillon** abandonne les changements de toutes ces pages après confirmation. Les options TV ont leurs propres boutons, les touches sont enregistrées une par une et les commandes de zapping sont immédiates. Aucune opération de maintenance ne part lors de l’enregistrement du brouillon.
 
-Pour changer de langue, utilisez le sélecteur du bandeau sur **Menus** ou **Connexion**. Pour changer de clé, déconnectez-vous.
+Pour changer de langue, utilisez le sélecteur du bandeau avant la connexion ou, en Administration, sur **Direct** ou **Système → Accès**. Pour changer de clé, déconnectez-vous.
 
-**Sur mobile**, faites défiler le panneau pour retrouver les contrôles sous chaque carte. Terminez par **Déconnexion** sur un appareil partagé.
+**Sur mobile**, ouvrez le sélecteur à gauche de la recherche pour changer de catégorie. Terminez par **Déconnexion** sur un appareil partagé.
 
 ![Options TV sur un écran de téléphone](images/mobile.png)
 
@@ -47,7 +47,7 @@ Cliquez sur une chaîne ou utilisez **P − / P +**. Le bouton **Retour** situé
 
 **Navigation TV** pilote les menus affichés sur le téléviseur. Activez d’abord leurs options. Les flèches déplacent la sélection, **OK** valide, **Retour** dans ce pavé ferme le menu ou revient au niveau précédent.
 
-**Image de la TV** est disponible à deux endroits : **Zapper** et **Mises à jour**. Cliquez sur **Capturer l’image**, puis **Télécharger le JPEG**. La légende précise l’heure et le mode : fenêtre du lecteur si la sortie le permet, sinon vidéo seule, sans les menus. Le cliché tient dans 1 280 × 720 pixels. Il est conservé dans la session du navigateur, pas archivé sur la box. Le fichier téléchargé reste sur votre appareil.
+**Image de la TV** est disponible à deux endroits : **Direct** et **Système → Mises à jour**. Cliquez sur **Capturer l’image**, puis **Télécharger le JPEG**. La légende précise l’heure et le mode : fenêtre du lecteur si la sortie le permet, sinon vidéo seule, sans les menus. Le cliché tient dans 1 280 × 720 pixels. Il est conservé dans la session du navigateur, pas archivé sur la box. Le fichier téléchargé reste sur votre appareil.
 
 Il ne s’agit ni d’une diffusion en direct ni d’une copie du bureau Linux. En veille ou sans programme, la capture est refusée. Attendez environ une seconde entre deux demandes. La clé de pilotage n’autorise pas la capture.
 
@@ -103,7 +103,7 @@ Toutes sont **désactivées au départ**. Cochez une fonction pour voir son effe
 
 | Option | Page de réglage | Utilisation |
 | --- | --- | --- |
-| Guide illustré | Lecteur → Affichage TV | **Guide** ou `KEY_HOME` : mosaïque des chaînes. |
+| Guide illustré | Lecteur → Affichage TV | **Guide illustré** ou `KEY_HOME` : mosaïque des chaînes. |
 | En ce moment | Lecteur → Affichage TV | **En cours** ou `KEY_EPG` : programme de chaque chaîne. |
 | À suivre au zapping | Lecteur → Affichage TV | Bandeau automatique avec le titre actuel et le suivant. |
 | Choix d’épisode sur la TV | Lecteur → Affichage TV | **Épisodes** ou `KEY_F2` : choix dans la chaîne pointée. |
@@ -118,7 +118,7 @@ Toutes sont **désactivées au départ**. Cochez une fonction pour voir son effe
 
 ## 07 · Afficher un guide illustré
 
-Dans **Zapper**, appuyez sur **Guide**, ou utilisez la touche attribuée sur la télécommande. Le menu apparaît sur le téléviseur. Une version texte reste utilisable pendant le chargement des illustrations. Les flèches parcourent la mosaïque, **OK** ouvre la chaîne. Pour consulter ses épisodes sans zapper, placez-vous sur sa tuile puis appuyez sur **Épisodes**. Le menu se ferme après environ une minute sans interaction.
+Dans **Direct**, appuyez sur **Guide illustré**, ou utilisez la touche attribuée sur la télécommande. Le menu apparaît sur le téléviseur. La mosaïque apparaît directement si les illustrations sont prêtes. Si leur chargement dépasse 350 ms, une version texte permet de naviguer en attendant. Elle reste disponible si le rendu des images échoue. Le bouton **En cours** ouvre une autre vue : la liste des programmes par chaîne. Les flèches parcourent la mosaïque, **OK** ouvre la chaîne. Pour consulter ses épisodes sans zapper, placez-vous sur sa tuile puis appuyez sur **Épisodes**. Le menu se ferme après environ une minute sans interaction.
 
 ![Mosaïque TV avec les illustrations des six chaînes de démonstration](images/mosaique.png)
 
@@ -170,9 +170,9 @@ Le guide est construit à partir de vos vidéos. Ce n’est pas un guide des cha
 
 L’apprentissage concerne les codes de touches Linux d’un **récepteur dédié** configuré sur la box, par exemple un FLIRC. Il ne reprogramme pas le récepteur et n’enregistre pas les signaux infrarouges bruts. Si deux boutons émettent le même code, attribuez-leur d’abord deux codes distincts dans le récepteur.
 
-**OK / Valider.** Dans **Touches IR**, cliquez sur **Écouter une touche**, appuyez sur un bouton libre, choisissez **OK / Valider** et cliquez sur **Enregistrer la touche**. Ne choisissez pas la touche de veille.
+**OK / Valider.** Dans **Lecteur → Télécommande**, cliquez sur **Écouter une touche**, appuyez sur un bouton libre, choisissez **OK / Valider** et cliquez sur **Enregistrer la touche**. Ne choisissez pas la touche de veille.
 
-**Guide TV et association.** Activez la mosaïque dans **Options TV**. Dans **Touches IR**, choisissez **Muet** (par défaut), **Info** ou **Désactivé**, puis **Enregistrer le raccourci**. Pendant la lecture, hors menus, maintenez la touche trois secondes puis relâchez pour ouvrir le Guide. Un appui bref sur Muet coupe ou rétablit le son. Seule la touche OK ouvre l’association ; une fois cet écran affiché, l’appui long valide le rôle. Sans bouton OK, affectez d’abord un bouton libre à **OK / Valider**. Si le récepteur émet plusieurs clics au lieu d’un maintien, affectez un bouton libre directement à **Guide illustré**.
+**Guide TV et association.** Activez **Guide illustré** dans **Lecteur → Affichage TV**. Dans **Lecteur → Télécommande**, choisissez **Muet** (par défaut), **Info** ou **Désactivé**, puis **Enregistrer le raccourci**. Pendant la lecture, hors menus, maintenez la touche trois secondes puis relâchez pour ouvrir le Guide. Un appui bref sur Muet coupe ou rétablit le son. Seule la touche OK ouvre l’association ; une fois cet écran affiché, l’appui long valide le rôle. Sans bouton OK, affectez d’abord un bouton libre à **OK / Valider**. Si le récepteur émet plusieurs clics au lieu d’un maintien, affectez un bouton libre directement à **Guide illustré**.
 
 **Affectations** affiche une ligne par code reconnu, même sans personnalisation. Le filtre `keyboard_name_filter` sélectionne le récepteur ; il ne décrit pas ses boutons physiques. Une affectation **Studio** est prioritaire sur `input.key_overrides` (**YAML**), puis sur l’action **Par défaut**. Pour identifier un bouton sans le modifier, utilisez **Écouter une touche** et ne cliquez pas sur **Enregistrer la touche**.
 

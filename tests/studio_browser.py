@@ -97,25 +97,29 @@ def run(tmp):
             def login():
                 page.fill('#key',a);page.click('#connect');page.wait_for_selector('#console')
             assert page.locator('#brand .stripes').is_visible()
+            assert page.locator('#pairForm').evaluate('e=>getComputedStyle(e).paddingLeft===getComputedStyle(document.getElementById("login")).paddingLeft')
             page.fill('#key',j);page.click('#connect');page.wait_for_selector('#remote')
-            assert page.is_hidden('#menusTab') and page.is_hidden('#remotePlus')
+            assert page.is_hidden('#quick') and page.is_hidden('#jump') and page.is_hidden('#remotePlus')
             assert not any(route in ('studio','features') for route,_ in seen)
             page.click('#logout');page.wait_for_selector('#entry')
             login()
-            page.locator('#directory [data-opt="brightness"] .value').filter(has_text='0').wait_for()
-            assert page.locator('#directory [data-opt]').count()==56
-            assert page.locator('#directory article').count()==17
-            assert 'Où trouver chaque réglage ?' in page.inner_text('body')
+            page.wait_for_selector('#remote')
+            assert not page.locator('#menusTab,#directory,[data-shortcut]').count()
+            assert page.locator('#quick [data-group]').all_text_contents()==['Direct','Programmes','Médiathèque','Lecteur','Système']
+            assert page.locator('#quick [aria-current]').get_attribute('data-group')=='live'
             assert page.locator('#masthead').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(24, 38, 39)'
-            assert page.locator('#menusTab').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(255, 187, 97)'
-            page.click('[data-group="player"]');assert page.locator('#directory article').count()==6
-            page.fill('#jump','luminosite');assert page.locator('#directory [data-opt]').count()==1
-            page.click('#directory [data-opt="brightness"]');page.locator('#brightness:focus').wait_for()
-            page.click('#menusTab');page.select_option('#uiLocale','en')
-            assert 'Where can I find each setting?' in page.inner_text('body')
-            page.click('[data-shortcut="access"]');assert 'playback key' in page.inner_text('#access')
+            assert not any(route in ('studio','features') for route,_ in seen)
+            page.fill('#jump','Touches IR');assert 'Télécommande' in page.inner_text('#matches')
+            page.fill('#jump','luminosite');page.click('#matches button')
+            page.locator('#brightness:focus').wait_for()
+            assert page.locator('#quick [aria-current]').get_attribute('data-group')=='player'
+            page.fill('#jump','zzxyz');assert 'Aucun réglage' in page.inner_text('#matches')
+            page.press('#jump','Escape');assert page.is_hidden('#matches') and not page.input_value('#jump')
+            page.click('[data-group="live"]');page.select_option('#uiLocale','en')
+            assert page.locator('#quick [aria-current]').inner_text()=='Live'
+            page.click('[data-group="system"]');assert 'playback key' in page.inner_text('#access')
             assert 'jeedom' not in page.inner_text('body').casefold()
-            page.select_option('#uiLocale','fr');page.click('#menusTab')
+            page.select_option('#uiLocale','fr');page.click('[data-group="live"]')
             def wait(ms=150):page.wait_for_timeout(ms)
             def snapshot(name):
                 wait();page.evaluate('scrollTo(0,0)');wait()
@@ -138,8 +142,12 @@ def run(tmp):
             assert len(set(destinations))==len(destinations)==17
             def tab(name):
                 el=page.locator('#'+name+'Tab');group=el.get_attribute('data-family')
-                page.click('#menusTab');page.click('[data-group="'+group+'"]')
-                page.click('#directory [data-open="'+name+'"]')
+                if page.locator('#quick [aria-current]').get_attribute('data-group')!=group:
+                    if page.is_visible('#categorySelect'):page.select_option('#categorySelect',group)
+                    else:page.click('[data-group="'+group+'"]')
+                if name!='remote':el.click()
+                assert page.input_value('#categorySelect')==group
+                assert page.is_visible('#jump') and page.locator('.jump').count()==1
                 page.wait_for_selector('#'+name);wait(140)
                 assert not errors,errors[:2]
                 assert page.locator('[aria-current=page]').get_attribute('data-view')==name
@@ -305,10 +313,14 @@ def run(tmp):
                         page.select_option('#uiLocale','en');login()
                         assert page.locator('#jump').get_attribute('aria-label')=='Find a setting'
                         assert page.locator('#tv_guide').get_attribute('aria-label')=='Picture guide'
-                    page.click('#menusTab')
-                    for width in [320,360,820,1220]:
+                    for width in [320,360,720,780,781,820,1220]:
                         page.set_viewport_size({'width':width,'height':900})
                         assert page.evaluate('document.documentElement.scrollWidth===innerWidth'),(lang,width)
+                        q=page.locator('#quick').bounding_box();j=page.locator('#jump').bounding_box()
+                        assert q['x']+q['width']<=j['x'] and abs(q['y']-j['y'])<2,(width,q,j)
+                        page.fill('#jump',query);results=page.locator('#matches').bounding_box()
+                        assert results['x']>=0 and results['x']+results['width']<=width+1
+                        page.press('#jump','Escape')
                     page.fill('#jump',query);page.press('#jump','Enter')
                     page.locator('#brightness:focus').wait_for()
                     for width in [360,820,1220]:
