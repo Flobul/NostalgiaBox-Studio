@@ -1,0 +1,29 @@
+[Unit]
+Description=NostalgiaBox Studio • lecteur TV
+Wants=network-online.target
+After=network-online.target sound.target
+
+[Service]
+User=nostalgiabox
+Group=nbxcontrol
+SupplementaryGroups=nostalgiabox
+WorkingDirectory=/opt/nostalgiabox
+Environment=HOME=/var/lib/nostalgiabox XDG_RUNTIME_DIR=/run/nbx-video PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/nostalgiabox/studio.env
+EnvironmentFile=-/etc/nostalgiabox/voice.env
+StateDirectory=nostalgiabox
+StateDirectoryMode=0700
+RuntimeDirectory=nbx-control nbx-video
+RuntimeDirectoryMode=0750
+UMask=0077
+ExecStart=/opt/nostalgiabox/.venv/bin/python -m nostalgiabox --config /etc/nostalgiabox/config.yaml
+Restart=on-failure
+RestartSec=8s
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

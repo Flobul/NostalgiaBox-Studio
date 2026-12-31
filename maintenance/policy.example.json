@@ -1,0 +1,17 @@
+{
+  "media_root": "/srv/nostalgiabox/media",
+  "apt": false,
+  "git": [
+    {
+      "id": "studio",
+      "path": "/opt/nostalgiabox",
+      "repo": "https://github.com/VOTRE-COMPTE/NostalgiaBox.git",
+      "branch": "studio"
+    }
+  ],
+  "mounts": [
+    {"id": "films", "type": "smb", "source": "//nas.example.org/Films", "credentials": "salon"},
+    {"id": "series", "type": "nfs", "source": "nas.example.org:/exports/series"},
+    {"id": "archives", "type": "usb", "uuid": "ABCD-1234", "fs": "exfat", "reconnect": false}
+  ]
+}

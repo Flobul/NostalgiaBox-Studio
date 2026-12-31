@@ -18,6 +18,7 @@ import argparse
 import logging
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import List
 
@@ -36,8 +37,26 @@ def ffmpeg_available() -> bool:
 
 
 def _run(cmd: List[str]) -> None:
-    log.info("running: %s", " ".join(cmd))
-    subprocess.run(cmd, check=True, capture_output=True, text=True)
+    # A failed render must not leave a partial clip in the cache or destroy
+    # a previous clip when --force is used. Keep the rename on one filesystem.
+    dest = Path(cmd[-1])
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        output = Path(tmp) / dest.name
+        args = [*cmd[:-1], str(output)]
+        log.info("generating %s", dest.name)
+        try:
+            subprocess.run(args, check=True, capture_output=True, text=True)
+        except subprocess.CalledProcessError as exc:
+            if not any(reason in (exc.stderr or '') for reason in (
+                "Unknown encoder 'libx264'", "Unrecognized option 'preset'"
+            )):
+                raise
+            # Some distributions ship FFmpeg without the optional x264 encoder.
+            index = args.index('-c:v')
+            args[index + 1:index + 4] = ['mpeg4', '-q:v', '5']
+            log.info("libx264 unavailable; using MPEG-4 for %s", dest.name)
+            subprocess.run(args, check=True, capture_output=True, text=True)
+        output.replace(dest)
 
 
 def generate_static(

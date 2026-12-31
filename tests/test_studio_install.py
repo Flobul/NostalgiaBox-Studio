@@ -1,0 +1,57 @@
+from pathlib import Path
+import subprocess,sys
+from nostalgiabox.config import load_config
+from nostalgiabox.app import TVApp
+from nostalgiabox.player import MockPlayer
+from nostalgiabox.input.manager import InputManager
+
+BASE=Path(__file__).resolve().parents[1]
+
+def test_stage_offline_empty_library(tmp_path,monkeypatch):
+    p=BASE/'scripts/install-studio.sh'
+    assert p.exists()
+    root=tmp_path/'stage'
+    subprocess.run(['bash',str(p),'--stage',str(root)],check=True)
+    env=root/'etc/nostalgiabox'
+    assert not (env/'admin').exists() and (root/'usr/local/lib/nbxweb/web/maintenance.js').exists()
+    subprocess.run([sys.executable,'-I','-c',f'import sys;sys.path.insert(0,{str(root/"usr/local/lib/nbxweb")!r}); import nbxweb;assert b"feature_" in nbxweb.panel()'],check=True)
+    units=root/'etc/systemd/system'
+    for unit in ('nostalgiabox','nbxweb'):
+        text=(units/(unit+'.service')).read_text()
+        assert 'After=multi-user.target' not in text and 'NoNewPrivileges=yes' in text and 'User=root' not in text
+    assert 'After=network-online.target' in (units/'nbxweb.service').read_text()
+    media=root/'srv/nostalgiabox/media'
+    assert (media/'Videos').is_dir()
+    path=env/'config.yaml'
+    path.write_text(path.read_text().replace('/srv/nostalgiabox/media',str(media)))
+    monkeypatch.setenv('NBX_MEDIA_ROOT',str(media));monkeypatch.setenv('NBX_STATE',str(tmp_path/'state'))
+    cfg=load_config(path)
+    assert not cfg.power_off_on_min_volume and cfg.tune_in=='resume'
+    app=TVApp.from_config(cfg,player=MockPlayer(),input_manager=InputManager([]))
+    app.start()
+    try:
+        assert app.local.request('studio',{})[0]==200 and app.lineup.current.is_empty
+    finally:app.shutdown()
+    previous=path.read_bytes()
+    assert subprocess.run(['bash',str(p),'--stage',str(root)]).returncode!=0
+    assert path.read_bytes()==previous
+
+def test_update_ready_option_refuses_dirty_source(tmp_path):
+    p=BASE/'scripts/install-studio.sh'
+    import shutil
+    if not shutil.which('git'):
+        return
+    clone=tmp_path/'local'
+    subprocess.run(['git','init','-q',str(clone)],check=True)
+    (clone/'scripts').mkdir()
+    shutil.copyfile(p,clone/'scripts'/p.name)
+    cp=subprocess.run(['bash',str(clone/'scripts'/p.name),'--git-check'],capture_output=True,text=True)
+    assert cp.returncode!=0 and 'Git' in cp.stderr
+
+
+def test_display_profiles():
+    import nostalgiabox.player as p
+    assert hasattr(p,'display_options')
+    assert p.display_options('auto')=={} and p.display_options('headless')['vo']=='null'
+    assert p.display_options('drm')['gpu_context']=='drm'
+    assert p.display_options('software')['hwdec']=='no'

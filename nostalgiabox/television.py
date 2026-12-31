@@ -1,0 +1,198 @@
+"""Optional TV controls, driven only from TVApp's main loop."""
+
+from __future__ import annotations
+
+import logging
+import math
+from typing import TYPE_CHECKING
+
+from . import tv_osd as osd
+from .actions import Action, InputEvent
+from .tv_menu import Menu
+from .tv_picture import Picture
+
+if TYPE_CHECKING:
+    from .channel import PlayRequest
+
+log = logging.getLogger(__name__)
+
+
+class Television:
+    def __init__(self, local):
+        self.local = local
+        self.app = local.app
+        self._notice = None
+        self._closed = False
+        self._break_request = None
+        self._clip_index = 0
+        self._bedtime = None
+        self._picture = Picture(local)
+        self._menu = Menu(self)
+
+    @property
+    def page(self) -> osd.Page | None:
+        """Immutable menu snapshot, including the actual highlighted path."""
+        return self._menu.page
+
+    def _enabled(self, feature):
+        return not self._closed and self.local.features.get(feature, False)
+
+    def handle(self, event: InputEvent) -> bool:
+        if self._closed or self.app.standby:
+            return False
+        action = event.action
+        if action == Action.CRT and self._enabled("crt_remote"):
+            self._show("crt_remote", ("IMAGE", self._picture.cycle()))
+            return True
+        if action == Action.BEDTIME and self._enabled("bedtime"):
+            self._toggle_bedtime()
+            return True
+        consumed = self._menu.handle(action)
+        if not consumed and action in (Action.VOLUME_UP, Action.VOLUME_DOWN, Action.MUTE):
+            self._hide()
+        return consumed
+
+    def _time_left(self):
+        # A monotonic deadline remains effective on pause, missing media or
+        # zapping. Only read mpv on this button press, never in the tick loop.
+        player = self.app.player
+        try:
+            remaining = float(player._mpv.duration) - float(player.get_time_pos())
+            if math.isfinite(remaining) and 0 < remaining <= 25 * 60:
+                return remaining
+        except Exception:  # no mpv, no timing info, or output being torn down
+            pass
+        return None
+
+    def _toggle_bedtime(self):
+        if self._bedtime is not None:
+            self._bedtime = None
+            self._show("bedtime", ("COUCHER", "Mise en veille annulée"))
+            return
+        remaining = self._time_left()
+        # Give the decoder time to report EOF instead of cutting the credits.
+        delay = remaining + 5 if remaining is not None else 15 * 60
+        self._bedtime = self.app._clock() + delay
+        self._warning = delay
+        message = "À la fin du programme" if remaining is not None else "Dans 15 min au plus"
+        self._show("bedtime", ("VEILLE", message), ("ANNULER", "Rappuyez sur Coucher"))
+
+    def _sleep(self):
+        self._bedtime = None
+        if not self.app.standby:
+            self.app._toggle_standby()
+        self.cancel()
+
+    def _check_bedtime(self, now):
+        if not self._enabled("bedtime"):
+            self._bedtime = None
+        if self._bedtime is None:
+            return
+        remaining = self._bedtime - now
+        if remaining <= 0:
+            self._sleep()
+            return
+        for mark in (60, 300):
+            if remaining <= mark < self._warning:
+                self._warning = mark
+                self._show("bedtime", ("VEILLE", f"Dans {mark // 60} min"),
+                           ("ANNULER", "Rappuyez sur Coucher"))
+                break
+
+    def _show(self, feature, first, second=None):
+        self._menu.close()
+        self.app.player.set_overlay(osd.NOTICE, osd.banner(first, second), osd.WIDTH, osd.HEIGHT)
+        self._notice = (feature, self.app._clock() + 5)
+
+    def _hide(self):
+        if self._notice:
+            self.app.player.clear_overlay(osd.NOTICE)
+            self._notice = None
+
+    def zap(self) -> None:
+        if self.app.standby or not self._enabled("now_next"):
+            return
+        ch = self.app.lineup.current
+        if self.in_break:
+            current, following = "Interlude", self._break_request.path
+        else:
+            current, following = self._menu.label(self.app._playing_path), self.local.peek(ch)
+        self._show("now_next", ("EN COURS", current), ("À SUIVRE", self._menu.label(following)))
+
+    @property
+    def in_break(self) -> bool:
+        return self._break_request is not None
+
+    @property
+    def pending_path(self):
+        return self._break_request.path if self.in_break else None
+
+    def intercept(self, request: PlayRequest | None) -> bool:
+        """Natural EOF only. Never advance the channel a second time."""
+        if self.app.standby or self.in_break:
+            return False
+        if self._bedtime is not None and self._enabled("bedtime"):
+            self._sleep()
+            # Standby may have saved the final frame. Resume at the next
+            # episode on wake, not at the credits or a discarded interlude.
+            ch = self.app.lineup.current
+            if request is not None and getattr(ch, "tune_in_mode", None) == "resume":
+                ch.remember(request.path, request.start)
+            return True
+        if request is None or not self._enabled("intermissions") or not self.local.break_clips:
+            return False
+        clips = self.local.break_clips  # validated by LocalTV, not a path from the remote
+        clip = clips[self._clip_index % len(clips)]
+        self._clip_index += 1
+        self._break_request = request
+        self._break_channel = self.app.lineup.current.number
+        self._break_until = self.app._clock() + 300  # watchdog is off during an interlude
+        self._hide()
+        try:
+            self.app.player.play(clip)
+        except Exception:
+            self._break_request = None
+            log.warning("Skipping unavailable interlude", exc_info=True)
+            return False
+        return True
+
+    def finish_break(self) -> None:
+        """EOF, decoder failure or timeout: hand the original request back once."""
+        if self.in_break and self._bedtime is not None and self._enabled("bedtime"):
+            self._sleep()
+            return
+        request, self._break_request = self._break_request, None
+        if request is None or self.app.standby:
+            return
+        if self.app.lineup.current.number == self._break_channel:
+            self._hide()
+            self.app._play_request(request)
+
+    def tick(self, now: float) -> None:
+        if self._closed:
+            return
+        self._picture.sync(self._enabled("crt_remote"))
+        if self.app.standby:
+            self.cancel()
+            return
+        self._check_bedtime(now)
+        if self.in_break and (not self._enabled("intermissions") or now >= self._break_until):
+            self.finish_break()
+        self._menu.tick(now)
+        if self._notice:
+            feature, until = self._notice
+            if now >= until or not self._enabled(feature):
+                self._hide()
+
+    def cancel(self) -> None:
+        self._break_request = None
+        self._menu.close()
+        if self.app.standby:
+            self._bedtime = None
+        self._hide()
+
+    def close(self) -> None:
+        self.cancel()
+        self._picture.sync(False)
+        self._bedtime = None
+        self._closed = True

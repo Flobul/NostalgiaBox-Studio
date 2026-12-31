@@ -1,0 +1,150 @@
+import http.client
+import threading
+import ssl
+import subprocess
+import importlib.util
+import secrets
+
+
+def test_isolated_https_panel(tmp_path):
+    assert importlib.util.find_spec("nbxweb") is not None, "panel must be installed"
+    import nbxweb
+
+    key = tmp_path / "key"
+    cert = tmp_path / "cert"
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=localhost",
+            "-addext",
+            "subjectAltName=IP:127.0.0.1",
+            "-keyout",
+            str(key),
+            "-out",
+            str(cert),
+        ],
+        capture_output=True,
+        check=True,
+    )
+    a = secrets.token_urlsafe(32)
+    j = secrets.token_urlsafe(32)
+    calls = []
+
+    def rpc(r, d):
+        calls.append((r, d))
+        return 200, {"channel": 2}
+
+    srv = nbxweb.create(
+        ("127.0.0.1", 0),
+        cert,
+        key,
+        a,
+        j,
+        b"<script>void 0</script>",
+        rpc,
+        ["127.0.0.1/32"],
+    )
+    run = threading.Thread(target=srv.serve_forever, args=(0.1,), daemon=True)
+    run.start()
+
+    def req(path, token=None, method="GET", data=None, **headers):
+        conn = http.client.HTTPSConnection(
+            "127.0.0.1",
+            srv.server_port,
+            context=ssl.create_default_context(cafile=str(cert)),
+            timeout=3,
+        )
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        conn.request(method, path, body=data, headers=headers)
+        resp = conn.getresponse()
+        out = resp.read()
+        conn.close()
+        assert a.encode() not in out and j.encode() not in out
+        return resp.status, out, resp.headers
+
+    try:
+        code, html, h = req("/")
+        assert (
+            code == 200
+            and "sha256-" in h["Content-Security-Policy"]
+            and "no-store" in h["Cache-Control"]
+        )
+        assert req("/api/state")[0] == 401
+        assert req("/api/state?token=" + a)[0] in (400, 404)
+        import json
+        for token, can_edit in ((j, False), (a, True)):
+            status, state, _ = req("/api/state", token)
+            assert status == 200 and json.loads(state)["studio_access"] is can_edit
+        assert req("/api/state", a, Host="untrusted.invalid")[0] in (400, 403)
+        assert (
+            req("/api/command", a, "POST", "{}", Origin="https://untrusted.invalid")[0]
+            == 403
+        )
+        assert req("/api/settings", j, "POST", "{}")[0] == 403
+        assert req("/api/settings", a, "POST", "x" * 18000)[0] == 413
+        assert req("/api/command", a, "POST", "{bad")[0] == 400
+        assert req("/api/state", a, "POST", "{}")[0] in (404, 405)
+        assert req("/api/command", j, "POST", '{"action":"info"}')[0] == 200
+        assert req("/api/settings", a, "POST", "{}")[0] == 200
+        assert calls == [
+            ("state", {}),
+            ("state", {}),
+            ("command", {"action": "info"}),
+            ("settings", {}),
+        ]
+        assert req('/api/releases', j, 'POST', '{}')[0] == 403
+        assert req('/api/releases', a, 'POST', '{}')[0] == 400
+        for path in ["information", "studio", "media", "update", "restore", "episode", "rescan", "capture", "tv", "ir", "mix", "features", "maintenance"]:
+            verb = "GET" if path in ("information", "studio") else "POST"
+            uri = "/api/" + path
+            for role, expected in [(j, 403), (None, 401), (a, 200)]:
+                assert (
+                    req(uri, role, verb, None if verb == "GET" else "{}")[0] == expected
+                ), path
+            assert calls[-1] == (path, {})
+        assert req("/api/update", a, "POST", '{"ok":"' + "a" * 17000 + '"}')[0] == 200
+        assert req("/api/update", a, "POST", '{"ok":"' + "a" * 170000 + '"}')[0] == 413
+        assert req("/api/update", a, "POST", '{"a": NaN}')[0] == 400
+        assert req("/api/update", a, "POST", '{"a": 1,"a": 2}')[0] == 400
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        run.join(2)
+
+
+def test_automation_denial_reads_bounded_body_before_tls_close():
+    import io
+    from types import SimpleNamespace
+    from nbxweb import Handler
+
+    h = object.__new__(Handler)
+    h.server = SimpleNamespace(
+        host="host:8443", admin="Bearer editor", automation="Bearer reader"
+    )
+    h.path = "/api/settings"
+    h.command = "POST"
+    h.headers = http.client.HTTPMessage()
+    for key, value in {
+        "Host": "host:8443",
+        "Authorization": "Bearer reader",
+        "Content-Length": "2",
+        "Content-Type": "application/json",
+    }.items():
+        h.headers[key] = value
+    h.rfile = io.BytesIO(b"{}")
+    h.reply = lambda status: (status, h.rfile.tell())
+    assert h.do_POST() == (403, 2)
+    h.headers.replace_header("Content-Length", "99999999")
+    h.rfile.seek(0)
+    assert h.do_POST()[1] == 0

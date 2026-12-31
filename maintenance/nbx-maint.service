@@ -1,0 +1,24 @@
+[Unit]
+Description=NostalgiaBox - maintenance locale sur profils approuves
+After=local-fs.target
+ConditionPathExists=/etc/nbx-maint/policy.json
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/
+ExecStart=/usr/bin/python3 -I -S -B /usr/local/lib/nbx-maint/maintenance/__main__.py
+RuntimeDirectory=nbx-maint
+RuntimeDirectoryMode=0755
+StateDirectory=nbx-maint
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+LimitCORE=0
+# Remain in the host mount namespace: the player must see the managed volumes.
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

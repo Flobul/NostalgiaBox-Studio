@@ -474,7 +474,11 @@ def config_from_dict(data: Dict[str, Any], *, base_dir: Optional[Path] = None) -
             active = usb_root
             source = "usb"
         assert active is not None
-        media_error = library_problem(active)
+        if os.environ.get('NBX_STORAGE') == '1':
+            from .source_access import primary_ready
+            media_error = library_problem(active) if primary_ready(active) else 'Media unavailable'
+        else:
+            media_error = library_problem(active)
         if media_error:
             channels = []
         else:

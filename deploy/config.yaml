@@ -1,0 +1,19 @@
+# Studio: les fichiers utilisateur ne vont jamais dans le dépôt Git.
+media_root: /srv/nostalgiabox/media
+prefer_usb: false
+channels:
+  - number: 2
+    name: Vidéos
+    path: /srv/nostalgiabox/media/Videos
+    order: in_order
+scan_recursive: true
+tune_in: resume
+transition: none
+power_off_on_min_volume: false
+power_off_command: []
+force_4_3: false
+input:
+  cec: false
+  keyboard: true
+  keyboard_name_filter: flirc
+  keyboard_grab: false

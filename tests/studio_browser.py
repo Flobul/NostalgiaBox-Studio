@@ -1,0 +1,342 @@
+"""Exercise the local stack with synthetic media, no physical receiver or root."""
+import os,sys,threading,subprocess,secrets,socketserver,tempfile,json,traceback
+from pathlib import Path
+from PIL import Image,ImageDraw
+from playwright.sync_api import sync_playwright
+import yaml
+ROOT=Path.cwd()
+sys.path.insert(0,str(ROOT))
+import nbxweb
+from nostalgiabox.config import load_config
+from nostalgiabox.app import TVApp
+from nostalgiabox.input.manager import InputManager
+from nostalgiabox.input.keyboard import KeyboardBackend
+from nostalgiabox.tv_art import render_page
+from maintenance import storage,server,policy
+
+shots=Path(os.environ['NBX_SHOTS']);shots.mkdir(exist_ok=True,parents=True)
+class Receiver(KeyboardBackend):
+    def _run(self):
+        pass
+
+class Maintenance(socketserver.BaseRequestHandler):
+    def handle(self):
+        server.exchange(self.request,self.server.controller)
+
+
+def run(tmp):
+    media=tmp/'media'
+    sock=tmp/'r';maint=tmp/'m'
+    os.environ.update(NBX_STATE=str(tmp/'state'),NBX_MEDIA_ROOT=str(media),NBX_SOCKET=str(sock),NBX_MAINT_SOCKET=str(maint),NBX_DISPLAY='headless')
+    for key in ('NBX_GROUP','NBX_CONFIG_BACKUP','SINRICPRO_APP_KEY','SINRICPRO_DEVICE_ID','SINRICPRO_APP_SECRET'):
+        os.environ.pop(key,None)
+    config=yaml.safe_load((ROOT/'deploy/config.yaml').read_text());config.update(media_root=str(media),channels=[])
+    colors=['#247475','#d67159','#676cb2','#a35738','#24669a','#688857','#9f5d6e']
+    for i,series in enumerate(['Horizons','Les Planètes','Récits de voyage','Petit train','Les grandes marées','La Forêt','_breaks']):
+        show=media/series;folder=show/('Saison 1' if i in (0,1,2) else 'Collection');folder.mkdir(parents=True)
+        im=Image.new('RGB',(800,450),colors[i]);p=ImageDraw.Draw(im)
+        sun=580-55*i;p.ellipse((sun,62,sun+152,214),fill='#ffe4a0');
+        for n,tone in enumerate(('#eeb176','#214b52','#172e42')):
+            y=185+n*75;shift=i*49+n*74
+            p.polygon([(-200,480)]+[(s*74,y+(s*103+shift)%104) for s in range(-1,13)]+[(1000,480)],fill=tone)
+        im.save(folder/'tile.png');im.save(show/'tile.png')
+        movie=folder/'01 - Le grand départ.mp4'
+        subprocess.run(['ffmpeg','-nostdin','-loglevel','error','-loop','1','-framerate','1','-i',str(folder/'tile.png'),'-t','80','-r','1','-an','-vcodec','mpeg4','-pix_fmt','yuv420p',str(movie)],check=True)
+        if series!='_breaks':
+            for name in ['02 - Tous à bord','03 - Le passage','04 - Premières lumières']:
+                os.link(movie,folder/(name+'.mp4'))
+            config['channels'].append({'name':series,'number':i+2,'path':str(show),'order':'in_order'})
+    # Present in the media library but deliberately not mapped to any station.
+    archive=media/'Archives'/'Voyages'
+    archive.mkdir(parents=True)
+    os.link(media/'Horizons'/'Saison 1'/'01 - Le grand départ.mp4',archive/'Carnet de route.mp4')
+    (tmp/'config.yaml').write_text(yaml.safe_dump(config))
+    from nostalgiabox.input.keymap import parse_key_overrides
+    receiver=Receiver(name_filter='flirc',overrides=parse_key_overrides({'F4':'info','M':'none'}))
+    app=TVApp.from_config(load_config(tmp/'config.yaml'),input_manager=InputManager([receiver]))
+    app.start();errors=[];halt=threading.Event()
+    receiver.power_device = object()  # layout fixture, never a real receiver
+    app.player.power_display_ready = lambda: True  # simulated availability for the IR panel only
+    app.local.ir_power.request = lambda: False  # no host action during browser tests
+    def tick():
+        while not halt.wait(.03):
+            try:app.step()
+            except Exception:errors.append(traceback.format_exc());return
+    th=threading.Thread(target=tick,daemon=True);th.start()
+    cfg=policy.validate(json.loads((ROOT/'maintenance/policy.example.json').read_text()))
+    storage.read_mounts=lambda:[]
+    storage.usb_device=lambda _:None
+    from unittest.mock import patch
+    with patch.object(storage, "trusted_file", side_effect=FileNotFoundError):
+        profile=storage.Storage(cfg,(2001,2001),tmp/'none')
+    agent=socketserver.UnixStreamServer(str(maint),Maintenance);agent.controller=server.Controller(cfg,(2001,2001),profile)
+    threading.Thread(target=agent.serve_forever,daemon=True).start()
+    key=tmp/'k';cert=tmp/'c';a=secrets.token_hex(32);j=secrets.token_hex(32)
+    subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1','-keyout',str(key),'-out',str(cert)],capture_output=True,check=True)
+    srv=nbxweb.create(('127.0.0.1',0),cert,key,a,j,nbxweb.panel(),nbxweb.bridge,['127.0.0.1/32'])
+    threading.Thread(target=srv.serve_forever,daemon=True).start();url='https://127.0.0.1:'+str(srv.server_address[1])
+    try:
+        with sync_playwright() as pw:
+            b=pw.chromium.launch(headless=True,args=["--disable-backgrounding-occluded-windows","--disable-renderer-backgrounding"],**({'executable_path':os.environ['CHROME']} if os.environ.get('CHROME') else {}))
+            page=b.new_page(ignore_https_errors=True,locale='fr-FR',viewport={'width':1220,'height':930})
+            page.set_default_timeout(9500);page.on('pageerror',lambda e: errors.append(str(e)))
+            dialogs=[]
+            def answer(dialog):
+                dialogs.append(dialog.message);dialog.accept()
+            page.on('dialog',answer)
+            page.on('console',lambda msg:errors.append(msg.text) if msg.type=='error' else None)
+            seen=[]; page.on('response', lambda r: seen.append([r.url.split('/')[-1],r.status]))
+            page.on('request',lambda r: errors.append('external request') if not r.url.startswith((url,'data:')) else None)
+            page.goto(url);assert not page.locator('img.frame').count()
+            page.select_option('#uiLocale','en')
+            assert page.locator('html').get_attribute('lang')=='en' and 'Access key' in page.inner_text('body')
+            page.reload();assert page.input_value('#uiLocale')=='en'
+            page.select_option('#uiLocale','fr')
+            def login():
+                page.fill('#key',a);page.click('#connect');page.wait_for_selector('#console')
+            assert page.locator('#brand .stripes').is_visible()
+            page.fill('#key',j);page.click('#connect');page.wait_for_selector('#remote')
+            assert page.is_hidden('#menusTab') and page.is_hidden('#remotePlus')
+            assert not any(route in ('studio','features') for route,_ in seen)
+            page.click('#logout');page.wait_for_selector('#entry')
+            login()
+            page.locator('#directory [data-opt="brightness"] .value').filter(has_text='0').wait_for()
+            assert page.locator('#directory [data-opt]').count()==56
+            assert page.locator('#directory article').count()==17
+            assert 'Où trouver chaque réglage ?' in page.inner_text('body')
+            assert page.locator('#masthead').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(24, 38, 39)'
+            assert page.locator('#menusTab').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(255, 187, 97)'
+            page.click('[data-group="player"]');assert page.locator('#directory article').count()==6
+            page.fill('#jump','luminosite');assert page.locator('#directory [data-opt]').count()==1
+            page.click('#directory [data-opt="brightness"]');page.locator('#brightness:focus').wait_for()
+            page.click('#menusTab');page.select_option('#uiLocale','en')
+            assert 'Where can I find each setting?' in page.inner_text('body')
+            page.click('[data-shortcut="access"]');assert 'playback key' in page.inner_text('#access')
+            assert 'jeedom' not in page.inner_text('body').casefold()
+            page.select_option('#uiLocale','fr');page.click('#menusTab')
+            def wait(ms=150):page.wait_for_timeout(ms)
+            def snapshot(name):
+                wait();page.evaluate('scrollTo(0,0)');wait()
+                viewport = page.viewport_size
+                if page.locator('.saveBar').is_visible():
+                    # Use a tall viewport for full-page screenshots, without changing app CSS.
+                    height = page.evaluate('document.documentElement.scrollHeight')
+                    page.set_viewport_size({**viewport, 'height': height + 12})
+                    wait()
+                    # No form field may be covered by the sticky footer in the manual.
+                    assert page.evaluate('''() => {
+                        const top=document.querySelector('.saveBar').getBoundingClientRect().top;
+                        return [...document.querySelectorAll('#editor button,#editor input,#editor select')]
+                          .every(e=>e.closest('.saveBar')||e.getBoundingClientRect().bottom<=top+1);
+                    }'''), 'Pied de page sur les contrôles : '+name
+                page.screenshot(path=str(shots/(name+'.png')),full_page=True,animations='disabled')
+                if page.viewport_size != viewport:
+                    page.set_viewport_size(viewport)
+            destinations=page.locator('nav [data-view]').evaluate_all('(tabs)=>tabs.map(t=>t.dataset.view)')
+            assert len(set(destinations))==len(destinations)==17
+            def tab(name):
+                el=page.locator('#'+name+'Tab');group=el.get_attribute('data-family')
+                page.click('#menusTab');page.click('[data-group="'+group+'"]')
+                page.click('#directory [data-open="'+name+'"]')
+                page.wait_for_selector('#'+name);wait(140)
+                assert not errors,errors[:2]
+                assert page.locator('[aria-current=page]').get_attribute('data-view')==name
+                assert page.evaluate('ids=>ids.filter(id=>!document.getElementById(id).hidden)',destinations)==[name]
+            try:
+                # Hold the real scan until the channel field is being edited, before blur.
+                from nostalgiabox.studio import catalogue
+                resume_scan=threading.Event()
+                def scan_after_typing(root):
+                    if not resume_scan.wait(12):raise RuntimeError('Channel edit timed out')
+                    return catalogue(root)
+                tab('analysis');page.wait_for_selector('#rescan')
+                with patch('nostalgiabox.studio.catalogue',side_effect=scan_after_typing):
+                    try:
+                        with page.expect_response('**/api/rescan') as response:page.click('#rescan')
+                        assert response.value.status==200
+                        tab('programmes');number=page.locator('#chNumber')
+                        assert number.input_value()=='2'
+                        number.fill('42')
+                    finally:
+                        resume_scan.set()
+                    page.locator('#editStatus').filter(has_text='Catalogue').wait_for()
+                assert number.input_value()=='42' and number.evaluate('n=>n===document.activeElement'), 'Scan erased channel number in progress'
+                assert 'Chaînes' in page.inner_text('#pendingSummary') and page.is_enabled('#save')
+                number.press('Tab');assert '42 · Horizons' in page.inner_text('#chSelect')
+                number.fill('2');number.press('Tab');assert page.is_disabled('#save')
+                number.fill('3');number.press('Tab')
+                assert number.input_value()=='2' and 'indisponible' in page.inner_text('#editError')
+                assert page.is_disabled('#save') and not page.is_visible('#pendingSummary')
+                tab('display');page.wait_for_selector('#saveFeatures')
+                canvas = page.locator('#featuresContent .bezel canvas')
+                assert canvas.count() == 1, 'Mire absente des options TV'
+                assert canvas.is_visible() and canvas.evaluate('c=>c.width===512 && c.height===288 && !!c.getAttribute("aria-label")')
+                def picture():
+                    return canvas.evaluate('c=>c.toDataURL()')
+                original = picture()
+                assert len(original) > 4000
+                page.check('#feature_now_next')
+                assert picture() != original and app.local.features['now_next'] is False
+                page.uncheck('#feature_now_next')
+                assert picture() == original
+                examples = set()
+                for dest in ['programmes','analysis','image','sleep','integrations','display']:
+                    tab(dest);page.wait_for_selector('#featureFields')
+                    for box in page.locator('#featuresContent input').all():
+                        box.check();examples.add(picture())
+                        if box.get_attribute('id')=='feature_google_home':box.uncheck()
+                assert len(examples)==10 and original not in examples
+                assert not any(app.local.features.values()) and not page.locator('img.frame:visible').count()
+                tab('soundtrack');page.fill('#initial_volume','36')
+                tab('playback');page.fill('#cache_secs','18')
+                tab('backups');assert page.is_disabled('#restore')
+                tab('display');assert page.is_checked('#feature_now_next')
+                assert 'Son et sous-titres' in page.inner_text('#pendingSummary') and 'Affichage TV' in page.inner_text('#pendingSummary')
+                page.click('#saveFeatures');page.wait_for_selector('text=Options enregistrées.')
+                assert 'Affichage TV' in dialogs[-1] and 'Chaînes' in dialogs[-1]
+                assert sum(app.local.features.values())==9 and not app.local.features['google_home']
+                assert page.is_enabled('#save') and 'Options TV' not in page.inner_text('#pendingSummary')
+                snapshot('options');page.select_option('#featureExample','');assert picture()==original
+                tab('soundtrack');assert page.input_value('#initial_volume')=='36'
+                page.click('#reload');assert 'Son et sous-titres' in dialogs[-1] and 'Lecture' in dialogs[-1]
+                page.wait_for_selector('#pendingSummary',state='hidden');assert page.is_disabled('#save')
+                tab('remote');page.click('#captureFrame');page.wait_for_selector('img.frame:visible');wait(180)
+                assert page.eval_on_selector('img.frame','i=>i.naturalWidth')>0;snapshot('zapper')
+                for action,name in [('guide','mosaique'),('live_guide','direct'),('browse','episodes')]:
+                    with page.expect_response('**/api/tv') as response:
+                        page.click('#tv_'+action)
+                    assert response.value.status==200 and app.local.tv.page,name
+                    render_page(app.local.tv.page,media).save(shots/(name+'.png'))
+                    for btn in ('nav_down','back'):
+                        with page.expect_response('**/api/tv') as resp:
+                            page.click('#tv_'+btn)
+                        assert resp.value.status==200
+                tab('infra');page.wait_for_selector('#irLearn')
+                def ir_row(key):
+                    return page.locator('.irLine').filter(has=page.get_by_text(key,exact=True))
+                assert ir_row('KEY_POWER').count()==1, 'Affectations de base absentes'
+                assert 'Veille / réveil' in ir_row('KEY_POWER').inner_text() and 'Par défaut' in ir_row('KEY_POWER').inner_text()
+                assert 'YAML' in ir_row('KEY_F4').inner_text() and 'Informations' in ir_row('KEY_F4').inner_text()
+                assert not ir_row('KEY_F4').get_by_text('Rétablir').count()
+                assert 'Désactivée' in ir_row('KEY_M').inner_text()
+                assert 'Quitter le lecteur' in ir_row('KEY_ESC').inner_text() and not page.locator('#irAction option[value=quit]').count()
+                assert 'KEY_POWER' in page.inner_text('#irPower')
+                assert '3 s' in page.inner_text('#irPower') and '10 s' in page.inner_text('#irPower')
+                page.fill('#irSearch','KEY_F4');assert page.locator('.irLine:visible').count()==1
+                ir_row('KEY_F4').get_by_text('Modifier').click();assert page.input_value('#irAction')=='info'
+                page.fill('#irSearch','')
+                with page.expect_response('**/api/ir'):
+                    page.click('#irLearn')
+                assert app.local.remote.capture(receiver,'KEY_F4',1)
+                page.wait_for_selector('text=Touche reçue.');assert page.input_value('#irKey')=='KEY_F4'
+                assert page.input_value('#irAction')=='info'
+                page.select_option('#irAction','guide');page.click('#irSave')
+                ir_row('KEY_F4').get_by_text('Rétablir').wait_for()
+                assert 'Studio' in ir_row('KEY_F4').inner_text() and 'Guide illustré' in ir_row('KEY_F4').inner_text()
+                assert ir_row('KEY_F4').count()==1
+                snapshot('telecommande')
+                ir_row('KEY_F4').get_by_text('Rétablir').click()
+                ir_row('KEY_F4').get_by_text('Rétablir').wait_for(state='detached')
+                assert 'YAML' in ir_row('KEY_F4').inner_text() and 'Informations' in ir_row('KEY_F4').inner_text()
+                tab('programmes');page.wait_for_selector('#folderTree')
+                def folder(name):page.locator('#folderTree button',has_text=name).first.click()
+                folder('Archives');folder('Voyages');assert 'Carnet de route' in page.inner_text('#folderTree')
+                folder('Remonter');folder('Ajouter');assert page.locator('.currentDirs button').count()==2
+                folder('Archives');folder('Voyages');snapshot('programmes')
+                page.click('#mixCreate');page.wait_for_selector('text=chaînes mixtes ajoutées');assert page.locator('#editStatus').inner_text().find('mixtes')!=-1
+                page.click('#save');page.wait_for_selector('#chSelect option:nth-child(8)',state='attached');wait(800);assert len(app.local.studio.programs)==8
+                assert app.local.studio.programs[1]['additional']==['Archives/Voyages']
+                tab('schedule');page.click('#newTime')
+                page.locator('.slot button',has_text='Week-end').first.click()
+                page.locator('.slot input[type=time]').fill('10:30')
+                page.select_option('.pickEpisode',index=1)
+                page.click('#save');page.wait_for_selector('text=Modifications enregistrées.')
+                assert app.local.schedule[0]['time']=='10:30' and app.local.schedule[0]['days']==[6,7]
+                assert app.local.schedule[0]['episode'];snapshot('horaires')
+                for name in ['image','playback','information','storage','updates']:
+                    tab(name)
+                    if name=='storage':
+                        page.locator('#storageContent').get_by_text('Montages détectés par le lecteur').wait_for()
+                        assert 'Profils gérés' in page.inner_text('#storageContent')
+                        requests_before = sum(route=='information' for route,_ in seen)
+                    if name=='updates':
+                        for _ in range(60):
+                            if sum(route=='information' for route,_ in seen)>requests_before:break
+                            wait(50)
+                        assert sum(route=='information' for route,_ in seen) > requests_before, 'Diagnostic non actualisé à la réouverture'
+                        assert 'Lecteur · ' in page.inner_text('#updatesContent')
+                        assert 'Système d’exploitation' in page.inner_text('#updatesContent')
+                        if nbxweb.system_info()['manager']=='APT':
+                            assert 'APT' in page.inner_text('#updatesContent')
+                        else:
+                            assert 'indisponible pour ce système' in page.inner_text('#updatesContent')
+                        assert page.locator('#updates #captureFrame').is_visible(), 'Capture absente des mises à jour'
+                        with page.expect_response('**/api/capture') as resp:
+                            page.click('#updates #captureFrame')
+                        assert resp.value.status==200
+                        page.wait_for_selector('#updates img.frame:visible')
+                        assert page.eval_on_selector('#updates img.frame','i=>i.naturalWidth')>0
+                        assert page.locator('#updates a.captureLink').get_attribute('href').startswith('data:image/jpeg;base64,')
+                        with page.expect_download() as downloaded:page.click('#updates a.captureLink')
+                        assert downloaded.value.suggested_filename=='nostalgiabox.jpg'
+                        with Image.open(downloaded.value.path()) as downloaded_image:
+                            downloaded_image.load()
+                            assert downloaded_image.format=='JPEG' and 0<downloaded_image.width<=1280 and 0<downloaded_image.height<=720
+                    snapshot(name)
+                tab('remote')
+                assert page.locator('#remote #captureFrame').is_visible() and page.locator('img.frame').count()==1
+                widths={}
+                for lang,query in [('fr','luminosite'),('en','brightness')]:
+                    if lang=='en':
+                        page.select_option('#uiLocale','en');login()
+                        assert page.locator('#jump').get_attribute('aria-label')=='Find a setting'
+                        assert page.locator('#tv_guide').get_attribute('aria-label')=='Picture guide'
+                    page.click('#menusTab')
+                    for width in [320,360,820,1220]:
+                        page.set_viewport_size({'width':width,'height':900})
+                        assert page.evaluate('document.documentElement.scrollWidth===innerWidth'),(lang,width)
+                    page.fill('#jump',query);page.press('#jump','Enter')
+                    page.locator('#brightness:focus').wait_for()
+                    for width in [360,820,1220]:
+                        page.set_viewport_size({'width':width,'height':900});layout={}
+                        for name in destinations:
+                            tab(name);layout[name]=page.evaluate('document.documentElement.scrollWidth-innerWidth')
+                            assert page.locator('#destinations [aria-current=page]').count()==1
+                            assert page.evaluate('()=>{const ids=[...document.querySelectorAll("[id]")].map(e=>e.id);return new Set(ids).size===ids.length}')
+                            if name=='catalogue':
+                                assert page.locator('.catalogueRow button.mediaEdit').count()>1
+                                if lang=='fr' and width==360:
+                                    page.fill('#catalogueQuery','Carnet de route')
+                                    assert page.locator('.catalogueRow').count()==1
+                                    page.click('.mediaEdit');page.fill('#media-title','Essai local')
+                                    page.fill('#media-genre','Exploration');page.fill('#media-year','1999')
+                                    assert page.locator('#mediaDialog').evaluate('d=>d.scrollWidth<=d.clientWidth+1')
+                                    page.click('#mediaSave');page.wait_for_selector('#mediaDialog',state='detached')
+                                    page.fill('#catalogueQuery','Exploration');assert 'Essai local' in page.inner_text('#catalogue')
+                                    page.click('.mediaEdit');assert page.input_value('#media-year')=='1999'
+                                    page.keyboard.press('Escape');page.wait_for_selector('#mediaDialog',state='detached')
+                                page.fill('#catalogueQuery','Les Planètes');assert 'Les Planètes' in page.inner_text('#catalogue')
+                                assert page.locator('.catalogueRow').evaluate_all("""rows=>rows.length>1&&rows.every((r,i)=>
+                                    r.scrollWidth<=r.clientWidth+1&&(!i||r.getBoundingClientRect().top>=rows[i-1].getBoundingClientRect().bottom-.5))""")
+                            if name=='display' and lang=='fr' and width==360:snapshot('mobile')
+                            if name=='display' and lang=='en' and width==1220:
+                                assert 'Transition effect' in page.inner_text('#display');snapshot('display-en')
+                            if name=='soundtrack':
+                                assert page.input_value('#language')==app.local.studio.options['language']=='fr'
+                        widths[lang,width]=layout
+                    page.click('#logout');page.wait_for_selector('#entry');assert page.locator('img.frame').count()==0
+                    assert page.evaluate('Object.keys(localStorage)')==['nbx.ui.locale']
+                print('layout',{str(k):{n:x for n,x in v.items() if x} for k,v in widths.items()},flush=True)
+                assert max(x for d in widths.values() for x in d.values())==0
+                assert not any(s>=400 for u,s in seen),seen
+                print('mpv',app.player._mpv.mpv_version,'https',len(seen),'endpoints',sorted(set(k for k,_ in seen)),'shots',len(list(shots.glob('*.png'))),'errors',len(errors));assert not errors
+            except Exception:
+                print('FAILED',page.locator('body').inner_text()[-485:],seen[-9:],flush=True);page.screenshot(path=str(tmp.parent/'failed.png'),full_page=True);raise
+            finally:b.close()
+    finally:
+        if errors:print('ERRORS',str(errors)[:925])
+        halt.set();th.join(timeout=2);srv.shutdown();srv.server_close();agent.shutdown();agent.server_close();app.shutdown()
+
+if __name__=='__main__':
+    with tempfile.TemporaryDirectory() as d:
+        run(Path(d))

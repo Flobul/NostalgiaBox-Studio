@@ -33,6 +33,11 @@ _SHADER_TEMPLATE = """//!HOOK MAIN
 #define VIGNETTE {vignette:.5f}
 #define SCANLINES {scanlines}
 #define SCAN_INTENSITY {scanline_intensity:.5f}
+#define NBX_PHOSPHOR {phosphor:.5f}
+#define NBX_NOISE {noise:.5f}
+#define NBX_BLUR {blur:.5f}
+#define NBX_GLOW {glow:.5f}
+#define NBX_SHIFT {shift:.5f}
 
 vec4 hook() {{
     vec2 uv = HOOKED_pos;
@@ -53,6 +58,28 @@ vec4 hook() {{
 
     vec4 col = HOOKED_tex(clamp(warped, 0.0, 1.0));
 
+    if (NBX_SHIFT > 0.0) {{
+        vec2 shift = vec2(NBX_SHIFT,0.0);
+        col.r = HOOKED_tex(clamp(warped+shift,0.0,1.0)).r;
+        col.b = HOOKED_tex(clamp(warped-shift,0.0,1.0)).b;
+    }}
+    if (NBX_BLUR + NBX_GLOW > 0.0) {{
+        vec2 px = 1.25 / HOOKED_size;
+        vec3 soft = 0.25 * (HOOKED_tex(warped+vec2(px.x,0.0)).rgb +
+            HOOKED_tex(warped-vec2(px.x,0.0)).rgb + HOOKED_tex(warped+vec2(0.0,px.y)).rgb +
+            HOOKED_tex(warped-vec2(0.0,px.y)).rgb);
+        col.rgb = mix(col.rgb,soft,NBX_BLUR) + NBX_GLOW*soft*soft;
+    }}
+    if (NBX_NOISE > 0.0) {{
+        vec3 rnd = fract(vec3(gl_FragCoord.xyx) * vec3(0.1031,0.1030,0.0973));
+        rnd += dot(rnd, rnd.yzx + 33.33);
+        col.rgb += vec3(NBX_NOISE*(fract((rnd.x+rnd.y)*rnd.z)-0.5));
+    }}
+    if (NBX_PHOSPHOR > 0.0) {{
+        float dotId=mod(floor(gl_FragCoord.x),3.0);
+        vec3 stripe=dotId<1.0?vec3(1.0,0.0,0.0):(dotId<2.0?vec3(0.0,1.0,0.0):vec3(0.0,0.0,1.0));
+        col.rgb *= mix(vec3(1.0),stripe,NBX_PHOSPHOR);
+    }}
     // Vignette: darken toward the edges/corners.
     float vig = clamp(1.0 - VIGNETTE * dist2 * 4.0, 0.0, 1.0);
     col.rgb *= vig;
@@ -69,13 +96,21 @@ vec4 hook() {{
 """
 
 
-def render_shader(crt: CrtConfig) -> str:
+def render_shader(crt: CrtConfig, effects=None) -> str:
+    effects = effects or {}
     return _SHADER_TEMPLATE.format(
         curvature=crt.curvature,
         corner_radius=crt.corner_radius,
         vignette=crt.vignette,
         scanlines=1 if crt.scanlines else 0,
         scanline_intensity=crt.scanline_intensity,
+        phosphor=effects["crt_phosphor_intensity"]
+        if effects.get("crt_phosphor_mask")
+        else 0,
+        blur=effects.get("crt_blur", 0),
+        glow=effects.get("crt_glow", 0),
+        noise=effects.get("crt_noise", 0),
+        shift=effects.get("crt_chromatic_aberration", 0),
     )
 
 

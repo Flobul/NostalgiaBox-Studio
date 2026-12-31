@@ -17,7 +17,7 @@ import logging
 import random
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import AbstractSet, Dict, List, Optional, Sequence
 
@@ -171,6 +171,17 @@ class BroadcastSchedule:
         self._epoch = epoch
         self._cycle = sum(self._durations)
 
+    def anchor(self, path, when):
+        if path in self._episodes:
+            self._epoch = when - sum(self._durations[: self._episodes.index(path)])
+
+    def following(self, previous, when):
+        path = self._episodes[
+            (self._episodes.index(previous) + 1) % len(self._episodes)
+        ]
+        self.anchor(path, when)
+        return PlayRequest(path=path, start=0)
+
     def at(self, when: float) -> PlayRequest:
         """What is airing at wall-clock time ``when`` (and how far into it)."""
         elapsed = (when - self._epoch) % self._cycle
@@ -208,6 +219,8 @@ class Channel:
             if start_offset_max is None
             else max(self.start_offset_min, start_offset_max)
         )
+        self.air_times=None
+        self._on_air=None
         self._rng = rng or random.Random()
         self._in_order = config.order == "in_order"
         # The shuffle bag is only the shuffle. In-order playback walks
@@ -283,6 +296,11 @@ class Channel:
         self._resume_path = self.episodes[self._cursor]
         return PlayRequest(path=self._resume_path, start=0.0)
 
+    def mark_playing(self, path):
+        self._on_air = path
+        if self._in_order and path in self.episodes:
+            self._cursor = self.episodes.index(path)
+
     def tune_in(self, *, now: Optional[float] = None) -> Optional[PlayRequest]:
         """Decide what to play the instant a viewer switches to this channel."""
         if self.is_empty:
@@ -317,6 +335,14 @@ class Channel:
         """Decide what to play when the current episode ends naturally."""
         if self.is_empty:
             return None
+        if (
+            self.tune_in_mode == "broadcast"
+            and self.air_times is not None
+            and self._on_air in self.episodes
+        ):
+            return self._ensure_broadcast(epoch=time.time()).following(
+                self._on_air, time.time()
+            )
         if self.tune_in_mode == "broadcast" and self._broadcast is not None:
             # Roll straight into whatever airs next in the running order.
             return self._broadcast.at(time.time())
@@ -330,14 +356,9 @@ class Channel:
         Shuffle uses this only for the in-memory resume tune-in mode. In-order
         playback uses it across channel flips, and the app writes it to disk.
         """
+        self.mark_playing(path)
         self._resume_path = path
         self._resume_position = max(0.0, position)
-        if not self._in_order:
-            return
-        for index, episode in enumerate(self.episodes):
-            if episode == path:
-                self._cursor = index
-                return
 
     def bookmark(self) -> ChannelBookmark:
         """The place to write down for this channel."""
@@ -372,7 +393,7 @@ class Channel:
             return None
         durations: List[float] = []
         for path in self.episodes:
-            dur = probe_duration(path)
+            dur = probe_duration(path) if self.air_times is None else self.air_times.get(path)
             durations.append(dur if dur else DEFAULT_EPISODE_SECONDS)
         # Use a channel-stable epoch offset so different channels are out of
         # phase with each other, but keep it deterministic per run.
@@ -470,23 +491,30 @@ def preview_episodes(
     return list(episodes[:count])
 
 
-def build_lineup(config: Config, *, rng: Optional[random.Random] = None) -> ChannelLineup:
+def build_lineup(
+    config: Config, *, rng: Optional[random.Random] = None, indexed=None
+) -> ChannelLineup:
     """Scan every configured channel folder and build the full lineup."""
-    state = PlaybackState.load(config.state_file or default_state_path())
-    base_rng = rng or random.Random(config.shuffle_seed)
+    state = PlaybackState.load(config.state_file or default_state_path()) if indexed is None else None
     channels: List[Channel] = []
     for i, ch_cfg in enumerate(config.channels):
-        episodes = scan_episodes(
-            ch_cfg.path,
-            config.video_extensions,
-            recursive=config.scan_recursive,
-            exclude=ch_cfg.exclude,
-            exclude_seasons=ch_cfg.exclude_seasons,
+        episodes = (
+            indexed[ch_cfg.number]
+            if indexed is not None
+            else scan_episodes(
+                ch_cfg.path,
+                config.video_extensions,
+                recursive=config.scan_recursive,
+                exclude=ch_cfg.exclude,
+                exclude_seasons=ch_cfg.exclude_seasons,
+            )
         )
         if not episodes:
             log.warning(
                 "channel %s (%s) has no playable episodes in %s",
-                ch_cfg.number, ch_cfg.name, ch_cfg.path,
+                ch_cfg.number,
+                ch_cfg.name,
+                ch_cfg.path,
             )
         # Give each channel its own RNG stream so they shuffle independently
         # but reproducibly when a seed is configured.
@@ -503,7 +531,7 @@ def build_lineup(config: Config, *, rng: Optional[random.Random] = None) -> Chan
                 start_offset_min=config.start_offset_min,
                 start_offset_max=config.start_offset_max,
                 rng=ch_rng,
-                bookmark=state.get(ch_cfg.path),
+                bookmark=state.get(ch_cfg.path) if state else None,
             )
         )
     lineup = ChannelLineup(channels)

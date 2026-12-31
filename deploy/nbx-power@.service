@@ -1,0 +1,22 @@
+[Unit]
+Description=NostalgiaBox — contrôle de la demande d’arrêt IR
+
+[Service]
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/nbx-power.py
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+RuntimeMaxSec=8s
+User=root
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UMask=0077

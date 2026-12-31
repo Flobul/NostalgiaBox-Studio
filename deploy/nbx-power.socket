@@ -1,0 +1,11 @@
+[Unit]
+Description=NostalgiaBox — accès local à l’arrêt confirmé
+
+[Socket]
+ListenStream=/run/nbx-power.sock
+SocketUser=root
+SocketGroup=nostalgiabox
+SocketMode=0660
+Accept=yes
+MaxConnections=3
+RemoveOnStop=yes

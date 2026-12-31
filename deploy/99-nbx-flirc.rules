@@ -1,0 +1,3 @@
+# Only the dedicated USB FLIRC. Keep chassis keys and unrelated keyboards unchanged.
+# Keep CURRENT_TAGS nonempty: udev 252 may otherwise retain the old power-switch tag in the event.
+ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{idVendor}=="20a0", ATTRS{idProduct}=="0001", TAG-="power-switch", TAG+="nbx-flirc", ENV{NBX_IR_DEDICATED}="1"

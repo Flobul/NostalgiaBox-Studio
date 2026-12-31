@@ -1,0 +1,556 @@
+// Included before the main script. Keep all state scoped to this admin session.
+'use strict';
+window.initMaintenance = function ({api, notice, t, apiError = message => message}) {
+  if (!t) t = (msg, params = {}) => msg.replace(/\{(\w+)\}/g, (field, name) => params[name] ?? field);
+  const updates = document.getElementById('updatesContent');
+  const storage = document.getElementById('storageContent');
+  const roots = [updates, storage];
+  let refreshPending = false, stopped = false, sending = false, timer, selected, watching, snapshot, previous = '';
+
+  function el(tag, cls, ...children) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    node.append(...children);
+    return node;
+  }
+  const hint = text => el('p', 'hint', text);
+  const text = message => el('p', 'subtitle', message);
+  const sheet = title => el('section', 'sheet', el('h3', '', title));
+  function button(label, fn, cls = '') {
+    const node = el('button', cls, label);
+    node.type = 'button';
+    node.addEventListener('click', fn);
+    return node;
+  }
+  function heading(title) {
+    return el('div', 'bar', el('h2', '', title), button(t('Actualiser'), () => refresh(), 'flat'));
+  }
+  function confirmed(label, question, body, cls = 'primary') {
+    return button(label, () => {
+      if (!stopped && !sending && window.confirm(question)) return refresh({...body, confirm: true});
+    }, cls);
+  }
+  function disableControls() {
+    for (const root of roots) {
+      for (const control of root.querySelectorAll('button,select')) control.disabled = true;
+    }
+  }
+  function feedback(message, error = false) {
+    const p = el('p', error ? 'notice' : 'subtitle', message);
+    p.setAttribute('role', error ? 'alert' : 'status');
+    return p;
+  }
+  function offline() {
+    const section = sheet(t('Maintenance indisponible'));
+    section.append(text(t('Vérifiez l’agent facultatif nbx-maint sur la box.')), button(t('Réessayer'), () => refresh()));
+    return section;
+  }
+
+  function preview(section, job, profile) {
+    const plan = job.result;
+    let question;
+    if (profile) {
+      section.append(text(t('Branche locale : {branch}', {branch: plan.local_branch})), hint(t('Actuelle : {current}', {current: plan.current})),
+        hint(t('Proposée : {target}', {target: plan.target})));
+      question = t('Avancer {local} vers {branch} ({target}) dans {path} ?\n{repo}\nLe lecteur devra être redémarré.', {
+        local: plan.local_branch, branch: profile.branch, target: plan.target, path: profile.path, repo: profile.repo
+      });
+    } else {
+      const list = el('div', 'list');
+      for (const name of plan.packages) list.append(el('div', 'entryLine', name));
+      section.append(list);
+      if (plan.packages.length !== plan.count) {
+        section.append(feedback(t('Aperçu incomplet. Vérifiez les mises à jour localement.'), true));
+        return;
+      }
+      question = plan.count === 1
+        ? t('Mettre à jour 1 paquet Linux ? Des services peuvent redémarrer. Ne coupez pas l’alimentation.')
+        : t('Mettre à jour {count} paquets Linux ? Des services peuvent redémarrer. Ne coupez pas l’alimentation.', {count: plan.count});
+    }
+    if (!plan.count) {
+      section.append(feedback(profile ? t('Cette version est à jour.') : t('Aucune mise à jour disponible.')));
+      return;
+    }
+    const summary = profile
+      ? (plan.count === 1 ? t('1 commit en avance rapide') : t('{count} commits en avance rapide', {count: plan.count}))
+      : (plan.count === 1 ? t('1 paquet à mettre à jour') : t('{count} paquets à mettre à jour', {count: plan.count}));
+    section.append(el('strong', '', summary));
+    if (job.token) {
+      const until = new Date(Date.now() + job.expires_in * 1000).toLocaleTimeString(t('fr-FR'));
+      section.append(hint(t('Confirmation valable jusqu’à {until}. Toute nouvelle opération manuelle remplace cet aperçu.', {until})),
+        confirmed(profile ? t('Appliquer cette version') : t('Appliquer les mises à jour Linux'), question,
+          {action: 'apply', token: job.token}));
+    } else {
+      section.append(hint(t('Cet aperçu a expiré. Vérifiez à nouveau avant de confirmer.')));
+    }
+  }
+
+  let repo='landonbtw/NostalgiaBox', response, requestId=0;
+  function publicReleases(panel){
+    const field=el('input');field.id='publicRepo';field.value=repo;field.maxLength=170;
+    const list=el('div','stack');
+    function draw(){
+      list.replaceChildren();if(!response)return;
+      if(response.state!=='ready'){
+        list.append(hint(response.state==='missing'?t('Dépôt privé ou introuvable.'):t('Consultation indisponible. Réessayez plus tard.')));return;
+      }
+      if(!response.items.length) list.append(text(t('Ce dépôt ne publie aucune version.')));
+      for(const row of response.items){
+        const summary=[row.tag,row.date,row.pre?t('Préversion'):t('Stable')].filter(Boolean).join(' · ');
+        list.append(el('details','',el('summary','',summary),el('p','releaseNotes',row.notes||t('Notes indisponibles.'))));
+      }
+    }
+    field.addEventListener('input',()=>{repo=field.value;requestId++;response=null;draw()});
+    const go=button(t('Consulter les versions'),async()=>{
+      const target=repo.trim();
+      if(!/^(?:https:\/\/github\.com\/)?[a-zA-Z0-9][a-zA-Z0-9-]{0,38}\/[\w.-]{1,104}\/?$/.test(target)){
+        list.replaceChildren(hint(t('Saisissez un dépôt GitHub : propriétaire/projet.')));return;
+      }
+      const n=++requestId;go.disabled=true;list.replaceChildren(hint(t('Consultation de GitHub…')));
+      try{
+        const result=await api('releases',{repo:target});if(!stopped&&n===requestId)response=result;
+      }catch{if(n===requestId)response={state:'unavailable'}}
+      finally{go.disabled=false;if(!stopped&&n===requestId)draw()}
+    });
+    field.addEventListener('keydown',e=>{if(e.key==='Enter')go.click()});
+    panel.append(el('label','field',t('Dépôt public GitHub'),field),go,
+      hint(t('Les 20 dernières publications sont consultables sans installation. Compatibilité avec Studio non vérifiée.')),list);
+    draw();
+  }
+
+  function gitPanel(reader, profiles, job) {
+    const panel = sheet(reader?.version ? t('Lecteur · {version}', {version: reader.version}) : t('Lecteur'));
+    const copy = reader?.installation === 'copy';
+    if (copy) {
+      panel.append(text(t('Installation par copie. Aucun dépôt Git actif sur cet exemplaire.')),
+        hint(t('Pour le mettre à niveau, déployez une nouvelle archive sur la box.')));
+    } else if (reader?.installation === 'git') {
+      panel.append(text(t('Clone Git détecté.')));
+    } else {
+      panel.append(text(reader ? t('Mode d’installation inconnu.') : t('Lecteur indisponible.')));
+    }
+    publicReleases(panel);
+    if (!profiles?.length) {
+      if (profiles && !copy) panel.append(hint(t('Aucun profil Git autorisé dans Studio.')));
+      return panel;
+    }
+    const chosen = profiles.find(p => p.id === selected) || profiles[0];
+    selected = chosen.id;
+    panel.append(hint(copy ? t('Ces profils Git concernent les clones approuvés, pas cette copie.') :
+      t('Seules les combinaisons approuvées sur la box sont proposées.')));
+    const fields = el('div', 'fields');
+    let choices = profiles;
+    for (const [field, label] of [['path',t('Dossier du clone')], ['repo',t('Dépôt HTTPS')], ['branch',t('Branche source')]]) {
+      const allowed = choices;
+      const select = el('select');
+      select.id = 'nbxGit_' + field;
+      for (const value of new Set(allowed.map(p => p[field]))) {
+        const option = el('option', '', value);
+        option.value = value;
+        select.append(option);
+      }
+      select.value = chosen[field];
+      select.addEventListener('change', () => {
+        if (stopped) return;
+        selected = allowed.find(p => p[field] === select.value).id;
+        render();
+        document.getElementById(select.id).focus();
+      });
+      fields.append(el('label', 'field', label, select));
+      choices = choices.filter(p => p[field] === chosen[field]);
+    }
+    panel.append(fields, hint(t('La vérification récupère les révisions sans modifier les fichiers du lecteur.')),
+      button(t('Vérifier la version'), () => refresh({action: 'git_preview', id: chosen.id})));
+    if (job?.action === 'git_preview' && job.state === 'done' && job.profile === chosen.id) {
+      preview(panel, job, chosen);
+    }
+    return panel;
+  }
+
+  function aptInfo(panel, local) {
+    if (!local) return; // Compatible with earlier versions of the web service.
+    if (local.state === 'loading') {
+      panel.append(hint(t('Lecture des index locaux…')));
+      return;
+    }
+    if (!['ready', 'no_index'].includes(local.state) || !Array.isArray(local.packages)) {
+      panel.append(hint(t('Versions APT indisponibles sur cette machine.')));
+      return;
+    }
+    for (const pkg of local.packages) {
+      const current = pkg.installed ? t('installée : {version}', {version: pkg.installed}) : t('non installé');
+      panel.append(text(t('{name} · {current} · proposée : {candidate}', {
+        name: pkg.name, current, candidate: pkg.candidate || t('inconnue')
+      })));
+    }
+    if (local.state === 'no_index') {
+      panel.append(hint(t('Index locaux indisponibles. Impossible de déterminer les mises à jour.')));
+      return;
+    }
+    panel.append(hint(Number.isFinite(local.index_mtime)
+      ? t('Index locaux · date indicative du plus récent : {date}. Lecture seule, sans actualisation des dépôts.', {
+          date: new Date(local.index_mtime * 1000).toLocaleString(t('fr-FR'))
+        })
+      : t('Index locaux. Lecture seule, sans actualisation des dépôts.')));
+    if (local.count === 0) {
+      panel.append(text(t('Aucune mise à jour connue dans ces index.')));
+    } else if (local.count > 0 && Array.isArray(local.updates)) {
+      const title = local.count === 1 ? t('1 mise à jour connue') : t('{count} mises à jour connues', {count: local.count});
+      const list = el('div', 'list');
+      for (const pkg of local.updates) {
+        list.append(el('div', 'entryLine', `${pkg.name} · ${pkg.installed} → ${pkg.candidate}`));
+      }
+      const summary = local.truncated ? t('{title} · liste partielle ({shown} sur {count})', {
+        title, shown: local.updates.length, count: local.count
+      }) : title;
+      panel.append(el('details', '', el('summary', '', summary), list));
+    }
+  }
+
+  function aptPanel(active, job, local, system) {
+    const panel = sheet(t('Système d’exploitation'));
+    if(system){
+      const labels={standard:t('Support standard'),lts:t('Support prolongé (LTS)'),soon:t('Fin de support proche'),ended:t('Support terminé')};
+      panel.append(text([system.name,system.arch,system.manager].filter(Boolean).join(' · ')),
+        hint([labels[system.support]||t('Support inconnu'),system.end].filter(Boolean).join(' · ')),
+        hint(t('Diagnostic local du {date}',{date:system.checked})));
+      if(system.manager!=='APT'){
+        panel.append(text(t('Recherche de mises à jour indisponible pour ce système.')));return panel;
+      }
+    }
+    aptInfo(panel, local);
+    if (active !== true) {
+      panel.append(text(t('APT : actualisation des index, simulation et installation verrouillées dans Studio.')),
+        hint(t('Sur la box, l’administrateur définit "apt": true dans /etc/nbx-maint/policy.json puis redémarre nbx-maint après les tâches en cours.')));
+      return panel;
+    }
+    panel.append(text(t('Actualisez les index APT pour connaître les versions proposées. L’installation exige une confirmation distincte, sans suppression de paquets.')),
+      button(t('Actualiser les index et simuler'), () => refresh({action: 'apt_preview'})));
+    if (job?.action === 'apt_preview' && job.state === 'done') preview(panel, job);
+    return panel;
+  }
+
+  // Keep only the reader's observations, never sources, options or live playback data.
+  function readerInfo(info) {
+    if (!info) return null;
+    const media_mounts = Array.isArray(info.media_mounts) ? info.media_mounts
+      .filter(m => typeof m?.target === 'string' && /^\/(?!\/)/.test(m.target) &&
+        typeof m.fs === 'string' && /^[\w.+-]+$/.test(m.fs) && typeof m.read_only === 'boolean')
+      .map(({target, fs, read_only}) => ({target, fs, read_only})) : null;
+    const installation = ['copy', 'git'].includes(info.installation) ? info.installation : 'unknown';
+    const version = typeof info.version === 'string' ? info.version : '';
+    return {media_mounts, installation, version, system:info.system};
+  }
+
+  function mountLabel({fs, read_only}) {
+    const kind = /^(cifs|smb3?)$/i.test(fs) ? `SMB (${fs})` : /^nfs4?$/i.test(fs) ? `NFS (${fs})` : fs;
+    return `${kind} · ${read_only ? t('lecture seule') : t('lecture et écriture (rw)')}`;
+  }
+
+  function inventory(reader, remaining) {
+    const panel = sheet(t('Montages détectés par le lecteur'));
+    const items = reader?.media_mounts;
+    if (!items) panel.append(text(reader ? t('Inventaire indisponible.') : t('Lecteur indisponible.')));
+    else if (!items.length) panel.append(text(t('Aucun montage détecté dans le dossier des médias.')));
+    else if (!remaining.size) panel.append(hint(t('Voir les profils gérés ci-dessous.')));
+    else {
+      const list = el('div', 'list');
+      for (const item of remaining.values()) {
+        list.append(el('div', 'entryLine', el('strong', 'entryName', item.target), hint(mountLabel(item))));
+      }
+      panel.append(list);
+    }
+    return panel;
+  }
+
+  let kind, editing;
+  const modes = () => ({manual: t('Connexion manuelle'), demand: t('À la demande'), startup: t('Au démarrage')});
+
+  function preferences(panel, item) {
+    const name = el('input');
+    name.type = 'text';
+    name.maxLength = 48;
+    name.value = item.label;
+    const mode = el('select');
+    const labels = modes();
+    for (const [value, label] of Object.entries(labels)) {
+      const option = el('option', '', label);
+      option.value = value;
+      mode.append(option);
+    }
+    mode.value = item.mode || 'manual';
+    mode.disabled = item.fstab && item.system_mode === 'demand';
+    const save = button(item.managed ? t('Enregistrer la source') : t('Ajouter cette source'), () => {
+      const label = name.value.trim();
+      if (!label || /[\\/]/.test(label)) return notice(t('Choisissez un nom sans barre oblique.'), true);
+      if (sending || stopped || !window.confirm(t('Enregistrer « {label} » pour {target} · {mode} ?',
+          {label, target: item.target, mode: labels[mode.value]}))) return;
+      editing = null;
+      return refresh({action: item.managed ? 'source_edit' : 'source_add', id:item.id, confirm:true, label, mode:mode.value});
+    }, 'primary');
+    panel.append(el('label', '', t('Nom de la source'), name), el('label', '', t('Mode de connexion'), mode),
+      hint(mode.disabled ? t('Le système conserve son montage à la demande.') :
+        t('À la demande : lancez une analyse en veille. Au démarrage : première veille après le lancement du service.')), save);
+  }
+
+  function sourceCard(item, observed) {
+    const {id, label, target, type, managed, mounted, fstab} = item;
+    const panel = sheet(`${label} · ${type.toUpperCase()}`);
+    const actions = el('div', 'buttons');
+    const status = item.conflict ? t('Point occupé ou non conforme') : item.stale ? t('Montage USB déconnecté') :
+      mounted ? t('Monté') : item.available === false ? t('Support absent') : t('Non monté');
+    panel.append(el('strong', '', status), hint(target));
+    if (type === 'usb') panel.append(hint(`${item.fs} · UUID ${item.uuid}`));
+    if (label !== id) panel.append(hint(id));
+    if (managed) panel.append(text(modes()[item.mode]));
+    if (observed) panel.append(hint(t('Vu par le lecteur : {mount}', {mount: mountLabel(observed)})));
+    else if (mounted) panel.append(feedback(t('Montage non vérifié en lecture seule dans le lecteur.'), true));
+    if (item.issue) panel.append(feedback(sourceError(item.issue), true));
+    if (fstab && mounted) panel.append(hint(item.host_ro ? t('Hôte : lecture seule') : t('Hôte : lecture et écriture (rw)')));
+    if (fstab && !item.switchable) panel.append(hint(t('Montage système protégé : commandes de montage et démontage verrouillées.')));
+    if (item.conflict) {
+      panel.append(hint(t('Demandez une vérification locale. Aucun montage étranger ne sera démonté.')));
+      return panel;
+    }
+    const readable = mounted && observed?.read_only;
+    const canMount = !mounted && !observed && item.available !== false;
+    if (fstab && !managed) {
+      if (readable) actions.append(confirmed(t('Confier ce montage à Studio'),
+        t('Confier {target} à Studio ? Le lecteur vérifiera l’accès. Aucun changement de fstab ni du montage actuel.', {target}),
+        {action:'source_adopt', id}));
+      else panel.append(hint(t('Le montage système doit être visible en lecture seule dans le lecteur.')));
+    } else {
+      if ((managed && readable) || (canMount && !fstab)) actions.append(confirmed(t('Tester la lecture'), mounted ?
+        t('Vérifier la lecture dans {target} ?', {target}) :
+        t('Monter temporairement {target} en lecture seule, tester puis démonter ?', {target}), {action:'source_test', id}, ''));
+      if (managed) {
+        if ((!fstab || item.switchable) && (canMount || readable)) actions.append(mounted ?
+          confirmed(t('Démonter'), t('Démonter {target} ? Arrêtez la lecture au préalable.', {target}), {action:'source_unmount', id}, 'danger') :
+          confirmed(t('Monter'), t('Monter {description} en lecture seule dans {target} ?', {description:label, target}), {action:'source_mount', id}));
+        actions.append(button(t('Modifier la source'), () => { editing = editing === id ? null : id; render(); }));
+        if (fstab || !mounted) actions.append(confirmed(t('Retirer la source'),
+          t('Retirer {label} de Studio ? Aucun fichier ne sera effacé. La configuration système reste en place.', {label}),
+          {action:'source_remove', id}, 'danger'));
+        else panel.append(hint(t('Démontez avant de retirer la configuration.')));
+      }
+    }
+    panel.append(actions);
+    if ((managed && editing === id) || (!managed && !fstab && item.tested && canMount)) preferences(panel, item);
+    return panel;
+  }
+
+  function wizard(items) {
+    const panel = sheet(t('Ajouter une source'));
+    panel.append(hint(t('Choisissez un profil autorisé sur la box. Testez la lecture, puis validez sous cinq minutes.')));
+    const choices = el('div', 'buttons');
+    for (const type of ['smb','nfs','usb']) {
+      const choose = button(type.toUpperCase(), () => { kind = type; render(); });
+      choose.setAttribute('aria-pressed', String(kind === type));
+      choices.append(choose);
+    }
+    panel.append(choices);
+    if (kind) {
+      const matches = items.filter(item => item.type === kind);
+      if (!matches.length) panel.append(hint(t('Aucun profil disponible pour ce type. L’administrateur doit l’autoriser sur la box.')));
+      else panel.append(el('div', 'stats', ...matches.map(item => sourceCard(item))));
+    }
+    return panel;
+  }
+
+  function sourceError(message) {
+    switch (message) {
+      case 'Lecteur occupé ou indisponible : passez en veille et attendez la fin de l’analyse.':
+        return t('Lecteur occupé ou indisponible : passez en veille et attendez la fin de l’analyse.');
+      case 'Montage non vérifié en lecture seule dans le lecteur.':
+        return t('Montage non vérifié en lecture seule dans le lecteur.');
+      case 'Testez la lecture avant de valider la source.':
+        return t('Testez la lecture avant de valider la source.');
+      case 'Vérifiez la source, son autorisation et son état de montage.':
+        return t('Vérifiez la source, son autorisation et son état de montage.');
+      case 'Montage système non conforme : vérifiez la configuration locale.':
+        return t('Montage système non conforme : vérifiez la configuration locale.');
+      default: return apiError(message);
+    }
+  }
+
+  function mountPanel(item, observed) {
+    const usb = item.type === 'usb';
+    const panel = sheet(item.id + ' · ' + item.type.toUpperCase());
+    const description = usb ? `${item.fs} · UUID ${item.uuid}` : item.source;
+    const state = item.conflict ? t('Point occupé ou non conforme') : item.stale ? t('Montage USB déconnecté') :
+      item.mounted ? (observed ? t('Monté') : t('Monté en lecture seule')) : usb && !item.available ? t('Support absent') : t('Non monté');
+    panel.append(el('strong', '', state), text(description), hint(item.target));
+    if (observed) panel.append(hint(t('Vu par le lecteur : {mount}', {mount: mountLabel(observed)})));
+    if (item.issue) panel.append(feedback(apiError(item.issue), true));
+    const actions = el('div', 'buttons');
+    if (item.conflict) {
+      panel.append(hint(t('Demandez une vérification locale. Aucun montage étranger ne sera démonté.')));
+    } else if (item.mounted) {
+      if (item.reconnect) panel.append(hint(t('Désactivez la reconnexion avant de démonter.')));
+      else actions.append(confirmed(t('Démonter'), t('Démonter {target} ? Arrêtez la lecture au préalable.', {target: item.target}),
+        {action: 'unmount', id: item.id}, 'danger'));
+    } else if (!usb || item.available) {
+      actions.append(confirmed(t('Monter'), t('Monter {description} en lecture seule dans {target} ?', {description, target: item.target}),
+        {action: 'mount', id: item.id}));
+    }
+    if (usb && typeof item.reconnect === 'boolean') {
+      const label = item.reconnect ? t('Désactiver la reconnexion') : t('Activer la reconnexion');
+      panel.append(hint(item.reconnect
+        ? t('Reconnexion USB : activée. Ce réglage est conservé au redémarrage.')
+        : t('Reconnexion USB : désactivée. Ce réglage est conservé au redémarrage.')));
+      actions.append(confirmed(label, t('{label} pour {id} ? Le montage automatique est vérifié toutes les 15 secondes.', {label, id: item.id}),
+        {action: 'reconnect', id: item.id, enabled: !item.reconnect}, ''));
+    }
+    panel.append(actions);
+    return panel;
+  }
+
+  // Translate only the agent’s known success messages. Keep diagnostics verbatim.
+  function jobMessage(job) {
+    if (job.error) return job.action?.startsWith('source_') ? sourceError(job.error) : apiError(job.error);
+    const message = job.result?.message;
+    switch (message) {
+      case 'Lecture vérifiée.':
+        return t('Lecture vérifiée.');
+      case 'Source mise à jour.':
+        return t('Source mise à jour.');
+      case 'Reconnexion USB activée.':
+        return t('Reconnexion USB activée.');
+      case 'Reconnexion USB désactivée.':
+        return t('Reconnexion USB désactivée.');
+      case 'Montage vérifié.':
+        return t('Montage vérifié.');
+      case 'Démontage vérifié.':
+        return t('Démontage vérifié.');
+      case 'Clone mis à jour. Redémarrez le lecteur pour l’activer.':
+        return t('Clone mis à jour. Redémarrez le lecteur pour l’activer.');
+      case 'Mise à jour APT terminée. Vérifiez si un redémarrage est nécessaire.':
+        return t('Mise à jour APT terminée. Vérifiez si un redémarrage est nécessaire.');
+      default:
+        return message;
+    }
+  }
+
+  function render() {
+    const {state, reader} = snapshot;
+    const remaining = new Map(reader?.media_mounts?.map(item => [item.target, item]));
+    if (!state) {
+      updates.replaceChildren(gitPanel(reader), ...(reader?.system?[aptPanel(false,null,null,reader.system)]:[]), offline());
+      storage.replaceChildren(inventory(reader, remaining), offline());
+      return;
+    }
+    const {git, apt, mounts, busy, job} = state;
+    const up = el('div', 'stack', heading(t('Mises à jour')));
+    const sources = mounts.filter(item => item.wizard);
+    const profiles = mounts.filter(item => !item.wizard).map(item => {
+      const observed = item.mounted && remaining.get(item.target);
+      if (observed) remaining.delete(item.target);
+      return mountPanel(item, observed);
+    });
+    const cards = sources.filter(item => item.managed || item.fstab).map(item => {
+      const observed = remaining.get(item.target);
+      if (observed) remaining.delete(item.target);
+      return sourceCard(item, observed);
+    });
+    const media = el('div', 'stack', heading(t('Partages et supports')), inventory(reader, remaining));
+    if (busy) {
+      const labels = {
+        git_preview: t('Vérification Git en cours…'),
+        apt_preview: t('Simulation APT en cours…'),
+        git_apply: t('Mise à jour du lecteur en cours…'),
+        apt_apply: t('Installation des paquets en cours…'),
+        mount: t('Montage en cours…'),
+        unmount: t('Démontage en cours…'),
+        reconnect: t('Réglage USB en cours…')
+      };
+      const activity = job?.state === 'running' ? labels[job.action] || t('Opération de stockage en cours…') :
+        sources.length ? t('Opération de stockage en cours…') : t('Reconnexion USB en cours…');
+      for (const panel of [up, media]) panel.append(feedback(activity));
+    } else if (job) {
+      const panel = job.action?.startsWith('source_') || ['mount','unmount','reconnect'].includes(job.action) ? media : up;
+      const message = jobMessage(job);
+      if (message) panel.append(feedback((job.profile ? job.profile + ' · ' : '') + message, !!job.error));
+    }
+    up.append(el('div', 'split', gitPanel(reader, git, job), aptPanel(apt, job, state.apt_local, reader?.system)));
+    if (sources.length) {
+      media.append(hint(t('Passez le lecteur en veille. Les analyses et la lecture sont suspendues pendant chaque opération.')),
+        ...cards, wizard(sources.filter(item => !item.managed && !item.fstab)));
+    } else if (profiles.length) {
+      media.append(el('h3', '', t('Profils gérés')), hint(t('Seuls ces profils permettent de monter ou démonter un support dans Studio.')),
+        el('div', 'stats', ...profiles));
+    } else {
+      media.append(text(t('Aucun profil géré. Studio ne peut ni monter ni démonter de support.')));
+    }
+    updates.replaceChildren(up);
+    storage.replaceChildren(media);
+    if (busy) disableControls();
+  }
+
+  async function refresh(command) {
+    if (stopped || sending) return;
+    let reader = null;
+    sending = true;
+    clearTimeout(timer);
+    if (command) {
+      disableControls();
+      previous = '';
+    }
+    try {
+      if (command) {
+        try {
+          const response = await api('maintenance', command);
+          if (stopped) return;
+          watching = response.job.id;
+        } catch (error) {
+          if (stopped || error.obsolete) return;
+          notice(error.message, true); // no automatic retry of a mutation
+        }
+      }
+      const [agent, player] = await Promise.allSettled([api('maintenance', {action: 'status'}), api('information')]);
+      if (stopped || agent.reason?.obsolete || player.reason?.obsolete) return;
+      const state = Array.isArray(agent.value?.git) && Array.isArray(agent.value?.mounts) ? agent.value : null;
+      reader = readerInfo(player.value);
+      snapshot = {state, reader};
+      const key = JSON.stringify(snapshot, (name, value) => name === 'expires_in' ? undefined : value);
+      if (key !== previous) render();
+      previous = key;
+      if (!state) return;
+      const job = state.job;
+      if (watching && !state.busy) {
+        if (job?.id !== watching) notice(t('Résultat remplacé ou service redémarré. Vérifiez l’état avant de recommencer.'), true);
+        else notice(jobMessage(job) || t('Vérification terminée.'), !!job.error);
+        watching = null;
+      }
+      const pending = state.busy || state.apt_local?.state === 'loading';
+      if (pending || state.mounts.length || job?.token) {
+        timer = setTimeout(() => refresh(), pending ? 1200 : 15000);
+      }
+    } catch (error) {
+      if (!stopped && !error.obsolete) {
+        previous = '';
+        snapshot = {state: null, reader};
+        render();
+      }
+    } finally {
+      sending = false;
+      if(refreshPending && !stopped){refreshPending=false;refresh()}
+    }
+  }
+
+  for (const root of roots) root.replaceChildren(feedback(t('Lecture des informations…')));
+  refresh();
+  function cleanup() {
+    stopped = true;
+    clearTimeout(timer);
+    snapshot = null;
+    previous = '';
+    for (const root of roots) root.replaceChildren();
+  }
+  cleanup.refresh = () => {
+    if (!sending) return refresh();
+    // Coalesce a tab switch during a pending read, never repeat a command.
+    refreshPending = true;
+  };
+  cleanup.localize = () => { if (!stopped && snapshot) render(); };
+  return cleanup;
+};

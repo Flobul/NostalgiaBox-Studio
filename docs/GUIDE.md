@@ -1,0 +1,279 @@
+# NostalgiaBox Studio · Guide d’utilisation
+
+Avec Studio, une chaîne peut lire un dossier entier, une sélection d’épisodes ou un mélange de plusieurs collections. Vous pouvez choisir une émission avec la télécommande, préparer la semaine depuis votre téléphone et contrôler l’image sans être devant le téléviseur.
+
+[Installer Studio](INSTALLATION.md) · [Migrer et sauvegarder](MIGRATION.md) · [Configurer le stockage et les mises à jour](MAINTENANCE.md) · [Commande vocale et pilotage externe](INTEGRATIONS.md)
+
+Les images de ce guide ont été produites avec le panneau HTTPS et le moteur de rendu des menus TV, sur des médias de démonstration. La réception IR et les supports de stockage sont simulés. Les intitulés de chaînes et les profils de l’exemple ne sont pas imposés à votre installation.
+
+## 01 · Première chaîne
+
+**Pour démarrer**, après l’installation, placez une vidéo dans `/srv/nostalgiabox/media/Videos/`. Le nom `Videos` commence par une majuscule et ne prend pas d’accent. La chaîne initiale porte le numéro **2**. Elle fonctionne même si vous n’avez ni NAS ni récepteur IR.
+
+1. Ouvrez l’adresse HTTPS de la box. Par défaut : `https://127.0.0.1:8443/` sur la machine ou par le tunnel décrit dans l’installation. Depuis le téléphone, utilisez l’IP autorisée de la box et vérifiez le certificat.
+2. Choisissez **Français** ou **English** dans le bandeau **Langue de l’interface**. Studio reprend la langue du navigateur (anglais ou, par défaut, français) puis mémorise votre choix si le navigateur l’autorise. Ce choix ne modifie ni les menus sur le téléviseur, ni les pistes audio, ni les sous-titres. Saisissez la clé **admin** dans **Clé d’accès**, puis choisissez **Se connecter**. La clé reste dans cet onglet : une actualisation complète de la page ou une déconnexion l’efface.
+3. Dans **Médiathèque → Analyse**, choisissez **Actualiser les dossiers** et attendez la fin de la recherche. Vérifiez le fichier dans **Programmes → Chaînes → Toutes les vidéos**, puis choisissez **Enregistrer le brouillon**. Si vos médias sont ailleurs, remplacez le dossier de cette première chaîne plutôt que de conserver une chaîne vide.
+4. Dans **Direct → Zapper**, choisissez la chaîne 2. Vérifiez le son, puis **Capturer l’image**. Un premier JPEG confirme que le lecteur décode la vidéo, pas que le câble HDMI ou les haut-parleurs fonctionnent.
+
+**Menus** s’ouvre avec la clé d’administration. Les cinq filtres regroupent les 17 pages ; choisissez le titre d’une carte pour ouvrir la page, ou un réglage pour atteindre directement sa commande. Les valeurs incluent vos modifications en cours. Les raccourcis du bandeau ouvrent **Connexion** (Accès), **Touches IR** (Télécommande), **Stockage**, **Versions** (Mises à jour), **Catalogue** et **Direct** (Zapper). La clé de pilotage ouvre uniquement la télécommande.
+
+**Pour retrouver un réglage**, saisissez par exemple `luminosite` dans la recherche. Sélectionnez le résultat pour accéder directement au curseur ; Entrée choisit le premier résultat et Échap ferme la liste. Dans **Médiathèque → Catalogue**, une recherche distincte porte sur les vidéos, même celles qui ne sont affectées à aucune chaîne.
+
+| Rubrique | Pages |
+| --- | --- |
+| Direct | Zapper |
+| Programmes | Chaînes, Horaires |
+| Médiathèque | Catalogue, Analyse, Stockage |
+| Lecteur | Lecture, Son et sous-titres, Image, Affichage TV, Télécommande, Veille |
+| Système | Accès, Intégrations, Mises à jour, Diagnostic, Sauvegardes |
+
+**Où enregistrer ?** Les chaînes, horaires et réglages partagent un brouillon. La liste des pages modifiées reste visible en naviguant. **Enregistrer le brouillon** applique l’ensemble, **Recharger le brouillon** abandonne les changements de toutes ces pages après confirmation. Les options TV ont leurs propres boutons, les touches sont enregistrées une par une et les commandes de zapping sont immédiates. Aucune opération de maintenance ne part lors de l’enregistrement du brouillon.
+
+Pour changer de langue, utilisez le sélecteur du bandeau sur **Menus** ou **Connexion**. Pour changer de clé, déconnectez-vous.
+
+**Sur mobile**, faites défiler le panneau pour retrouver les contrôles sous chaque carte. Terminez par **Déconnexion** sur un appareil partagé.
+
+![Options TV sur un écran de téléphone](images/mobile.png)
+
+### Associer un navigateur sans saisir de clé
+
+Pendant la lecture, fermez les menus de la TV et attendez la fin de la saisie de chaîne. Appuyez sur **OK** sur la télécommande physique, choisissez **Télécommande** ou **Administration** avec les flèches, puis confirmez par **OK**. Dans Studio, en HTTPS, indiquez un nom de navigateur et saisissez le code à six chiffres affiché sur la TV. Choisissez **Associer**. Le code est utilisable une seule fois pendant deux minutes. Une commande envoyée par le panneau web ne peut pas ouvrir cet écran.
+
+Le navigateur conserve son accès pendant 90 jours au maximum. Sur un appareil partagé, fermez la session après usage. Pour retirer un accès, ouvrez **Système → Accès → Navigateurs associés**. En cas de perte d’accès, vous pouvez révoquer tous les navigateurs depuis le même menu physique, puis en associer un nouveau. Les clés existantes et l’administration SSH sont indépendantes de cette association.
+
+## 02 · Zapper et capturer l’image
+
+Cliquez sur une chaîne ou utilisez **P − / P +**. Le bouton **Retour** situé entre les deux rappelle la dernière chaîne. **Infos TV** affiche les informations sur le téléviseur, contrairement à l’onglet **Système → Diagnostic** qui les présente dans le navigateur. Réglez le volume avec le curseur ou utilisez **Muet**. **Veille** et le réveil concernent le lecteur, pas toute la machine.
+
+**Navigation TV** pilote les menus affichés sur le téléviseur. Activez d’abord leurs options. Les flèches déplacent la sélection, **OK** valide, **Retour** dans ce pavé ferme le menu ou revient au niveau précédent.
+
+**Image de la TV** est disponible à deux endroits : **Zapper** et **Mises à jour**. Cliquez sur **Capturer l’image**, puis **Télécharger le JPEG**. La légende précise l’heure et le mode : fenêtre du lecteur si la sortie le permet, sinon vidéo seule, sans les menus. Le cliché tient dans 1 280 × 720 pixels. Il est conservé dans la session du navigateur, pas archivé sur la box. Le fichier téléchargé reste sur votre appareil.
+
+Il ne s’agit ni d’une diffusion en direct ni d’une copie du bureau Linux. En veille ou sans programme, la capture est refusée. Attendez environ une seconde entre deux demandes. La clé de pilotage n’autorise pas la capture.
+
+![Zapper, pavé de navigation et image prise dans mpv](images/zapper.png)
+
+## 03 · Choisir plusieurs dossiers
+
+**Exemple : ajouter une collection qui n’est encore affectée à aucune chaîne.** Copiez les vidéos dans `Archives/Voyages` sous la racine de la médiathèque ou montez le support depuis **Médiathèque → Stockage**. Terminez le brouillon, puis choisissez **Médiathèque → Analyse → Actualiser les dossiers**. Une fois la recherche terminée, ouvrez **Programmes → Chaînes**.
+
+1. Choisissez la chaîne dans **À modifier**, ou créez-en une avec **+ Chaîne**. Le numéro doit être unique, entre 0 et 999. Le nom est limité à 36 caractères.
+2. Sous **Dossiers de la chaîne**, ouvrez **› Archives** puis **› Voyages**. Le chemin, les sous-dossiers, le nombre de vidéos et jusqu’à huit titres apparaissent. **↑ Remonter** revient au parent.
+3. **Remplacer** utilise le dossier ouvert comme seule source. Pour garder aussi les autres, remontez d’un niveau et cliquez sur **+ Ajouter** à côté de `Voyages`. La croix d’un dossier enlève cette source sans supprimer aucun fichier.
+4. Vérifiez les épisodes et horaires concernés avant de confirmer un retrait. **Enregistrer le brouillon** applique la nouvelle grille. Une nouvelle lecture de la configuration confirme l’enregistrement.
+
+Jusqu’à **16 dossiers par chaîne** et **32 chaînes**. Un même chemin présent sous deux sélections imbriquées n’est compté qu’une fois dans la chaîne. Le navigateur parcourt la racine média déclarée, pas le disque du téléphone ni tout le système Linux. Les liens symboliques, éléments cachés et `_breaks` ne sont pas des sources de chaînes. Seuls les dossiers que le lecteur peut parcourir apparaissent : un répertoire privé du NAS ou le dossier système `lost+found` d’un disque ne doivent pas empêcher de voir le reste de la médiathèque.
+
+**Et si le disque est ailleurs ?** Pour un volume ou un NAS, déclarez un nouveau profil de [stockage](MAINTENANCE.md) puis montez-le. Pour déplacer toute la médiathèque locale, suivez « Autre racine média » dans [Installation](INSTALLATION.md). Le sélecteur de dossiers ne déplace ni ne copie les fichiers.
+
+![Deux sources sur la chaîne Horizons : le dossier Horizons et le sous-dossier Archives/Voyages](images/programmes.png)
+
+## 04 · Épisodes, listes et chaînes mixtes
+
+**Tous les épisodes ou liste fixe ?** Tant que la sélection est vide, la chaîne utilise l’ensemble des vidéos admissibles de ses dossiers. Le premier clic sur **Ajouter** dans la liste d’épisodes passe en sélection manuelle. C’est différent de **+ Ajouter** dans l’explorateur de dossiers.
+
+- Recherchez un titre, ajoutez-le, puis utilisez **↑** et **↓** pour le déplacer. Choisissez **Dans l’ordre** pour suivre cette liste ; **Aléatoire** mélange les épisodes. La sélection manuelle accepte jusqu’à 1 000 épisodes par chaîne.
+- **Retirer** supprime le titre de la liste, jamais le fichier. Retirer le dernier titre ou choisir **Utiliser tous les dossiers** revient à la sélection automatique. **Retirer la chaîne** enlève aussi ses horaires après confirmation, sans effacer les vidéos.
+- Ouvrez **Filtres d’exclusion** pour ignorer des saisons (`1, 3`) ou des motifs (`*bonus* ; *bande-annonce*`). Gardez au moins une vidéo utilisable par chaîne. Vérifiez que les formats et la récursion dans **Médiathèque → Analyse** n’excluent pas un titre choisi.
+- Pour lancer **Lire**, terminez l’édition, réveillez le lecteur si nécessaire et choisissez un épisode appartenant à la grille enregistrée. Confirmez : le titre redémarre du début sur le téléviseur.
+
+**Créer un mélange en deux minutes**
+
+1. Dans **Programmes → Chaînes**, cochez **Création de chaînes mixtes**, puis **Appliquer les options TV**. Réunissez les dossiers voulus sur la chaîne source.
+2. Dans **Chaînes mixtes**, saisissez le préfixe, par exemple `Mix`, puis le nombre de nouvelles chaînes. Choisissez **Générer le brouillon**. L’assistant répartit les vidéos des dossiers, pas seulement la sélection manuelle de la chaîne source.
+3. Contrôlez les chaînes proposées, les numéros et les titres, puis **Enregistrer le brouillon**. L’assistant n’écrase pas la chaîne d’origine. Un brouillon non enregistré peut être abandonné avec **Recharger le brouillon**.
+
+Le générateur accepte de 1 à 16 nouvelles chaînes dans la limite des places disponibles, au moins une vidéo par chaîne et 4 000 titres au total par génération. Les listes produites sont fixes. Une nouvelle vidéo n’y entre pas sans nouvelle sélection. Désactiver l’assistant ne supprime pas les chaînes créées.
+
+## 05 · Programmer la semaine
+
+**Exemple : le premier épisode le samedi et le dimanche à 10 h 30.** Dans **Programmes → Horaires**, cliquez sur **+ Horaire**, réglez **À partir de** sur `10:30`, choisissez **Week-end**, la chaîne et le titre dans **Programme**. Terminez par **Enregistrer le brouillon**. Vous pouvez aussi cocher chaque jour ou appliquer **Semaine** ou **Tous les jours**.
+
+**Selon la chaîne** suit son mode de lecture. Un épisode nommé repart du début. La box prend l’heure locale du système ; vérifiez son fuseau si un programme démarre au mauvais moment. La règle change de programme à l’heure prévue, sans heure de fin imposée. Elle ne réveille pas un lecteur en veille.
+
+Au maximum 96 horaires. Deux rendez-vous le même jour à la même minute sont refusés, même sur des chaînes différentes. Modifier le numéro d’une chaîne met à jour ses horaires dans le brouillon. Si un fichier disparaît, choisissez un autre épisode ou revenez à **Selon la chaîne**. **Retirer** annule le rendez-vous après confirmation et enregistrement.
+
+![Un rendez-vous du week-end dans la semaine type](images/horaires.png)
+
+## 06 · Activer les dix options TV
+
+Toutes sont **désactivées au départ**. Cochez une fonction pour voir son effet sur la mire. **Exemple affiché** permet de comparer les options cochées ou de revenir à **Mire seule**. Les programmes sont fictifs : l’aperçu ne commande pas la TV et ne connecte pas le service vocal.
+
+**Appliquer les options TV** active sans redémarrage tous les choix en attente, y compris ceux des autres pages indiquées dans la confirmation. Ils sont conservés en changeant de page et restent indépendants du brouillon. **Recharger les options TV** permet de les abandonner après confirmation. Ce bouton relit aussi le statut de la voix.
+
+| Option | Page de réglage | Utilisation |
+| --- | --- | --- |
+| Guide illustré | Lecteur → Affichage TV | **Guide** ou `KEY_HOME` : mosaïque des chaînes. |
+| En ce moment | Lecteur → Affichage TV | **En cours** ou `KEY_EPG` : programme de chaque chaîne. |
+| À suivre au zapping | Lecteur → Affichage TV | Bandeau automatique avec le titre actuel et le suivant. |
+| Choix d’épisode sur la TV | Lecteur → Affichage TV | **Épisodes** ou `KEY_F2` : choix dans la chaîne pointée. |
+| Publicités et jingles | Programmes → Chaînes | Un clip local entre deux épisodes. |
+| Profils CRT à distance | Lecteur → Image | **CRT** ou `KEY_F3` : changer temporairement le rendu. |
+| Mode coucher | Lecteur → Veille | **Coucher** ou `KEY_F6` : programmer ou annuler la veille. |
+| Création de chaînes mixtes | Programmes → Chaînes | Générer des listes à vérifier. |
+| Détection des nouvelles vidéos | Médiathèque → Analyse | Double vérification automatique des changements. |
+| Commande vocale à distance | Système → Intégrations | Pilotage vocal facultatif après configuration du compte. |
+
+![Les quatre options de la page Affichage TV et leur mire de démonstration](images/options.png)
+
+## 07 · Afficher un guide illustré
+
+Dans **Zapper**, appuyez sur **Guide**, ou utilisez la touche attribuée sur la télécommande. Le menu apparaît sur le téléviseur. Les flèches parcourent la mosaïque, **OK** ouvre la chaîne. Pour consulter ses épisodes sans zapper, placez-vous sur sa tuile puis appuyez sur **Épisodes**. Le menu se ferme après environ une minute sans interaction.
+
+![Mosaïque TV avec les illustrations des six chaînes de démonstration](images/mosaique.png)
+
+**Mettre ses propres illustrations.** Placez `tile.jpg` ou `tile.png` près de la vidéo, dans le dossier de saison ou de série. Le lecteur cherche d’abord près de l’épisode, remonte dans la bibliothèque puis essaie le dossier de la chaîne. Cela permet d’avoir des illustrations différentes sur une chaîne mixte. Sans fichier admissible, une vignette numérotée est produite localement.
+
+```text
+/srv/nostalgiabox/media/
+├── Videos/
+│   └── Premier.mp4
+├── Horizons/
+│   ├── tile.jpg
+│   └── Saison 1/
+│       ├── 01 - Le grand départ.mp4
+│       └── 02 - Tous à bord.mp4
+├── Archives/
+│   └── Voyages/
+│       └── Carnet de route.mp4
+└── _breaks/
+    └── Jingle.mp4
+```
+
+Utilisez par exemple une image paysage 1 280 × 720, avec le sujet au centre. Les images trop volumineuses (plus de 8 Mio, plus de 8 388 608 pixels ou un côté supérieur à 8 192 pixels) et les liens symboliques sont écartés. Aucun téléchargement d’affiche n’est requis.
+
+## 08 · Voir ce qui passe maintenant
+
+**En cours** affiche la liste des chaînes avec le programme actuel ou celui que vous retrouveriez en les sélectionnant. La ligne active indique la chaîne regardée. Avec les flèches, choisissez une autre ligne puis **OK** pour zapper. Utilisez **Retour** pour fermer sans changer de chaîne.
+
+![Guide TV des programmes en cours](images/direct.png)
+
+Le guide est construit à partir de vos vidéos. Ce n’est pas un guide des chaînes hertziennes ni un fichier EPG fourni par Internet. **Reprise par chaîne** retrouve le point mémorisé. **Diffusion continue simulée** calcule l’émission à partir de l’horloge ; tant que la durée d’un fichier n’a pas été mesurée, c’est une estimation.
+
+**Au zapping**, activez **À suivre au zapping** pour lire le titre actuel et le suivant. L’aperçu ne consomme pas un épisode de la liste aléatoire. Un changement manuel, un horaire ou une nouvelle grille peut modifier ce qui sera réellement diffusé. Les bandeaux sont distincts du guide et des touches de volume.
+
+**Dépannage rapide.** Si **En cours** ne répond pas, vérifiez que cette option précise est cochée, que la TV est réveillée et que la transition est terminée. Dans une VM en profil `headless`, la vidéo est décodée sans surface d’affichage : la capture de vidéo seule ne permet pas de voir le guide.
+
+## 09 · Sélectionner un épisode sur la TV
+
+1. Activez **Choix d’épisode sur la TV**. Depuis la lecture normale, **Épisodes** affiche les titres de la chaîne courante. Depuis un guide, le bouton utilise la chaîne surlignée, même si ce n’est pas celle que vous regardez.
+2. Montez ou descendez pour choisir un titre. Utilisez gauche ou droite pour passer d’une page à l’autre si la liste est longue. **OK** démarre l’épisode choisi. **Retour** revient au guide parent ou à la lecture.
+3. Si le lecteur indique « Épisode indisponible », vérifiez le support et les exclusions. Dans **Médiathèque → Analyse**, actualisez les dossiers puis enregistrez. Un épisode absent n’est pas remplacé par un chemin arbitraire.
+
+![Sélecteur d’épisodes sur la TV, avec le titre actif surligné](images/episodes.png)
+
+**Publicités et jingles.** Déposez vos clips courts dans `_breaks` sous la racine média. Après actualisation, vérifiez le compteur de clips dans **Programmes → Chaînes**, activez **Publicités et jingles** et appliquez. À la fin naturelle d’un épisode, le lecteur intercale un clip, puis lance l’épisode prévu. Les clips passent à tour de rôle. Il n’y a pas d’insertion à chaque zapping ni de régie publicitaire externe. Une coupure bloquée est limitée à cinq minutes.
+
+**Mode coucher.** Appuyez sur **Coucher**. Si l’épisode a au plus 25 minutes à jouer, la veille est préparée pour sa fin. Sinon, ou si la durée est inconnue, le délai est de 15 minutes au plus. La fin naturelle peut déclencher une veille plus tôt. Un second appui annule la minuterie. Elle reste active pendant un changement de chaîne ; elle n’éteint pas Linux.
+
+## 10 · Enregistrer les touches de la télécommande IR
+
+L’apprentissage concerne les codes de touches Linux d’un **récepteur dédié** configuré sur la box, par exemple un FLIRC. Il ne reprogramme pas le récepteur et n’enregistre pas les signaux infrarouges bruts. Si deux boutons émettent le même code, attribuez-leur d’abord deux codes distincts dans le récepteur.
+
+**Affectations** affiche une ligne par code reconnu, même sans personnalisation. Le filtre `keyboard_name_filter` sélectionne le récepteur ; il ne décrit pas ses boutons physiques. Une affectation **Studio** est prioritaire sur `input.key_overrides` (**YAML**), puis sur l’action **Par défaut**. Pour identifier un bouton sans le modifier, utilisez **Écouter une touche** et ne cliquez pas sur **Enregistrer la touche**.
+
+**Veille / réveil** suspend ou reprend la lecture sans éteindre la machine. Recherchez « veille » pour voir les codes associés. Avec le volume du lecteur, si `power_off_on_min_volume` est actif et `power_off_command` vide, appuyer de nouveau sur **Volume −** à zéro hors mode muet met aussi Studio en veille. Une commande d’arrêt système configurée localement peut changer ce comportement. **Quitter le lecteur** n’est pas une extinction de Linux.
+
+**Éteindre l’appareil (option FLIRC).** Si la carte affiche « Éteindre la box », maintenez une touche affectée à la veille pendant **3 secondes**, relâchez au message puis faites un **appui bref sur la même touche dans les 10 secondes**. Fermez d’abord le guide ou la mosaïque. Attendez l’apparition du compte à rebours. Sans message sur la TV, ne confirmez pas. Une autre touche ou l’expiration annule la demande. Pour un essai sans extinction, laissez simplement expirer le message. Ni la commande web ni le HDMI-CEC ne peuvent confirmer. L’appui bref reste la veille ou le réveil ; un arrêt complet nécessite un moyen de redémarrer la machine.
+
+1. Ouvrez **Lecteur → Télécommande**. Vérifiez l’état du récepteur. Cliquez sur **Écouter une touche**, puis appuyez une seule fois sur le bouton dans les **15 secondes**. La touche captée n’exécute pas son ancienne action pendant l’apprentissage. **Annuler l’écoute** arrête la demande.
+2. Vérifiez **Code Linux**. Par exemple, utilisez `KEY_F4` pour un bouton libre. Si le code est connu, saisissez-le manuellement. Choisissez **Action sur la TV** → **Guide illustré** et cliquez sur **Enregistrer la touche**. Activez aussi l’option correspondante.
+3. Testez le bouton. Dans **Affectations**, **Modifier** reprend la ligne ; **Rétablir** retire la personnalisation et rend la fonction de base. L’action **Désactiver** neutralise la touche. Les affectations restent après redémarrage.
+
+![Exemple de personnalisation de KEY_F4 en Guide illustré](images/telecommande.png)
+
+En dehors des menus, les flèches haut/bas changent de chaîne et gauche/droite règlent le volume. Dans un menu, elles déplacent la sélection. `KEY_OK` et `KEY_ENTER` valident ; `KEY_BACK` revient en arrière ou rappelle la dernière chaîne. Évitez les touches de sortie `KEY_ESC` et `KEY_Q` pour les fonctions courantes.
+
+Si **Écouter** est indisponible, contrôlez `keyboard_name_filter` ou `keyboard_devices`, les droits du compte sur le récepteur et le module `evdev`. Le code reçu expire côté lecteur après 30 secondes ; seule une affectation explicitement enregistrée devient permanente.
+
+**Exporter** sauvegarde uniquement les affectations personnalisées de Studio dans `nostalgiabox-ir.json`. Ce n’est ni une copie du récepteur, ni une sauvegarde du fichier YAML. Avant d’**Importer**, exportez vos réglages actuels. Vérifiez les changements proposés : confirmer remplace les affectations Studio ; une touche omise revient à sa définition YAML ou par défaut.
+
+## 11 · Régler l’image et les profils CRT
+
+Dans **Lecteur → Image**, choisissez **Sans CRT · couleurs d’origine**, **Tube doux**, **Arcade** ou **Cassette VHS**. Chaque profil règle les effets et les couleurs, sans toucher au format ni aux transitions. La mire est indicative : le téléviseur ne change qu’après **Enregistrer le brouillon**. **Cadrer en 4:3** conserve les proportions en ajoutant des bandes.
+
+La courbure et les coins dessinent le tube ; le vignettage assombrit les bords. Réglez séparément les lignes de balayage, les phosphores RVB, le halo, le flou, le grain et le décalage des couleurs. Ajustez ensuite luminosité, contraste, saturation, gamma et teinte. Pour un appareil peu puissant, commencez sans effet et montez progressivement. Désactiver le tube garde les valeurs.
+
+Dans **Lecteur → Affichage TV**, choisissez la transition **Sans effet**, **Neige** ou **Parasites numériques**, sa durée et le maintien de l’image sans effet. Dans **Image**, **Réinitialiser aussi le format et les transitions** remet les effets, les couleurs, le cadrage et les transitions à leur valeur de départ dans le brouillon. Vérifiez les deux pages avant d’enregistrer.
+
+**Profils CRT à distance** fait défiler temporairement Tube doux, VHS, Sans filtre puis Studio. Une modification dans Studio ou la désactivation de l’option rend le réglage enregistré. Ce raccourci ne remplace pas le profil permanent ni la sortie audio.
+
+![Image : mire, préréglages, cadrage et filtres du tube](images/image.png)
+
+## 12 · Régler la lecture, le son et le réseau
+
+**Lecteur → Lecture.** Choisissez la chaîne de départ et, en mode reprise, la priorité éventuelle à la dernière chaîne mémorisée. Les modes sont **Reprise par chaîne**, **Départ décalé** et **Diffusion continue simulée**. Les décalages minimum et maximum s’appliquent aux nouveaux épisodes hors reprise et diffusion continue. Dans **Programmes → Chaînes**, laissez la graine vide pour changer de mélange à chaque démarrage.
+
+**Lecteur → Son et sous-titres.** Réglez volume de départ, pas de volume, sortie, piste audio préférée et sous-titres selon les pistes disponibles. Testez **Automatique** après changement de matériel. Dans **Lecteur → Veille**, la veille à volume minimum requiert un appui supplémentaire à zéro sur la télécommande. Une ancienne commande d’arrêt système configurée localement peut rester prioritaire. Sous **Lecteur → Affichage TV**, choisissez police, couleurs, halo et durée des messages.
+
+**Lecteur → Lecture.** Ajustez le cache en secondes et sa limite mémoire. Le préchargement du suivant concerne la reprise. La relance après blocage et l’intervalle de sauvegarde sont séparés. Dans **Médiathèque → Analyse**, **Inclure les sous-dossiers** et les extensions s’appliquent à toutes les chaînes. Vérifiez qu’aucune ne devient vide.
+
+**Système → Sauvegardes.** Après avoir enregistré ou abandonné le brouillon, **Restaurer la version précédente** remplace les chaînes, les horaires et les réglages enregistrés. Cette opération peut changer le programme en cours. Elle ne modifie ni le logiciel, ni les fichiers vidéo, ni les touches, ni les options TV, ni les clés.
+
+![Lecteur : démarrage, cache et sauvegarde des positions](images/settings.png)
+
+## 13 · Suivre la lecture et les nouvelles vidéos
+
+**Système → Diagnostic** se rafraîchit toutes les cinq secondes lorsque l’onglet est visible. **Actualiser** demande un relevé immédiat. Le haut indique l’émission et sa progression pendant la lecture. Cette consultation ne réveille pas le lecteur. Un tiret indique une mesure indisponible, pas une valeur nulle.
+
+**Bibliothèque** totalise les épisodes des chaînes : une vidéo partagée par plusieurs chaînes peut donc compter plusieurs fois. Comparez la définition, le format, le décodage, le tampon et les images perdues. Sur une source réseau qui saccade, comparez le même fichier en local avant d’augmenter le cache. Les capteurs disponibles dépendent de la carte et du système. **Montage externe** ne garantit pas que chaque NAS répond ; consultez **Stockage** pour le détail.
+
+![Relevé de lecture, des chaînes, de la machine, des connexions et des versions](images/information.png)
+
+**Médiathèque → Analyse → Détection des nouvelles vidéos.** Une fois cette option activée, le lecteur compare deux analyses stables à environ une minute d’intervalle avant d’appliquer un changement. Laissez la copie se terminer. Les listes manuelles restent fixes et l’option ne crée pas de chaîne pour chaque nouveau dossier. Un partage manquant ne doit pas vider une chaîne en cours. Si l’éditeur était déjà ouvert, rechargez-le après avoir sauvegardé votre brouillon.
+
+Pour un résultat immédiat, lancez **Médiathèque → Analyse → Actualiser les dossiers**, vérifiez les titres puis **Enregistrer le brouillon**. Laissez 15 secondes entre deux demandes. Les formats reconnus sont MP4, MKV, AVI, M4V, MOV, WebM, MPG, MPEG et TS, sous réserve du filtre d’extensions et du décodeur. Placez les fichiers dans un sous-dossier de la racine. Le catalogue accepte jusqu’à 30 000 entrées parcourues sous les dossiers de premier niveau et 16 niveaux supplémentaires. Au-delà, réduisez la racine ou répartissez les collections avant de relancer la recherche.
+
+### Retrouver ou corriger un film
+
+Dans **Médiathèque → Catalogue**, chaque vidéo occupe une ligne. Le titre, l’année et le numéro d’épisode sont déduits du nom si possible. Les extraits et les différentes résolutions restent accessibles. Filtrez par année, genre ou état de la fiche. Dans **Fiche → Fichier**, vous pouvez vérifier le nom complet avant d’apporter une correction. Une correction est locale : elle ne renomme pas la vidéo et ne change pas la grille horaire.
+
+Une fiche peut recevoir une affiche JPEG (64 Kio maximum). Vider le cache des affiches préserve les fiches et les fichiers vidéo. En cas de source indisponible, le dernier catalogue connu sert à la consultation, pas à la lecture. La recherche en ligne n’est proposée que si le service a été configuré ; elle demande confirmation. Vous pouvez toujours renseigner les champs manuellement sur une box dont la base locale est disponible.
+
+## 14 · Monter un NAS ou retrouver le disque USB
+
+**Médiathèque → Stockage** indique les **montages détectés par le lecteur** dans le dossier des médias : chemin local, type (par exemple SMB/CIFS) et mode de montage. Un partage déjà monté par Linux reste utilisable même sans profil Studio. Seuls les **profils gérés** permettent d’agir sur un support. Pour revoir l’état, cliquez sur **Actualiser**. La préparation initiale se fait sur la machine : voir [politique et droits](MAINTENANCE.md). L’interface ne demande pas le mot de passe du NAS.
+
+1. Sur la carte du profil, vérifiez la source et la destination. Cliquez sur **Monter** et confirmez. Attendez **Monté en lecture seule**. Si un point est déjà occupé ou non conforme, ne forcez pas son démontage.
+2. Actualisez les dossiers dans **Médiathèque → Analyse**, puis ouvrez le nom du profil dans **Programmes → Chaînes**. Sélectionnez sa sous-arborescence, enregistrez et lancez un titre. Monter le disque ne l’associe pas automatiquement à une chaîne.
+3. Sur un profil USB autorisé, choisissez **Activer la reconnexion**. La préférence est conservée pour l’identifiant et l’UUID du volume. L’agent vérifie sa présence au démarrage puis environ toutes les 15 secondes. Pour actualiser aussi les titres, activez séparément **Nouvelles vidéos**.
+4. Avant retrait, mettez le lecteur en veille et attendez la fin des analyses. **Désactiver la reconnexion** → **Démonter** → attendez la confirmation. Si le support est occupé, arrêtez la lecture qui le retient. Un autre disque n’est pas automatiquement accepté à la place du précédent.
+
+Si l’assistant de sources a été activé à la place des profils classiques, choisissez un support autorisé, testez la lecture, puis indiquez un nom et un mode de connexion. Retirer une configuration ne supprime pas les vidéos. Un montage géré par le système et accessible en écriture à l’hôte ne peut pas être démonté par Studio, même si le lecteur le voit en lecture seule.
+
+![Cartes des profils de démonstration SMB, NFS et USB](images/storage.png)
+
+L’agent n’installe pas de partage serveur et ne formate pas les supports. En VM, vérifiez le transfert USB. Un profil absent est différent d’un support absent : le premier relève de la politique, le second du matériel ou de la connexion.
+
+## 15 · Mettre à jour sans confondre les opérations
+
+**Système → Mises à jour → Lecteur.** La version et le mode d’installation concernent le lecteur en cours. Une copie sans dépôt Git se met à niveau par déploiement d’une nouvelle archive, en préservant la configuration et les données. Un clone présent ailleurs ne met pas à jour cette copie.
+
+**Consulter les versions.** Saisissez `propriétaire/projet` dans **Dépôt public GitHub** et lancez la consultation. Dépliez une version pour lire ses notes. La liste distingue les versions stables et les préversions. Un dépôt sans publication ne signifie pas que votre lecteur est à jour. Cette consultation ne vérifie pas la compatibilité avec Studio, n’installe rien et n’autorise pas un nouveau dépôt pour les mises à jour.
+
+**Profils Git.** Sélectionnez **Dossier du clone**, **Dépôt HTTPS** et **Branche source** parmi les combinaisons approuvées. Pour votre fork, ajoutez le profil dans `/etc/nbx-maint/policy.json` comme expliqué dans [Maintenance](MAINTENANCE.md). **Vérifier la version** compare les révisions sans remplacer les fichiers du lecteur. Contrôlez les identifiants et le nombre de commits. **Appliquer cette version** exige une confirmation. Un clone modifié ou un historique divergent est refusé. Après succès, redémarrez localement le lecteur pour charger la nouvelle version. Le panneau et les composants privilégiés restent séparés.
+
+**Système · APT.** Sous Debian avec `python3-apt`, même quand l’installation est verrouillée, la page administrateur montre les versions de mpv et FFmpeg et les mises à jour connues des index locaux (liste limitée aux 100 premiers paquets). La date est indicative : l’ouverture de la page ne contacte aucun dépôt. Un index absent n’équivaut pas à zéro mise à jour. Si autorisé, **Actualiser les index et simuler** renouvelle réellement les index puis affiche les paquets proposés. Seul **Appliquer les mises à jour Linux**, après confirmation, lance l’installation. Les scripts des paquets peuvent redémarrer des services. Ne coupez pas le courant. La box ne redémarre pas automatiquement sur ordre de Studio.
+
+Un seul travail à la fois. Un aperçu est valable au maximum dix minutes, pour une seule confirmation. Si la connexion tombe, utilisez **Actualiser** pour vérifier ce qui a réellement abouti avant de recommencer. Même sans l’agent, **Image de la TV** fonctionne avec la clé administrateur.
+
+![Mises à jour, sélection du fork et véritable capture JPEG ; APT désactivé dans cet exemple](images/updates.png)
+
+## 16 · Intégrations et dépannage
+
+**Voix.** Le pont Google Home passe par Sinric Pro, un service externe facultatif. Configurez d’abord l’appareil TV, le module et les trois clés locales selon [Intégrations](INTEGRATIONS.md). Dans **Système → Intégrations**, cochez ensuite l’option, appliquez et confirmez la connexion. Associez le compte dans Google Home. Pour tester, demandez un volume précis puis observez **Zapper**. Le lecteur prend aussi en charge la veille, le réveil, la sourdine et les chaînes numérotées. La disponibilité des formulations dépend du service.
+
+**Pilotage externe.** Le client PHP utilise une clé distincte pour lire l’état et commander la TV. Il ne peut ni modifier vos chaînes, ni prendre une capture, ni lancer une mise à jour. Voir les exemples dans [Intégrations](INTEGRATIONS.md).
+
+| Symptôme | Action à essayer en premier |
+| --- | --- |
+| Aucun accès depuis le téléphone | Vérifier l’IP de la box, le port, le certificat et la liste des clients admis. La configuration initiale n’écoute que sur la boucle locale. |
+| Clé refusée ou accès limité | Utiliser la clé admin. Ne pas la coller dans l’URL. Après renouvellement, se reconnecter. |
+| Dossier absent | Vérifier le point de montage, les droits du lecteur et la racine. Terminer le brouillon, puis actualiser les dossiers. |
+| Enregistrement refusé | Vérifier les numéros, les jours, les exclusions et les chaînes vides. En cas de conflit, noter le brouillon avant de recharger. |
+| Aucune capture | Réveiller le lecteur, lancer un programme, attendre la fin de la transition. Le profil sans écran peut fournir la vidéo seule. |
+| Une touche ne réagit pas | Vérifier le récepteur, son code Linux et l’option TV associée. Essayer la même commande depuis Zapper. |
+| Maintenance indisponible | Vérifier l’agent, ses droits et sa politique locale, puis **Réessayer**. Les autres onglets n’en dépendent pas. |
+| Un réglage a disparu | Vérifier quelle page l’enregistre et si une autre session a sauvegardé. Consulter **Système → Sauvegardes** avant de remplacer les données. |
+
+**Avant une migration**, sauvegardez séparément la configuration, les positions, les affectations IR, les profils et les médias. La procédure complète est dans [Migration](MIGRATION.md).

@@ -1,4 +1,21 @@
-# NostalgiaBox
+# NostalgiaBox · Studio
+
+Transformez vos vidéos en chaînes de télévision. Pilotez le lecteur depuis la télécommande ou le panneau web local, sur **Raspberry Pi, mini-PC, PC ou VM Linux**. Les options TV sont désactivées au départ. La lecture locale ne nécessite ni microphone ni compte cloud.
+
+**[Installer Studio](docs/INSTALLATION.md)** · **[Guide illustré](docs/GUIDE.md)** · [Migrer et sauvegarder](docs/MIGRATION.md) · [Stockage et mises à jour](docs/MAINTENANCE.md) · [Google Home et Jeedom](docs/INTEGRATIONS.md)
+
+![Guide illustré de six chaînes de démonstration](docs/images/mosaique.png)
+
+- Première installation : utilisez `scripts/install-studio.sh` dans cette copie, pas l’installateur historique. L’exemple démarre sur la chaîne 2, dossier `Videos`.
+- Déjà installé ? Consultez la migration avant toute opération. Les mises à jour Git demandent un clone propre ; le mode copie fonctionne sans dépôt distant.
+- Le panneau écoute en HTTPS sur la boucle locale par défaut. Les montages USB/SMB/NFS et les mises à jour Git/APT nécessitent l’agent facultatif et des profils approuvés sur la machine. La capture fonctionne sans cet agent.
+- Pour vérifier la distribution, suivez la [recette locale](docs/INSTALLATION.md#recette). Les captures montrent des données de démonstration, pas une machine en production.
+
+---
+
+## Documentation historique du projet amont (anglais)
+
+Le reste de ce fichier décrit l’édition Raspberry Pi d’origine. Ses chemins, valeurs par défaut et scripts ne remplacent pas ceux de Studio. N’installez pas les deux services sur la même machine.
 
 **Turn a Raspberry Pi into a retro TV for your kids.**
 

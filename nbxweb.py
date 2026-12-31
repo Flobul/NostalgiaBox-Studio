@@ -1,0 +1,664 @@
+"""NostalgiaBox LAN panel. Separate, unprivileged process; no shell or files API."""
+
+import base64
+import http.client
+import platform
+import shutil
+from datetime import date
+import hashlib
+import hmac
+import ipaddress
+import json
+import os
+import re
+import socket
+import ssl
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+
+def support(os_id, major, arch, today):
+    # Debian's published release calendar, not a guarantee about individual packages.
+    # https://www.debian.org/releases/bookworm/
+    if (os_id, major) != ('debian','12') or arch not in {
+            'amd64','i386','arm64','armhf','ppc64el','armel','mips64el','mipsel','s390x'}:
+        return 'unknown', None
+    standard = date(2026, 7, 11)
+    extended = arch in {'amd64','i386','arm64','armhf','ppc64el'}
+    end = date(2028, 6, 30) if extended else standard
+    days = (end - today).days
+    status = ('ended' if days < 0 else 'soon' if days <= 90 else
+              'lts' if today >= standard and extended else 'standard')
+    return status, end.isoformat()
+
+
+def system_info():
+    try:
+        data = platform.freedesktop_os_release()
+    except (AttributeError, OSError):
+        data = {}
+    machine = platform.machine()
+    arch = {'x86_64':'amd64','aarch64':'arm64'}.get(machine,machine)
+    package = next((name for utility,name in [('apt-get','APT'),('dnf','DNF'),('zypper','Zypper'),
+                  ('pacman','Pacman'),('apk','APK'),('yum','YUM'),('softwareupdate','macOS')]
+                    if shutil.which(utility)), None)
+    if package == 'APT' and Path('/var/lib/dpkg/arch').is_file():
+        try:
+            arch = Path('/var/lib/dpkg/arch').read_text().splitlines()[0][:24]
+        except (OSError, IndexError, UnicodeError):
+            pass
+    version = data.get('VERSION_ID','')
+    coverage, end = support(data.get('ID'),version,arch,date.today())
+    return dict(name=data.get('PRETTY_NAME') or platform.system(),version=version,arch=arch,
+                manager=package,support=coverage,end=end,checked=date.today().isoformat())
+
+
+def _public_json(host, path):
+    # No redirection, proxy, SSH keys, cookies or HTTP authentication.
+    conn = http.client.HTTPSConnection(host, timeout=4)
+    try:
+        conn.request('GET',path,headers={'User-Agent':'NostalgiaBox-Studio','Accept':'application/vnd.github+json'})
+        res = conn.getresponse()
+        if res.status == 404:
+            return None
+        if res.status != 200:
+            raise ValueError()
+        raw = res.read(2097153)
+        if len(raw) > 2097152:
+            raise ValueError()
+        return json.loads(raw)
+    finally:
+        conn.close()
+
+
+_release_slot = threading.BoundedSemaphore(2)
+
+
+def releases(body):
+    repo = body.get('repo')
+    if set(body) != {'repo'} or type(repo) is not str:
+        return 400, {}
+    repo = repo.strip().removeprefix('https://github.com/').removesuffix('/').removesuffix('.git')
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}', repo):
+        return 400, {}
+    if not _release_slot.acquire(blocking=False):
+        return 503, {}
+    try:
+        data = _public_json('api.github.com','/repos/'+repo+'/releases?per_page=20')
+        if data is None:
+            return 200, {'state':'missing'}
+        if not isinstance(data,list):
+            raise ValueError()
+        items = [dict(tag=str(row['tag_name'])[:128],date=str(row.get('published_at') or '')[:10],
+                      pre=bool(row.get('prerelease')),notes=str(row.get('body') or '')[:3000])
+                 for row in data[:20] if not row.get('draft')]
+        return 200, {'state':'ready','items':items}
+    except (http.client.HTTPException, OSError, ValueError, TypeError, RecursionError, KeyError, AttributeError):
+        return 200, {'state':'unavailable'}
+    finally:
+        _release_slot.release()
+
+
+def _tmdb_token():
+    root = os.getenv('CREDENTIALS_DIRECTORY')
+    if root:
+        try:
+            token = (Path(root)/'tmdb').read_text('ascii').strip()
+            if re.fullmatch('[A-Za-z0-9._-]{20,1024}',token):
+                return token
+        except (OSError,ValueError):
+            pass
+    return None
+
+
+def _tmdb_api(path):
+    conn = http.client.HTTPSConnection('api.themoviedb.org',timeout=3)
+    try:
+        conn.request('GET','/3/'+path,headers={'Authorization':'Bearer '+_tmdb_token()})
+        response = conn.getresponse()
+        if response.status!=200:
+            raise ValueError()
+        return json.loads(response.read(1048576))
+    finally:
+        conn.close()
+
+
+def _poster(path):
+    if not path or not re.fullmatch(r'/[A-Za-z0-9_-]{1,160}\.jpg',path):
+        return None
+    conn = http.client.HTTPSConnection('image.tmdb.org',timeout=2)
+    try:
+        conn.request('GET','/t/p/w185'+path)
+        response = conn.getresponse()
+        data = response.read(65537)
+        if response.status==200 and len(data)<=65536 and data.startswith(b'\xff\xd8'):
+            return base64.b64encode(data).decode()
+    except (OSError,http.client.HTTPException):
+        pass
+    finally:
+        conn.close()
+    return None
+
+
+def lookup(body):
+    from urllib.parse import urlencode
+    kind = body.get('kind')
+    if kind not in ('movie','tv'):
+        return 400, {}
+    if body.get('op')=='search':
+        query = body.get('title'); year = body.get('year','')
+        if (set(body)-{'op','title','year','kind'} or type(query) is not str or not query.strip()
+                or len(query)>160 or not query.isprintable() or re.search(r'[/\\:@]|\.\.|\.[A-Za-z0-9]{2,5}$',query)
+                or type(year) is not str or not re.fullmatch(r'(?:[12][0-9]{3})?',year)):
+            return 400, {}
+        args = dict(query=query.strip(),language='fr-FR',include_adult='false')
+        if year:
+            args['primary_release_year' if kind=='movie' else 'first_air_date_year'] = year
+        path = 'search/'+kind+'?'+urlencode(args)
+    elif body.get('op')=='details':
+        kid = body.get('id'); ep = body.get('episode','')
+        if (set(body)-{'op','id','episode','kind'} or type(kid) is not int or not 0<kid<2**31
+                or type(ep) is not str or (ep and (kind!='tv' or not re.fullmatch(r'S[0-9]{1,3}E[0-9]{1,4}',ep)))):
+            return 400, {}
+        path = f'{kind}/{kid}?language=fr-FR&append_to_response=credits,'+('content_ratings' if kind=='tv' else 'release_dates')
+    else:
+        return 400, {}
+    if not _tmdb_token() or not _release_slot.acquire(blocking=False):
+        return 503, {}
+    try:
+        main = _tmdb_api(path)
+        def title(row):return row.get('title') or row.get('name') or ''
+        def date_of(row):return row.get('release_date') or row.get('first_air_date') or row.get('air_date') or ''
+        if body['op']=='search':
+            return 200, {'results':[dict(id=r['id'],title=title(r)[:160],date=date_of(r)[:10])
+                         for r in main['results'][:8] if not r.get('adult') and type(r.get('id')) is int]}
+        if main.get('adult'):
+            return 400, {}
+        show = main
+        if ep:
+            s,n=map(int,ep[1:].split('E'))
+            show = _tmdb_api(f'tv/{kid}/season/{s}/episode/{n}?language=fr-FR&append_to_response=credits')
+        actors = show.get('credits',{}).get('cast') or main.get('credits',{}).get('cast',[])
+        cert = ''
+        for country in (main.get('content_ratings') or main.get('release_dates') or {}).get('results',[]):
+            if country.get('iso_3166_1')=='FR':
+                cert = country.get('rating') or next((x['certification'] for x in country.get('release_dates',[])
+                                                     if x.get('certification')),'')
+        fields = dict(title=title(main)[:160],original=(main.get('original_title') or main.get('original_name') or '')[:160],
+                      episode=ep,subtitle=title(show)[:160] if ep else '',date=date_of(show)[:10],year=date_of(main)[:4],
+                      minutes=str(show.get('runtime') or ''), genre=', '.join(g['name'] for g in main.get('genres',[]))[:128],
+                      overview=' '.join((show.get('overview') or main.get('overview') or '').split())[:2500],
+                      cast=', '.join(r['name'] for r in actors[:8])[:400],certificate=('FR · '+cert)[:64] if cert else '',
+                      rating=f"TMDB · {show['vote_average']:.1f}/10" if show.get('vote_count') else '',
+                      reference=f'TMDB {kind} {kid}')
+        return 200, dict(fields={k:v for k,v in fields.items() if v},image=_poster(main.get('poster_path')))
+    except (ValueError,TypeError,KeyError,AttributeError,OSError,http.client.HTTPException,RecursionError):
+        return 502, {}
+    finally:
+        _release_slot.release()
+
+
+def _apt_snapshot(apt_pkg):
+    """Only in the isolated helper: use APT's local policy, never refresh its lists."""
+    apt_pkg.init()
+    for key in ("pkgcache", "srcpkgcache"):
+        apt_pkg.config.set("Dir::Cache::" + key, "")  # Build in memory, even if writable.
+    cache = apt_pkg.Cache(None)
+    indexes = [f for f in cache.file_list if f.index_type == "Debian Package Index"]
+    mtimes = []
+    for index in indexes:
+        try:
+            mtimes.append(int(os.stat(index.filename).st_mtime))
+        except OSError:
+            pass
+    policy = apt_pkg.Policy(cache)
+    policy.read_pinfile(apt_pkg.config.find_file("Dir::Etc::preferences"))
+    policy.read_pindir(apt_pkg.config.find_dir("Dir::Etc::preferencesparts"))
+
+    def versions(name, pkg):
+        installed = pkg.current_ver if pkg is not None else None
+        candidate = policy.get_candidate_ver(pkg) if indexes and pkg is not None else None
+        return dict(name=name, installed=installed.ver_str if installed else None,
+                    candidate=candidate.ver_str if candidate else None)
+
+    packages = []
+    for name in ("mpv", "ffmpeg"):
+        try:
+            pkg = cache[name]
+        except KeyError:
+            pkg = None
+        packages.append(versions(name, pkg))
+    updates = []
+    count = 0
+    if indexes:
+        installed = (p for p in cache.packages if p.current_ver is not None)
+        for pkg in sorted(installed, key=lambda p: p.get_fullname(True)):
+            row = versions(pkg.get_fullname(True), pkg)
+            if row["candidate"] and apt_pkg.version_compare(row["candidate"], row["installed"]) > 0:
+                count += 1
+                if len(updates) < 100:
+                    updates.append(row)
+    return dict(state="ready" if indexes else "no_index", index_mtime=max(mtimes, default=None),
+                packages=packages, count=count if indexes else None, updates=updates,
+                truncated=count > len(updates))
+
+
+_APT_TIMEOUT = 5
+_APT_LIMIT = 65536
+
+
+def _read_apt_local():
+    """One bounded, unprivileged probe. No client data, credentials or user paths."""
+    unavailable = {"state": "unavailable"}
+    if sys.platform != "linux" or os.geteuid() == 0:
+        return unavailable
+    try:
+        with subprocess.Popen(
+            ["/usr/bin/python3", "-I", "-B", str(Path(__file__).resolve()), "--apt-local"],
+            env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}, cwd="/",
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        ) as child:
+            # Bound the read itself, not just wait() or the decoded JSON.
+            watchdog = threading.Timer(_APT_TIMEOUT, child.kill)
+            try:
+                watchdog.start()
+                raw = child.stdout.read(_APT_LIMIT + 1)
+                if len(raw) > _APT_LIMIT or child.wait() != 0:
+                    return unavailable
+            finally:
+                watchdog.cancel()
+                if child.poll() is None:
+                    child.kill()
+        report = json.loads(raw)
+        if isinstance(report, dict) and report.get("state") in ("ready", "no_index"):
+            return report
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        pass
+    return unavailable
+
+
+class _AptCache:
+    """One background read per web process. The HTTP threads never wait for APT."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.expires = 0
+        self.value = None
+
+    def get(self):
+        with self.lock:
+            if self.expires is not None and time.monotonic() >= self.expires:
+                self.expires = None  # In flight, including concurrent status requests.
+                self.value = {"state": "loading"}
+                try:
+                    threading.Thread(target=self._refresh, daemon=True).start()
+                except RuntimeError:
+                    self.value = {"state": "unavailable"}
+                    self.expires = time.monotonic() + 60
+            return self.value
+
+    def _refresh(self):
+        report = _read_apt_local()
+        with self.lock:
+            self.value = report
+            self.expires = time.monotonic() + (60 if report["state"] == "unavailable" else 300)
+
+
+_apt_cache = _AptCache()
+
+
+def strict_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate key")
+    return obj
+
+
+def reject_number(_):
+    raise ValueError("not finite")
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 8
+
+    def verify_request(self, request, address):
+        peer = ipaddress.ip_address(address[0])
+        return any(peer in net for net in self.networks)
+
+    def process_request(self, request, address):
+        if not self.capacity.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, address)
+        except BaseException:
+            self.capacity.release()
+            raise
+
+    def process_request_thread(self, request, address):
+        try:
+            request.settimeout(4)
+            with self.tls.wrap_socket(request, server_side=True) as secure:
+                self.finish_request(secure, address)
+        except (OSError, ValueError):
+            pass
+        finally:
+            request.close()
+            self.capacity.release()
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "Telecommande"
+    sys_version = ""
+
+    def log_message(self, *args):
+        pass  # Never log headers, bodies or query strings.
+
+    def send_error(self, code, message=None, explain=None):
+        self.reply(code)
+
+    def reply(self, code, data=None, html=False, *, cookie=None):
+        self.close_connection = True
+        result = data if html else json.dumps(data or {}).encode()
+        self.send_response(code)
+        self.send_header(
+            "Content-Type",
+            ("text/html" if html else "application/json") + "; charset=utf-8",
+        )
+        self.send_header("Content-Length", str(len(result)))
+        self.send_header("Cache-Control", "no-store")
+        if cookie is not None:
+            token, age = cookie
+            self.send_header("Set-Cookie", f"__Host-nbx={token}; Max-Age={age}; Path=/; "
+                             "HttpOnly; Secure; SameSite=Strict")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", self.server.policy)
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(result)
+
+    def browser(self):
+        # Reject ambiguous cookies. A browser credential is never a bearer key.
+        values = [part.strip().partition("=")[2]
+                  for header in self.headers.get_all("Cookie", []) for part in header.split(";")
+                  if part.strip().partition("=")[0] == "__Host-nbx"]
+        if len(values) != 1 or not re.fullmatch(r"[A-Za-z0-9_-]{43}", values[0]):
+            return 401, {}
+        try:
+            status, account = self.server.rpc("authenticate", {"token": values[0]})
+            if status == 401:
+                return 401, {}
+            if (status == 200 and isinstance(account, dict) and account.get("role") in ("remote", "admin")
+                    and re.fullmatch("[a-f0-9]{32}", account.get("id", ""))):
+                return 200, account
+        except (ValueError, RecursionError, OSError, TypeError):
+            pass
+        return 503, {}
+
+    def associate(self, data):
+        if set(data) != {"name", "code"}:
+            return self.reply(400)
+        try:
+            status, grant = self.server.rpc("pair", dict(data, ip=self.client_address[0]))
+            if status != 200:
+                return self.reply(status if status in (400, 401, 409, 429) else 503)
+            if (not re.fullmatch(r"[A-Za-z0-9_-]{43}", grant["token"])
+                    or not re.fullmatch(r"[a-f0-9]{32}", grant["id"])
+                    or type(grant["max_age"]) is not int or grant["max_age"] <= 0):
+                return self.reply(503)
+        except (KeyError, TypeError, ValueError, RecursionError, OSError):
+            return self.reply(503)
+        # Only the public session handle is visible to JavaScript.
+        return self.reply(200, {"id": grant["id"]}, cookie=(grant["token"], grant["max_age"]))
+
+    def do_GET(self):
+        server = self.server
+        if (
+            "Transfer-Encoding" in self.headers
+            or len(self.headers.get_all("Content-Length", [])) > 1
+        ):
+            return self.reply(400)
+        # Closing TLS with an unread POST body can reset the connection before
+        # the caller receives a denial. Bound the read, parse only after auth.
+        if self.command == "POST":
+            size = self.headers.get("Content-Length", "")
+            if not re.fullmatch("[1-9][0-9]{0,8}", size):
+                return self.reply(400)
+            if int(size) > (131072 if self.path in ("/api/update", "/api/media", "/api/ir") else 8192):
+                return self.reply(413)
+            raw = self.rfile.read(int(size))
+            if len(raw) != int(size):
+                return self.reply(400)
+        if self.headers.get_all("Host") != [server.host]:
+            return self.reply(403)
+        if "Origin" in self.headers and self.headers.get_all("Origin") != [
+            "https://" + server.host
+        ]:
+            return self.reply(403)
+        if self.command == "GET" and self.path == "/":
+            return self.reply(200, server.page, True)
+        route = {
+            ("GET", "/api/session"): "session",
+            ("POST", "/api/pair"): "pair",
+            ("GET", "/api/sessions"): "sessions",
+            ("POST", "/api/revoke"): "revoke",
+            ("POST", "/api/logout"): "logout",
+            ("GET", "/api/state"): "state",
+            ("GET", "/api/information"): "information",
+            ("GET", "/api/studio"): "studio",
+            ("POST", "/api/tv"): "tv",
+            ("POST", "/api/ir"): "ir",
+            ("POST", "/api/media"): "media",
+            ("POST", "/api/lookup"): "lookup",
+            ("POST", "/api/releases"): "releases",
+            ("POST", "/api/features"): "features",
+            ("POST", "/api/capture"): "capture",
+            ("POST", "/api/mix"): "mix",
+            ("POST", "/api/maintenance"): "maintenance",
+            ("POST", "/api/episode"): "episode",
+            ("POST", "/api/update"): "update",
+            ("POST", "/api/restore"): "restore",
+            ("POST", "/api/rescan"): "rescan",
+            ("POST", "/api/command"): "command",
+            ("POST", "/api/settings"): "settings",
+        }.get((self.command, self.path))
+        if not route:
+            return self.reply(404)
+        headers = self.headers.get_all("Authorization", [])
+        marker = self.headers.get_all("X-NBX-Studio", [])
+        account = None
+        if route in ("pair", "session"):
+            if headers or marker != [route] or (route == "pair" and "Origin" not in self.headers):
+                return self.reply(403)
+            if route == "session":
+                status, account = self.browser()
+                if status == 503:
+                    return self.reply(503)
+                return self.reply(200, {"id": account["id"]} if account else {})
+        elif headers:
+            # Never elevate an explicit (even invalid) key via ambient cookies.
+            if len(headers) != 1 or not headers[0].isascii():
+                return self.reply(401)
+            admin = hmac.compare_digest(server.admin, headers[0])
+            automation = hmac.compare_digest(server.automation, headers[0])
+            if not (admin or automation):
+                return self.reply(401)
+            if route == "logout" or (not admin and route not in ("state", "command")):
+                return self.reply(403)
+        else:
+            if self.command == "POST" and "Origin" not in self.headers and "Cookie" in self.headers:
+                return self.reply(403)
+            status, account = self.browser()
+            if status != 200:
+                return self.reply(status)
+            # A stale tab must not silently switch to a newly paired account.
+            if marker != [account["id"]]:
+                return self.reply(401)
+            admin = account["role"] == "admin"
+            if not admin and route not in ("state", "command", "logout"):
+                return self.reply(403)
+        data = {}
+        if self.command == "POST":
+            if self.headers.get_content_type() != "application/json":
+                return self.reply(415)
+            try:
+                data = json.loads(
+                    raw.decode("utf-8"),
+                    object_pairs_hook=strict_object,
+                    parse_constant=reject_number,
+                )
+                if not isinstance(data, dict):
+                    return self.reply(400)
+            except (ValueError, RecursionError):
+                return self.reply(400)
+        if route == "pair":
+            return self.associate(data)
+        if route == "logout":
+            if data:
+                return self.reply(400)
+            route, data = "revoke", {"id": account["id"]}
+        try:
+            if route == 'lookup':
+                return self.reply(*lookup(data))
+            if route == 'releases':
+                return self.reply(*releases(data))
+            code, body = server.rpc(route, data)
+            if route == 'studio' and code == 200 and isinstance(body, dict):
+                body = dict(body, lookup=bool(_tmdb_token()))
+            if route == 'information' and code == 200 and isinstance(body, dict):
+                body = dict(body, system=system_info())
+        except (ValueError, RecursionError, OSError):
+            return self.reply(503)
+        if route == "revoke" and code == 200 and account and account["id"] == data.get("id"):
+            return self.reply(200, cookie=("", 0))
+        if (route == "maintenance" and data == {"action": "status"}
+                and code == 200 and isinstance(body, dict)):
+            body = dict(body, apt_local=_apt_cache.get())
+        # Select the landing page without probing a forbidden API. Authorization stays above.
+        if route == "state" and code == 200 and isinstance(body, dict):
+            body = dict(body, studio_access=admin)
+        self.reply(code, body)
+
+    do_POST = do_GET
+
+
+def bridge(route, obj):
+    msg = (
+        json.dumps([route, obj], ensure_ascii=False, separators=(",", ":")).encode()
+        + b"\n"
+    )
+    if len(msg) > 131104:
+        return 413, {}
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(3)
+        if route=="maintenance":
+            try:
+                s.connect(os.environ.get("NBX_MAINT_SOCKET","/run/nbx-maint/control.sock"))
+            except OSError:
+                return 503,{"error":"Maintenance indisponible. Activez le service nbx-maint sur la machine."}
+        else:
+            s.connect(os.environ.get("NBX_SOCKET","/run/nbx-control/remote.sock"))
+        s.sendall(msg)
+        with s.makefile("rb") as f:
+            return json.loads(f.readline(4194305))
+
+
+def create(address, cert, key, admin, automation, page, rpc, networks):
+    if (
+        not all(re.fullmatch(r"[A-Za-z0-9_-]{40,96}", x) for x in (admin, automation))
+        or admin == automation
+    ):
+        raise ValueError("invalid credentials")
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    tls.load_cert_chain(cert, key)
+    hashes = script_hashes(page)
+    server = Server(address, Handler)
+    server.networks = [ipaddress.ip_network(n) for n in networks]
+    server.capacity = threading.BoundedSemaphore(10)
+    server.host = "%s:%d" % server.server_address
+    server.policy = (
+        "default-src 'none'; script-src "
+        + hashes
+        + "; connect-src 'self'; style-src 'unsafe-inline'; "
+        "img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    )
+    server.tls = tls
+    server.page = page
+    server.admin = "Bearer " + admin
+    server.automation = "Bearer " + automation
+    server.rpc = rpc
+    return server
+
+
+def script_hashes(page):
+    scripts = re.findall(rb"<script(?:\s[^>]*)?>(.*?)</script>", page, re.S | re.I)
+    if not scripts:
+        raise ValueError("missing panel")
+    hashes = " ".join(
+        "'sha256-"
+        + base64.b64encode(hashlib.sha256(js.replace(b"\r\n", b"\n")).digest()).decode()
+        + "'"
+        for js in scripts
+    )
+    return hashes
+
+
+def panel():
+    """One static, self-contained document. Only packaged, local files are included."""
+    root=Path(__file__).with_name('web')
+    page=(root/'template.html').read_text(encoding='utf-8')
+    for tag,asset in (('STYLE','studio.css'),('MAINTENANCE','maintenance.js'),
+                      ('LOCALE','locale.js'),('NAVIGATION','navigation.js'),('CONTROLS','controls.js')):
+        marker='__NBX_'+tag+'__'
+        if page.count(marker)!=1:
+            raise ValueError('incomplete panel')
+        page=page.replace(marker,(root/asset).read_text(encoding='utf-8'))
+    translations = {}
+    for name in ('studio.en.json', 'maintenance.en.json'):
+        messages = json.loads((root / name).read_text(encoding='utf-8'))
+        for source, target in messages.items():
+            if not isinstance(target, str) or not target.strip():
+                raise ValueError(f'empty translation: {source}')
+            if sorted(re.findall(r'{\w+}',source)) != sorted(re.findall(r'{\w+}',target)):
+                raise ValueError(f'translation parameters: {source}')
+            if source in translations and target != translations[source]:
+                raise ValueError(f'conflicting translation: {source}')
+        translations.update(messages)
+    if page.count('__NBX_MESSAGES__') != 1:
+        raise ValueError('incomplete translations')
+    catalog = json.dumps({'fr': {}, 'en': translations}, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+    page = page.replace('__NBX_MESSAGES__', catalog.replace('<', r'\u003c'))
+    if '[truncated]' in page:
+        raise ValueError('truncated panel')
+    return page.replace("__NBX_HASHES__",script_hashes(page.encode("utf-8"))).encode("utf-8")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--apt-local"]:
+        if sys.platform != "linux" or os.geteuid() == 0:
+            sys.exit(1)
+        import apt_pkg  # Optional system package python3-apt, never loaded by the web worker.
+
+        print(json.dumps(_apt_snapshot(apt_pkg)))
+        sys.exit(0)
+
+    conf = Path(os.environ["CREDENTIALS_DIRECTORY"])
+    server = create(
+        (os.environ["NBX_BIND"], int(os.environ.get("NBX_PORT",8443))),
+        conf / "cert",
+        conf / "key",
+        (conf / "admin").read_text().strip(),
+        (conf / "automation").read_text().strip(),
+        panel(),
+        bridge,
+        os.environ["NBX_ALLOW"].split(","),
+    )
+    server.serve_forever()

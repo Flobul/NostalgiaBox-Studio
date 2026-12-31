@@ -15,6 +15,8 @@ the interesting logic in ``app.py`` never has to know which one it is using.
 from __future__ import annotations
 
 import logging
+import os
+import time
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Callable, List, Optional, Tuple
@@ -94,8 +96,12 @@ class Player(ABC):
         return PlaybackSample(position=pos)
 
     @abstractmethod
-    def stop(self) -> None:
-        """Stop playback and show a blank screen."""
+    def stop(self) -> bool:
+        """Report whether the stop command was accepted."""
+
+    def wait_stopped(self) -> bool:
+        """An accepted command alone is not proof of idle playback."""
+        return False
 
     @abstractmethod
     def set_volume(self, volume: int) -> None:
@@ -116,9 +122,19 @@ class Player(ABC):
     def set_overlay(self, overlay_id: int, ass: str, res_x: int, res_y: int) -> None:
         """Draw an ASS overlay with the given id (replacing any previous one)."""
 
+    def power_display_ready(self) -> bool:
+        return False
+
+    def show_power_prompt(self, slot, ass, width, height) -> bool:
+        return False
+
+    def show_private_prompt(self, slot, ass, width, height) -> bool:
+        # Same verified output and bounds as the physical confirmation, no text fallback.
+        return self.show_power_prompt(slot, ass, width, height)
+
     @abstractmethod
-    def clear_overlay(self, overlay_id: int) -> None:
-        """Remove a previously drawn overlay."""
+    def clear_overlay(self, overlay_id: int) -> bool:
+        """Remove an overlay; return True only on confirmed removal."""
 
     @abstractmethod
     def close(self) -> None:
@@ -215,6 +231,19 @@ def build_mpv_options(
     return options
 
 
+def display_options(profile):
+    """Explicit overrides, never infer an accelerator from a CPU brand."""
+    profiles = {
+        'auto': {},
+        'drm': {'vo':'gpu','gpu_context':'drm'},
+        'software': {'hwdec':'no'},
+        'headless': {'vo':'null','ao':'null','hwdec':'no'},
+    }
+    if profile not in profiles:
+        raise ValueError('NBX_DISPLAY: auto / drm / software / headless')
+    return profiles[profile]
+
+
 class MpvPlayer(Player):
     """A :class:`Player` backed by libmpv, tuned for a Raspberry Pi + TV."""
 
@@ -250,7 +279,13 @@ class MpvPlayer(Player):
             audio_device=audio_device,
             extra_options=extra_options,
         )
+        # Cache SMB-mounted videos too, without writing the stream to flash.
+        if os.environ.get("NBX_STATE"):
+            options.update(alang="fr", sid="no", cache="yes", cache_secs=60,
+                           demuxer_max_bytes=128*1024**2,
+                           demuxer_max_back_bytes=16*1024**2)
 
+        options.update(display_options(os.environ.get("NBX_DISPLAY","auto")))
         self._mpv = mpv.MPV(**options)
         self._closed = False
         # Last level the app asked for. loadfile can leave mpv's gain elsewhere
@@ -284,6 +319,53 @@ class MpvPlayer(Player):
                     self.on_end(END_ERROR)
                 except Exception:  # noqa: BLE001
                     log.exception("error in on_end (error) callback")
+
+    def configure_tv(self, old, new, cfg, folder):
+        """Only typed settings pre-validated by studio. Never forward a command or path from JSON."""
+        from .crt import render_shader
+        from .local_tv import atomic
+
+        command = self._mpv.command
+
+        def set_value(name, value):
+            command("set", name, str(value))
+
+        for name in (
+            "brightness",
+            "contrast",
+            "saturation",
+            "hue",
+            "gamma",
+            "audio_device",
+            "cache_secs",
+        ):
+            if old[name] != new[name]:
+                set_value(name.replace("_", "-"), new[name])
+        if old["cache_mib"] != new["cache_mib"]:
+            set_value("demuxer-max-bytes", new["cache_mib"] * 1024**2)
+        if old["force_4_3"] != new["force_4_3"]:
+            set_value(
+                "vf",
+                "lavfi=[scale=960:720:force_original_aspect_ratio=decrease,pad=960:720:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1]"
+                if new["force_4_3"]
+                else "",
+            )
+        if old["language"] != new["language"]:
+            set_value("alang", "" if new["language"] == "auto" else new["language"])
+        if old["subtitles"] != new["subtitles"]:
+            sub = new["subtitles"]
+            set_value("slang", "" if sub in ("auto", "no") else sub)
+            set_value("sid", "no" if sub == "no" else "auto")
+        if any(new[k] != old[k] for k in new if k.startswith("crt_")):
+            if cfg.crt.enabled:
+                # A fresh path invalidates the shader cache. Keep two files maximum.
+                slot = 1 - getattr(self, "_shader_slot", 0)
+                path = folder / f"picture-{slot}.glsl"
+                atomic(path, render_shader(cfg.crt, new).encode())
+                set_value("glsl-shaders", path)
+                self._shader_slot = slot
+            else:
+                command('change-list','glsl-shaders','clr','')
 
     # -- playback -----------------------------------------------------------
     def play(self, path: Path, *, start: float = 0.0) -> None:
@@ -398,12 +480,27 @@ class MpvPlayer(Player):
             ended=_try_bool(self._mpv, "eof_reached"),
         )
 
-    def stop(self) -> None:
+    def stop(self) -> bool:
+        previous = self._suppress
         self._suppress = True
         try:
             self._mpv.command("stop")
+            return True
         except Exception:  # noqa: BLE001 - stopping should never crash us
-            log.debug("mpv stop failed", exc_info=True)
+            self._suppress = previous
+            log.warning("mpv stop failed", exc_info=True)
+            return False
+
+    def wait_stopped(self) -> bool:
+        deadline = time.monotonic() + 1.5
+        try:
+            while time.monotonic() < deadline:
+                if self._mpv.idle_active is True:
+                    return True
+                time.sleep(0.04)
+        except Exception:
+            log.warning('mpv idle status unavailable', exc_info=True)
+        return False
 
     # -- audio --------------------------------------------------------------
     def set_volume(self, volume: int) -> None:
@@ -442,7 +539,48 @@ class MpvPlayer(Player):
         except Exception:  # noqa: BLE001
             return None
 
+    def is_paused(self):
+        try:
+            return bool(self._mpv.pause and not self._mpv.paused_for_cache)
+        except Exception:
+            return False
+
     # -- OSD ----------------------------------------------------------------
+    @staticmethod
+    def _screen_connected() -> bool:
+        # Dedicated Linux TV output. A null VO can report valid OSD bounds too.
+        for enabled in Path('/sys/class/drm').glob('card*-*/enabled'):
+            if (enabled.read_text().strip() == 'enabled' and
+                    enabled.with_name('status').read_text().strip() == 'connected'):
+                return True
+        return False
+
+    def power_display_ready(self) -> bool:
+        try:
+            vo = self._mpv
+            return (os.environ.get('NBX_DISPLAY') != 'headless'
+                    and vo.current_vo in ('gpu', 'gpu-next', 'drm') and vo.vo_configured is True
+                    and vo.osd_dimensions['w'] > 0 and vo.osd_dimensions['h'] > 0
+                    and self._screen_connected())
+        except Exception:
+            log.debug('no confirmed video output', exc_info=True)
+            return False
+
+    def show_power_prompt(self, slot, ass, width, height) -> bool:
+        # Unlike a volume notice, a failed overlay must never fall back to a
+        # best-effort text message and still authorize a destructive action.
+        if not self.power_display_ready():
+            return False
+        try:
+            rect = self._mpv.command('osd-overlay', id=slot, format='ass-events',
+                                     data=ass, res_x=width, res_y=height, z=100,
+                                     compute_bounds=True)
+            return (0 <= rect['x0'] < rect['x1'] <= width
+                    and 0 <= rect['y0'] < rect['y1'] <= height)
+        except Exception:
+            log.warning('TV prompt not rendered')  # Never include private overlay arguments.
+            return False
+
     def show_text(self, text: str, duration: float) -> None:
         try:
             self._mpv.command("show-text", text, int(duration * 1000))
@@ -461,11 +599,13 @@ class MpvPlayer(Player):
             log.debug("osd-overlay failed, falling back to show-text", exc_info=True)
             self.show_text(_strip_ass(ass), 3.0)
 
-    def clear_overlay(self, overlay_id: int) -> None:
+    def clear_overlay(self, overlay_id: int) -> bool:
         try:
             self._mpv.command("osd-overlay", overlay_id, "none", "")
+            return True
         except Exception:  # noqa: BLE001
             log.debug("clearing overlay failed", exc_info=True)
+            return False
 
     def close(self) -> None:
         if self._closed:
@@ -587,12 +727,16 @@ class MockPlayer(Player):
             ended=self.ended,
         )
 
-    def stop(self) -> None:
+    def stop(self) -> bool:
         self.current = None
         self.looping = None
         self.preloaded = None
         self.stops += 1
         self._log("STOP")
+        return True
+
+    def wait_stopped(self) -> bool:
+        return self.current is None and self.looping is None and self.preloaded is None
 
     def set_volume(self, volume: int) -> None:
         self.volume = max(0, min(100, int(volume)))
@@ -613,9 +757,17 @@ class MockPlayer(Player):
         self.overlays[overlay_id] = ass
         self._log(f"OVERLAY {overlay_id}")
 
-    def clear_overlay(self, overlay_id: int) -> None:
+    def power_display_ready(self) -> bool:
+        return not self.closed
+
+    def show_power_prompt(self, slot, ass, width, height) -> bool:
+        self.set_overlay(slot, ass, width, height)
+        return self.power_display_ready() and self.overlays.get(slot) == ass
+
+    def clear_overlay(self, overlay_id: int) -> bool:
         self.overlays.pop(overlay_id, None)
         self._log(f"CLEAR OVERLAY {overlay_id}")
+        return True
 
     def close(self) -> None:
         self.closed = True

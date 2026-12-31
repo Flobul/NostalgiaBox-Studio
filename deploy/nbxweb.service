@@ -1,0 +1,29 @@
+[Unit]
+Description=NostalgiaBox Studio • HTTPS
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=nbxweb
+Group=nbxweb
+SupplementaryGroups=nbxcontrol
+WorkingDirectory=/usr/local/lib/nbxweb
+EnvironmentFile=/etc/nostalgiabox/studio.env
+LoadCredential=cert:/etc/nostalgiabox/cert
+LoadCredential=key:/etc/nostalgiabox/key
+LoadCredential=admin:/etc/nostalgiabox/admin
+LoadCredential=automation:/etc/nostalgiabox/automation
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/nbxweb/nbxweb.py
+UMask=0077
+Restart=on-failure
+RestartSec=5s
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

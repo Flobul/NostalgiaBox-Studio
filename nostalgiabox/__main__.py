@@ -92,7 +92,7 @@ def _list_audio_devices() -> int:
     try:
         import mpv  # type: ignore
     except ImportError:
-        print("python-mpv/libmpv not installed; on the Pi try: mpv --audio-device=help")
+        print("python-mpv/libmpv not installed; try: mpv --audio-device=help")
         return 1
     try:
         player = mpv.MPV(vo="null", idle=True)
@@ -107,14 +107,14 @@ def _list_audio_devices() -> int:
         return 0
     except Exception as exc:  # noqa: BLE001
         print(f"could not list audio devices via libmpv ({exc}).")
-        print("Try on the Pi instead: mpv --audio-device=help")
+        print("Try on the player instead: mpv --audio-device=help")
         return 1
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="nostalgiabox",
-        description="A retro TV media player for a Raspberry Pi nostalgia box.",
+        description="A portable retro TV player for Linux media boxes.",
     )
     parser.add_argument("-c", "--config", help="path to the YAML config file")
     parser.add_argument(

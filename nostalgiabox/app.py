@@ -16,6 +16,7 @@ the whole thing (see ``step`` / ``handle_event`` / ``process_pending``).
 from __future__ import annotations
 
 import logging
+import os
 import queue
 import subprocess
 import time
@@ -26,6 +27,7 @@ from .actions import Action, InputEvent
 from .channel import Channel, ChannelLineup, PlayRequest, build_lineup
 from .config import Config
 from .input.manager import InputManager, create_backends
+from .input.keyboard import PowerEdge
 from .overlay import OverlayManager
 from .player import END_EOF, END_ERROR, MockPlayer, Player
 from .stall import PlaybackSample, ProblemLog, Stall, StallWatchdog, problem_directory
@@ -59,7 +61,23 @@ class TVApp:
         self.overlay = overlay or OverlayManager(player, config, clock=clock)
         self._clock = clock
 
-        self.lineup: ChannelLineup = build_lineup(config)
+        if os.environ.get("NBX_STATE") and not config.state_file:
+            from dataclasses import replace
+            self.config = config = replace(config, state_file=Path(os.environ["NBX_STATE"]) / "playback.json")
+        self.media_index = None
+        indexed = None
+        if os.environ.get("NBX_MEDIA_ROOT") and os.environ.get("NBX_STATE"):
+            from .studio import catalogue, initial_index
+
+            try:
+                self.media_index = catalogue(Path(os.environ["NBX_MEDIA_ROOT"]))
+            except (OSError, ValueError):
+                log.warning(
+                    "Library unavailable. Waiting for a rescan; retaining IR control."
+                )
+                self.media_index = {}
+            indexed = initial_index(config,self.media_index,Path(os.environ["NBX_MEDIA_ROOT"]))
+        self.lineup: ChannelLineup = build_lineup(config, indexed=indexed)
 
         # Runtime state. ``volume`` / ``muted`` are the only Pi level. mpv is
         # told this number at startup and again after every file; it is not
@@ -113,6 +131,10 @@ class TVApp:
         self._colorbars_path = self._resolve_asset(COLORBARS_FILENAME)
         # The channel-change transition clip depends on the configured effect.
         self._transition_path = self._resolve_transition_asset()
+        self.local = None
+        if os.environ.get("NBX_STATE"):
+            from .local_tv import LocalTV
+            self.local = LocalTV(self, os.environ["NBX_STATE"])
 
     # -- construction -------------------------------------------------------
     @classmethod
@@ -163,6 +185,25 @@ class TVApp:
         self._apply_output_volume()
         self.input.start()
         self._select_start_channel()
+        if self.local:
+            self.local.start()
+            flag = self.local.folder / "standby.once"
+            if self.local.studio and flag.is_file():
+                from .local_tv import read_json
+
+                saved = read_json(flag)
+                if type(saved.get("channel")) is int:
+                    self.lineup.select_number(saved["channel"])
+                if type(saved.get("volume")) is int and 0 <= saved["volume"] <= 100:
+                    self.volume = saved["volume"]
+                    self.player.set_volume(self.volume)
+                if type(saved.get("muted")) is bool:
+                    self.muted = saved["muted"]
+                    self.player.set_mute(self.muted)
+                self.standby = True
+                self.overlay.show_standby()
+                flag.unlink()
+                return
         self.tune_current(show_static=False)
 
     def run(self) -> None:
@@ -188,6 +229,8 @@ class TVApp:
             self.overlay.clear_all()
         except Exception:  # noqa: BLE001
             pass
+        if self.local:
+            self.local.close()
         self.input.stop()
         self.player.close()
 
@@ -200,12 +243,17 @@ class TVApp:
         """
         now = self._clock()
         self._resolve_volume_mode()
-        self._maybe_checkpoint(now)
+        if not self.local:
+            self._maybe_checkpoint(now)
         self.overlay.tick()
         self._maybe_commit_switch(now)
         self._maybe_commit_digits(now)
         self._drain_playback_events()
-        self._watch_for_stall(now)
+        if self.local:
+            self.local.tick(now)
+            self.local.ir_power.tick(now)
+        else:
+            self._watch_for_stall(now)
 
         event = self.input.get(timeout=timeout if block else 0.0)
         if event is not None:
@@ -224,9 +272,19 @@ class TVApp:
             if self._pending_banner is not None:
                 self.overlay.show_channel_bug(*self._pending_banner)
                 self._pending_banner = None
+                if self.local:
+                    self.local.tv.zap()
 
     # -- input handling -----------------------------------------------------
-    def handle_event(self, event: InputEvent) -> None:
+    def handle_event(self, event: InputEvent | PowerEdge) -> None:
+        if isinstance(event, PowerEdge):
+            if self.local and self.local.studio:
+                if event.value == 1:
+                    self.local.pairing.cancel()
+                self.local.ir_power.edge(event)
+            return
+        if self.local:
+            self.local.ir_power.cancel()
         action = event.action
 
         if action == Action.QUIT:
@@ -240,6 +298,13 @@ class TVApp:
         if self.standby:
             return
 
+        if self.local and self.local.studio:
+            if self.local.pairing.handle(event) or self.local.tv.handle(event):
+                self._digit_buffer = ""
+                return
+            action = {Action.NAV_UP: Action.CHANNEL_UP, Action.NAV_DOWN: Action.CHANNEL_DOWN,
+                      Action.NAV_LEFT: Action.VOLUME_DOWN,Action.NAV_RIGHT: Action.VOLUME_UP,
+                      Action.BACK:Action.LAST_CHANNEL}.get(action,action)
         handlers = {
             Action.CHANNEL_UP: self._channel_up,
             Action.CHANNEL_DOWN: self._channel_down,
@@ -297,11 +362,15 @@ class TVApp:
 
     def tune_current(self, *, show_static: bool = True) -> None:
         """Tune into the currently selected channel."""
+        if self.local:
+            self.local.tv.cancel()
         channel = self.lineup.current
         self.overlay.clear_standby()
 
         request = self._skip_flagged(channel.tune_in())
         self._persist_if_in_order(channel)
+        if request is not None:
+            channel.mark_playing(request.path)
         self._pending_banner = None
 
         if request is None:
@@ -341,10 +410,13 @@ class TVApp:
             self._switch_deadline = None
             self.overlay.show_channel_bug(channel.number, channel.name)
             self._play_request(request)
+        if self.local and self._pending_banner is None:
+            self.local.tv.zap()
 
     def _play_request(self, request: PlayRequest) -> None:
         self._playing_path = request.path
         self._arm_stall(request.path)
+        self.lineup.current.mark_playing(request.path)
         self.player.play(request.path, start=request.start)
         self._apply_output_volume()
 
@@ -422,6 +494,9 @@ class TVApp:
         # Pi mode only: one press below zero cleanly powers off the box.
         # In TV mode the keys never move this counter, so they cannot shut down.
         if self.config.power_off_on_min_volume and not self.muted and self.volume <= 0:
+            if self.local and self.local.studio and not self.config.power_off_command:
+                self._toggle_standby()
+                return
             self._power_off()
             return
         self._set_volume(self.volume - self.config.volume_step, unmute=True)
@@ -446,6 +521,8 @@ class TVApp:
     def _power_off(self) -> None:
         """Cleanly shut the Pi down so it's safe to unplug."""
         log.info("powering off (volume floor)")
+        if self.local:
+            self.local.save()
         self.powered_off = True
         self._switch_deadline = None
         self._pending_banner = None
@@ -481,18 +558,35 @@ class TVApp:
     def _show_info(self) -> None:
         channel = self.lineup.current
         self.overlay.show_channel_bug(channel.number, channel.name)
+        if self.local:
+            self.local.tv.zap()
 
     def _toggle_standby(self) -> None:
-        self.standby = not self.standby
-        if self.standby:
+        if self.local:
+            self.local.ir_power.cancel()
+            self.local.pairing.cancel()
+        if not self.standby:
             self._remember_position()
+            if self.player.stop() is not True:
+                self.overlay.show_message("VEILLE IMPOSSIBLE")
+                return
+            self.standby = True
+            self._digit_buffer = ""
+            self._digit_deadline = 0.0
+            if self.local:
+                self.local.pending_episode = None
+                self.local.tv.cancel()
             self._switch_deadline = None
             self._pending_banner = None
             self._stall.disarm()
-            self.player.stop()
             self.overlay.clear_all()
             self.overlay.show_standby()
         else:
+            if self.local and self.local.studio:
+                from .source_access import locked
+                if locked():
+                    return
+            self.standby = False
             self.overlay.clear_standby()
             self.tune_current(show_static=False)
 
@@ -511,7 +605,7 @@ class TVApp:
         self.select_channel_number(number)
 
     def _maybe_commit_digits(self, now: float) -> None:
-        if self._digit_buffer and now >= self._digit_deadline:
+        if not self.standby and self._digit_buffer and now >= self._digit_deadline:
             self._confirm_digits()
 
     # -- playback-finished handling ----------------------------------------
@@ -524,13 +618,21 @@ class TVApp:
                 break
             # Coalesce: only advance once even if several events queued up.
             if reason in (END_EOF, END_ERROR) and not advanced and not self.standby:
-                self._advance_current()
+                if self.local and self.local.tv.in_break:
+                    self.local.tv.finish_break()
+                else:
+                    self._advance_current(natural=reason==END_EOF)
                 advanced = True
 
-    def _advance_current(self) -> None:
+    def _advance_current(self, *, natural=False) -> None:
         channel = self.lineup.current
-        request = self._skip_flagged(channel.advance())
+        request = self._skip_flagged(self.local.advance() if self.local else channel.advance())
         self._persist_if_in_order(channel)
+        if natural and self.local and self.local.tv.intercept(request):
+            self._stall.disarm()
+            if self.local.tv.in_break and request:
+                channel.remember(request.path,request.start)
+            return
         if request is None:
             self._show_no_signal(self.lineup.current)
         else:
@@ -636,6 +738,10 @@ class TVApp:
 
     # -- helpers ------------------------------------------------------------
     def _remember_position(self) -> None:
+        if self.local and self.local.tv.in_break:
+            return
+        if self._switch_deadline is not None:
+            return
         channel = self.lineup.current
         in_order = channel.config.order == "in_order" and channel.tune_in_mode != "broadcast"
         if self.config.tune_in != "resume" and not in_order:
@@ -699,6 +805,12 @@ def run_from_config(config: Config, *, dry_run: bool = False) -> None:
             f"{root} (the folder name is the channel name), then start again."
         )
     app = TVApp.from_config(config, dry_run=dry_run)
+    if app.local and not dry_run:
+        import signal
+
+        def shutdown_on_term(signum, frame):
+            app._running = False
+        signal.signal(signal.SIGTERM, shutdown_on_term)
     app.run()
 
 

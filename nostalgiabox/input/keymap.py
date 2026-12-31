@@ -58,6 +58,11 @@ _EVDEV_ACTIONS: Dict[str, InputEvent] = {
     "KEY_POWER": InputEvent(Action.POWER),
     "KEY_SLEEP": InputEvent(Action.POWER),
     "KEY_P": InputEvent(Action.POWER),
+    "KEY_HOME": InputEvent(Action.GUIDE),
+    "KEY_EPG": InputEvent(Action.LIVE_GUIDE),
+    "KEY_F2": InputEvent(Action.BROWSE),
+    "KEY_F3": InputEvent(Action.CRT),
+    "KEY_F6": InputEvent(Action.BEDTIME),
     # Quit the application (mostly for keyboards during setup).
     "KEY_ESC": InputEvent(Action.QUIT),
     "KEY_Q": InputEvent(Action.QUIT),
@@ -74,6 +79,11 @@ def evdev_key_to_event(key_name: str) -> Optional[InputEvent]:
     return _EVDEV_ACTIONS.get(key_name)
 
 
+def evdev_defaults() -> Dict[str, InputEvent]:
+    """Return a snapshot of the built-in mapping, before any overrides."""
+    return _EVDEV_ACTIONS.copy()
+
+
 # Named actions usable in config `key_overrides` (maps a key -> one of these).
 _ACTION_BY_NAME: Dict[str, InputEvent] = {
     "channel_up": InputEvent(Action.CHANNEL_UP),
@@ -88,6 +98,16 @@ _ACTION_BY_NAME: Dict[str, InputEvent] = {
     "last_channel": InputEvent(Action.LAST_CHANNEL),
     "last": InputEvent(Action.LAST_CHANNEL),
     "power": InputEvent(Action.POWER),
+    "guide": InputEvent(Action.GUIDE),
+    "live_guide": InputEvent(Action.LIVE_GUIDE),
+    "browse": InputEvent(Action.BROWSE),
+    "nav_up": InputEvent(Action.NAV_UP),
+    "nav_down": InputEvent(Action.NAV_DOWN),
+    "nav_left": InputEvent(Action.NAV_LEFT),
+    "nav_right": InputEvent(Action.NAV_RIGHT),
+    "back": InputEvent(Action.BACK),
+    "crt": InputEvent(Action.CRT),
+    "bedtime": InputEvent(Action.BEDTIME),
     "quit": InputEvent(Action.QUIT),
     "none": None,  # explicitly unbind a key
 }
@@ -210,6 +230,7 @@ def cec_key_to_event(name: str) -> Optional[InputEvent]:
 
 __all__ = [
     "evdev_key_to_event",
+    "evdev_defaults",
     "stdin_char_to_event",
     "stdin_escape_to_event",
     "cec_key_to_event",

@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="fr" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src __NBX_HASHES__; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#182627">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="data:,">
+  <title data-i18n>NostalgiaBox · Télécommande & studio</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1c302f;
+      --muted: #51594f;
+      --case: #f0eadb;
+      --seam: #c1bbab;
+      --paper: #fffcf3;
+      --deep: #184947;
+      --focus: #005ac1;
+      --danger: #962e1f;
+      --amber: #ffbb61;
+      --display: #cdffdf;
+      --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+      font: 100%/1.45 'Avenir Next', 'Trebuchet MS', Arial, sans-serif;
+      color: var(--ink);
+      background: var(--case);
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; min-height: 100svh; background:var(--case); overflow-wrap:anywhere; }
+    h1, h2, h3, p, fieldset { margin: 0; }
+    h2 { font-size: 1.22rem; letter-spacing: -.025em; }
+    fieldset { border: 0; padding: 0; min-width: 0; }
+    svg { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColor;
+      stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    button, input, select { font: inherit; color: inherit; min-width: 0; min-height: 48px; }
+    button, select { cursor: pointer; touch-action: manipulation; }
+    button {
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      gap: .5em;
+      min-width: 44px;
+      padding: .6rem .9rem;
+      border: 1px solid #9c998b;
+      border-radius: 10px;
+      background: var(--paper);
+      font-weight: 700;
+      line-height: 1.2;
+    }
+    button.primary {
+      border-color: #112d30;
+      background: var(--deep);
+      color: #fffdf6;
+    }
+    button.flat { background: transparent; box-shadow: none; border-color: transparent; font-size: .9rem; padding: .5rem; }
+    @media (hover: hover) {
+      button:enabled:hover { filter: brightness(1.055); border-color: var(--deep); }
+      button.flat:enabled:hover { background: #1833300c; }
+    }
+    button:enabled:active { transform: translateY(2px); box-shadow: inset 0 2px 3px #20170020; }
+    :disabled { opacity: .63; cursor: default; }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    input:not([type=range]), select {
+      width: 100%;
+      padding: .55rem .75rem;
+      border: 1px solid #9fa99e;
+      border-radius: 8px;
+      background: white;
+    }
+    label { font-weight: 700; }
+    .small { color: var(--muted); font-size: .9rem; }
+    .label { font: 700 .76rem/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+    .notice:empty { display: none; }
+    .notice { color: var(--danger); background: #fff3e6; border: 1px solid #d5ab93;
+      border-radius: 8px; padding: .7rem .85rem; font-size: .95rem; font-weight: 600; }
+    .bezel {
+      padding: 8px;
+      border-radius: 22px;
+      background: #263231;
+      box-shadow: inset 0 2px 3px #0f1717, 0 2px 0 #fff, 0 -1px 0 #69665b;
+    }
+    .glass {
+      isolation: isolate;
+      position: relative;
+      overflow: hidden;
+      border-radius: 6% / 12%;
+      background: radial-gradient(ellipse, #1d423c, #102725);
+      color: var(--display);
+    }
+    .glass::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      box-shadow: inset 0 0 20px #021512ad;
+      background: repeating-linear-gradient(#0000 0 2px, #0002 2px 3px),
+                  linear-gradient(150deg, #fff2 0%, transparent 36%);
+    }
+    #login, #pairForm { display: grid; gap: .95rem; }
+    #entry label { display: grid; gap: .45rem; }
+    #pairForm { margin-bottom: .9rem; }
+    #pairCode { font-family: var(--mono); letter-spacing: .3em; }
+    #sessionsList bdi { overflow-wrap: anywhere; }
+    #key { font-family: var(--mono); font-weight: 400; }
+    #connect { min-height: 52px; }
+    #console { display: grid; gap: 1rem; }
+    .screen { display: grid; gap: .75rem; padding: 1.1rem; text-shadow: 0 0 8px #95e9b64d; }
+    .screen .row { flex-wrap: wrap; }
+    #status { display: inline-flex; gap: .55em; align-items: center; }
+    #status::before { content: ''; width: .62em; height: .62em; border-radius: 50%;
+      background: currentColor; box-shadow: 0 0 7px currentColor; }
+    .screen.idle #status { color: var(--amber); }
+    .tuning { display: flex; align-items: center; gap: .95rem; }
+    #number { font: bold clamp(2.25rem, 11vw, 3.35rem)/1 var(--mono); color: var(--amber);
+      letter-spacing: -.05em; text-shadow: 0 0 9px #ffae5740; }
+    #station { overflow-wrap: anywhere; line-height: 1.2; text-wrap: pretty; }
+    #console, #remote, .deck, .lineup { grid-template-columns: minmax(0, 1fr); }
+    #remote, .deck, .lineup { display: grid; align-content: start; gap: 1.15rem; min-width: 0; }
+    #remote { gap: 1.65rem; }
+    .functions, .rocker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+    .functions button, .rocker button { font-size: .92rem; padding: .6rem .25rem; }
+    .functions button { flex-direction: column; gap: .35rem; }
+    .functions svg { width: 23px; height: 23px; }
+    #standby { color: #94321d; }
+    .functions button[aria-pressed=true], #channels button[aria-pressed=true] {
+      border-color: #163d39; background: var(--deep); color: white;
+      box-shadow: inset 0 2px 6px #0005, 0 2px 0 #fff8;
+    }
+    #standby[aria-pressed=true] { color: #fffcef; background: #94321d; border-color: #69291b; }
+    .rocker { grid-template-columns: 1fr .86fr 1fr; }
+    .rocker button { min-height: 55px; font-size: 1rem; }
+    .rocker .primary { font: bold 1.25rem/1 var(--mono); }
+    .volume { padding: .25rem 0 0; }
+    #level { font: bold 1rem/1.2 var(--mono); }
+    #volume {
+      display: block; width: 100%; margin: 0; accent-color: var(--deep); cursor: pointer;
+      background: repeating-linear-gradient(90deg, #777465 0 1px, transparent 1px 5%) left 8px bottom 1px / calc(100% - 16px) 6px no-repeat;
+    }
+    .lineup { gap: .85rem; }
+    #channels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+    #channels button { justify-content: flex-start; gap: .6rem; text-align: left; padding: .7rem; min-height: 60px; }
+    #channels bdi { font-size: .93rem; overflow-wrap: anywhere; }
+    .digit { font: bold 1.03rem/1 var(--mono); letter-spacing: -.03em; color: var(--deep); }
+    #channels button[aria-pressed=true] .digit { color: var(--amber); }
+    @media (min-width: 46rem) {
+      #remote { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+      .lineup { padding-left: 1.6rem; border-left: 1px solid var(--seam); }
+    }
+    @media (max-width: 23rem) {
+      #logout svg, #last svg { display: none; }
+      #logout { padding: .4rem .1rem; }
+      #channels { gap: .6rem; }
+      #channels button { padding: .65rem .5rem; gap: .5rem; }
+      .screen { padding: .85rem; }
+      .screen .label { font-size: .7rem; }
+      .rocker button { font-size: .89rem; }
+      .rocker .primary { font-size: 1.1rem; }
+    }
+    :is(main,section,div,header,label,nav,article,details,summary,form,fieldset){min-width:0}
+    #networkError{word-break:break-word}
+    .stack,.sheet,.group,.entries,.fields,.block,.slot,.board{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:.85rem}
+    .stack{gap:1.15rem}
+    .fields{gap:1rem}
+    .bar,.barwrap,.chips{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+    .bar{justify-content:space-between}
+    .bar h2{flex:1 1 11rem}
+    .subtitle{font-size:.91rem;line-height:1.45;color:var(--muted);max-width:65ch}
+    .hint{display:block;color:var(--muted);font-size:.82rem;line-height:1.4;font-weight:450}
+    .sheet,.slot,.group{padding:clamp(.8rem,2.4vw,1.15rem);border-radius:11px;border:1px solid var(--seam);background:var(--paper)}
+    h3{font-size:1.06rem;line-height:1.25;color:var(--deep);letter-spacing:-.02em}
+    .sheet>h3,.group>h3{padding-bottom:.55rem;border-bottom:1px solid var(--seam)}
+    .split,.pair,.ratios{display:grid;align-items:start;gap:1rem;grid-template-columns:minmax(0,1fr)}
+    .pair{grid-template-columns:5.7rem minmax(0,1fr);gap:.65rem}
+    .deck,.group,.sheet{overflow-wrap:anywhere}
+    bdi{overflow-wrap:anywhere}
+    .kicker{color:#993f25;font:700 .77rem/1.35 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+    .stepper{display:flex;align-items:stretch;gap:.35rem;flex-wrap:wrap}
+    .stepper button{flex:1 1 34%;font-size:.94rem}
+    .stepper button[aria-pressed=true],.chips button[aria-pressed=true],.pickdays button[aria-pressed=true]{color:white;background:#235753;border-color:#153633;box-shadow:inset 0 0 0 1px #fff1}
+    .slot{gap:.65rem}.slot .bar b{font:700 .87rem var(--mono);color:var(--deep)}
+    .field{display:grid;gap:.35rem;min-width:0;font-size:.92rem;align-content:start;line-height:1.35}
+    .field :is(select,input){font-weight:500;max-width:100%;font-size:1rem;min-width:0}
+    .field .labelText{display:flex;justify-content:space-between;align-items:center;gap:.5rem}
+    .field output{background:#e2eadc;border-radius:6px;padding:.18rem .35rem;font:600 .85rem var(--mono);color:#163d39;white-space:nowrap}
+    .field input[type=range]{width:100%;margin:0;accent-color:var(--deep);cursor:pointer}
+    input[type=time]{appearance:none;display:block;width:100%;text-align:left}
+    .field input[type=color]{padding:.2rem .3rem;cursor:pointer}
+    .flag{display:flex;align-items:center;min-height:48px;gap:.65rem;cursor:pointer;line-height:1.35;font-size:.94rem}
+    .flag input[type=checkbox]{flex-shrink:0;accent-color:var(--deep);width:1.28rem;min-width:1.28rem;min-height:1.28rem;height:1.28rem;margin:0;padding:0;box-shadow:none;cursor:pointer}
+    .flag span{min-width:0}.flag .hint{margin-top:.18rem}
+    .buttons{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap}
+    .buttons>*{flex:1 1 auto}
+    .danger,.danger:enabled:hover{color:var(--danger);border-color:#b99180}
+    .bar>button,.buttons button,.chips button,.entryLine button,.slot button,.barwrap button{padding:.52rem .7rem;font-size:.88rem}
+    .buttons>label{flex:1 1 9rem}
+    .pickdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+    .pickdays button{min-width:0;padding:0;font-size:.85rem;border-radius:8px}
+    .entryLine{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;border-bottom:1px solid #d6cebd;padding:.47rem 0;min-height:54px}
+    .entryLine>.entryName{flex:1 1 10rem;display:grid;gap:.2rem;word-break:break-word;min-width:0;font-size:.94rem;line-height:1.3}
+    .entryLine .act{display:flex;gap:.35rem;flex-wrap:wrap}
+    .entryLine button{padding:.3rem .44rem;min-width:45px}
+    .entryLine .entryName small{color:var(--muted);font-family:var(--mono)}
+    .list{max-height:min(52vh,26rem);overflow:auto;scrollbar-color:#918a78 #e4ddcb;padding:0 .32rem .32rem;overscroll-behavior:contain}
+    .list:empty{display:none}
+    ::placeholder{color:#6b6d62}
+    summary{font-weight:700;cursor:pointer;min-height:48px;padding:.8rem 0}
+    details{border-top:1px solid var(--seam)}
+    .stats{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));align-items:start}
+    .stats .sheet{height:100%}
+    dl{margin:0;font-size:.93rem;display:grid;gap:.3rem}
+    dl>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem .75rem;padding:.38rem 0;border-bottom:1px dotted var(--seam)}
+    dl>div:last-child{border:0}dt{color:#4b554e}dd{font-weight:700;margin:0;text-align:right;overflow-wrap:anywhere}
+    progress{accent-color:#236b60;width:100%;height:1rem}
+    .focus{background:linear-gradient(125deg,#203f3c,#102925);color:#effbe9;padding:1.2rem;border-radius:15px;overflow-wrap:anywhere;display:grid;gap:.6rem}
+    .focus .kicker{color:var(--amber)}.focus .hint{color:#c3ddd5}.focus b{font-size:1.32rem}
+    .focus progress{accent-color:#f8bf5c}
+    #picture,#featurePicture{display:block;width:100%;background:#102725;border-radius:13px;aspect-ratio:16/9}
+    #image .bezel,#features .bezel{padding:8px;max-width:100%}
+    .profiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+    .profiles button{padding:.45rem;font-size:.9rem}
+    .saveBar{margin-top:1rem;position:sticky;bottom:0;padding:.75rem 0 max(.4rem,env(safe-area-inset-bottom));display:grid;gap:.65rem;border-top:1px solid var(--seam);background:var(--case);box-shadow:0 -6px 10px var(--case);z-index:5}
+    .saveActions{display:flex;align-items:center;justify-content:flex-end;gap:.5rem;flex-wrap:wrap}
+    .saveActions button{flex:1 1 auto;padding:.54rem .5rem}
+    #editStatus{font-size:.88rem;line-height:1.35;font-weight:700}
+    #editError{max-height:20vh;overflow:auto}
+    #editFields :is(input,select,button){scroll-margin-block:2rem 12rem}
+    .dayTitle{color:var(--deep);font:bold 1rem/1.2 var(--mono)}
+    #networkError{position:sticky;top:.4rem;z-index:6}
+    #entry .small{line-height:1.5}
+    @media(min-width:46rem){.split,.ratios{grid-template-columns:repeat(2,minmax(0,1fr))}.columns{columns:2;column-gap:1rem}.columns>.sheet{display:inline-grid;width:100%;margin-bottom:1rem;break-inside:avoid}.pinned>.bezel{position:sticky;top:.35rem;z-index:2}.saveBar{grid-template-columns:minmax(0,1fr) minmax(22rem,auto);align-items:center}.saveBar .notice{grid-column:1/-1}.saveActions button{padding-inline:1.4rem}.pickdays{max-width:28rem}}
+    @media(max-width:35rem){.bar .buttons{width:100%}.buttons>label{flex-basis:100%}}
+    @media(max-width:25rem){.pickdays{gap:3px}.pickdays button{font-size:.74rem}.entryLine .act{gap:.4rem}.entryLine>.entryName{flex-basis:100%}.saveActions button{font-size:.88rem}.field select{padding-inline:.4rem}.sheet,.slot,.group{padding:.68rem}.pair{grid-template-columns:4.7rem minmax(0,1fr)}}
+  __NBX_STYLE__
+  </style>
+</head>
+<body>
+  <header id="masthead">
+    <div class="wrap">
+      <div class="studioLine">
+        <div id="brand" tabindex="-1"><span class="stripes" aria-hidden="true"></span>NostalgiaBox <i>Studio</i></div>
+        <div class="studioTools">
+          <span id="playerStatus" class="kicker" data-i18n>Accès local</span>
+          <select id="uiLocale" aria-label="Langue de l’interface" autocomplete="off"><option value="fr" lang="fr">Français</option><option value="en" lang="en">English</option></select>
+          <button type="button" id="logout" hidden data-i18n>Déconnexion</button>
+        </div>
+      </div>
+      <nav id="quick" aria-label="Accès rapide" hidden>
+        <button type="button" data-shortcut="menus" id="menusTab" aria-controls="directory" data-i18n>Menus</button>
+        <button type="button" data-shortcut="access" data-i18n>Connexion</button>
+        <button type="button" data-shortcut="infra" data-i18n>Touches IR</button>
+        <button type="button" data-shortcut="storage" data-i18n>Stockage</button>
+        <button type="button" data-shortcut="updates" data-i18n>Versions</button>
+        <button type="button" data-shortcut="catalogue" data-i18n>Catalogue</button>
+        <button type="button" data-shortcut="remote" data-i18n>Direct</button>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap" id="box">
+    <section id="entry" aria-labelledby="welcome">
+      <h1 id="welcome" data-i18n>Accéder au Studio</h1>
+      <form id="pairForm" class="indexCard" method="post" autocomplete="off">
+        <h2 data-i18n>Associer ce navigateur</h2>
+        <p data-i18n>Sur la TV, fermez les menus et appuyez sur OK pendant la lecture. Choisissez Télécommande ou Administration avec ↑ ↓ ou P+ / P−, puis validez avec OK.</p>
+        <label><span data-i18n>Nom du navigateur</span>
+          <input id="pairName" maxlength="40" placeholder="Ex. : Tablette du salon" autocomplete="off" required disabled>
+        </label>
+        <label><span data-i18n>Code à 6 chiffres affiché sur la TV</span>
+          <input id="pairCode" type="password" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" enterkeyhint="go" required disabled>
+        </label>
+        <p class="small" data-i18n>Code à usage unique, valable 2 minutes ou 5 erreurs. Ce navigateur restera connecté 90 jours, sauf déconnexion ou révocation.</p>
+        <button class="primary" id="pairSubmit" type="submit" disabled data-i18n>Associer</button>
+        <p class="small" data-i18n>Accès perdu ? Dans ce même menu TV, vous pouvez révoquer tous les navigateurs, puis en associer un nouveau.</p>
+      </form>
+      <p class="notice" role="alert" id="loginError"></p>
+      <form id="login" method="post" autocomplete="off">
+        <label for="key"><span data-i18n>Clé d’accès</span>
+          <input id="key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"
+                 autocorrect="off" enterkeyhint="go" aria-describedby="privacy" required disabled>
+        </label>
+        <button id="connect" type="submit" disabled>
+          <span id="connectLabel" data-i18n>Se connecter</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+        </button>
+        <p class="small" id="privacy" data-i18n>La clé reste en mémoire dans cet onglet. Elle est effacée à la déconnexion ou au rechargement.</p>
+      </form>
+      <noscript>Activez JavaScript pour utiliser la télécommande.</noscript>
+    </section>
+    <section id="console" aria-labelledby="brand" hidden>
+      <div id="indexIntro">
+        <p class="kicker" data-i18n>Plan des réglages</p>
+        <h1 id="indexHeading" data-i18n>Où trouver chaque réglage ?</h1>
+        <p class="hint" data-i18n>Choisissez une page ou ouvrez directement un réglage. Les valeurs tiennent compte de vos modifications en cours.</p>
+      </div>
+      <nav id="navigation" aria-label="Navigation du Studio">
+        <div class="jump">
+          <input type="search" id="jump" autocomplete="off" aria-label="Rechercher un réglage" placeholder="Ex. sous-titres, cache, touches, volume…" aria-controls="directory matches">
+          <span id="count" role="status"></span>
+          <div id="matches" class="stack" hidden></div>
+        </div>
+        <div id="filters" role="group" aria-label="Filtrer par rubrique">
+          <button type="button" id="allGroups" data-i18n>Tout</button>
+          <button type="button" data-group="live" data-i18n>Direct</button>
+          <button type="button" data-group="shows" data-i18n>Programmes</button>
+          <button type="button" data-group="media" data-i18n>Médiathèque</button>
+          <button type="button" data-group="player" data-i18n>Lecteur</button>
+          <button type="button" data-group="system" data-i18n>Système</button>
+        </div>
+        <div class="destinations" id="destinations">
+          <button type="button" data-family="live" data-view="remote" id="remoteTab" aria-controls="remote" hidden data-i18n>Zapper</button>
+          <button type="button" data-family="shows" data-view="programmes" id="programmesTab" aria-controls="programmes" hidden data-i18n>Chaînes</button>
+          <button type="button" data-family="shows" data-view="schedule" id="scheduleTab" aria-controls="schedule" hidden data-i18n>Horaires</button>
+          <button type="button" data-family="media" data-view="catalogue" id="catalogueTab" aria-controls="catalogue" hidden data-i18n>Catalogue</button>
+          <button type="button" data-family="media" data-view="analysis" id="analysisTab" aria-controls="analysis" hidden data-i18n>Analyse</button>
+          <button type="button" data-family="media" data-view="storage" id="storageTab" aria-controls="storage" hidden data-i18n>Stockage</button>
+          <button type="button" data-family="player" data-view="playback" id="playbackTab" aria-controls="playback" hidden data-i18n>Lecture</button>
+          <button type="button" data-family="player" data-view="soundtrack" id="soundtrackTab" aria-controls="soundtrack" hidden data-i18n>Son et sous-titres</button>
+          <button type="button" data-family="player" data-view="image" id="imageTab" aria-controls="image" hidden data-i18n>Image</button>
+          <button type="button" data-family="player" data-view="display" id="displayTab" aria-controls="display" hidden data-i18n>Affichage TV</button>
+          <button type="button" data-family="player" data-view="infra" id="infraTab" aria-controls="infra" hidden data-i18n>Télécommande</button>
+          <button type="button" data-family="player" data-view="sleep" id="sleepTab" aria-controls="sleep" hidden data-i18n>Veille</button>
+          <button type="button" data-family="system" data-view="access" id="accessTab" aria-controls="access" hidden data-i18n>Accès</button>
+          <button type="button" data-family="system" data-view="integrations" id="integrationsTab" aria-controls="integrations" hidden data-i18n>Intégrations</button>
+          <button type="button" data-family="system" data-view="updates" id="updatesTab" aria-controls="updates" hidden data-i18n>Mises à jour</button>
+          <button type="button" data-family="system" data-view="information" id="informationTab" aria-controls="information" hidden data-i18n>Diagnostic</button>
+          <button type="button" data-family="system" data-view="backups" id="backupsTab" aria-controls="backups" hidden data-i18n>Sauvegardes</button>
+        </div>
+      </nav>
+      <p class="hint" role="status" id="pendingSummary" hidden></p>
+      <p class="notice" role="alert" id="networkError"></p>
+      <p class="subtitle" role="status" id="maintenanceMsg" hidden></p>
+      <section id="directory" aria-labelledby="indexHeading" hidden></section>
+      <section id="remote" aria-label="Télécommande">
+        <div class="deck">
+          <div class="bezel">
+            <div class="glass screen" id="screen" role="status" aria-atomic="true">
+              <div class="row label">
+                <span id="status"></span>
+                <span id="sound"></span>
+              </div>
+              <div class="tuning">
+                <span id="number"></span>
+                <h2 id="station" dir="auto"></h2>
+              </div>
+            </div>
+          </div>
+          <p class="notice" role="alert" id="commandError"></p>
+          <div class="functions">
+            <button type="button" id="standby" aria-pressed="false" aria-label="Veille">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/></svg>
+              <span id="standbyLabel" data-i18n>Veille</span>
+            </button>
+            <button type="button" id="mute" aria-pressed="false" aria-label="Mode muet">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Zm13 1 5 5m0-5-5 5"/></svg>
+              <span id="muteLabel" data-i18n>Muet</span>
+            </button>
+            <button type="button" id="info" aria-label="Infos à l’écran">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M11 11h1v5m-1 0h3m-2-9v.4"/></svg>
+              <span data-i18n>Infos TV</span>
+            </button>
+          </div>
+          <div class="volume">
+            <div class="row">
+              <label class="label" for="volume" data-i18n>Volume</label>
+              <output id="level" for="volume"></output>
+            </div>
+            <input id="volume" type="range" min="0" max="100" step="1">
+          </div>
+          <div class="rocker">
+            <button class="primary" type="button" id="down" aria-label="P − : chaîne précédente">P −</button>
+            <button type="button" id="last" aria-label="Retour à la dernière chaîne">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5-6 6 6 6M3 11h12a6 6 0 0 1 6 6v2"/></svg>
+              <span data-i18n>Retour</span>
+            </button>
+            <button class="primary" type="button" id="up" aria-label="P + : chaîne suivante">P +</button>
+          </div>
+        </div>
+        <section class="lineup" aria-labelledby="lineupTitle">
+          <div class="row">
+            <h2 id="lineupTitle" data-i18n>Chaînes</h2>
+            <span class="grille" aria-hidden="true"></span>
+          </div>
+          <div id="channels"></div>
+          <p id="noChannels" class="small" hidden data-i18n>Aucune chaîne disponible.</p>
+        </section>
+        <div class="stack remotePlus" id="remotePlus"></div>
+      </section>
+      <section id="access" class="stack" aria-labelledby="accessTab" hidden>
+        <p class="kicker" data-i18n>Système / Accès</p>
+        <h2 data-i18n>Accès au Studio</h2>
+        <div class="split">
+          <div class="stack sessionTV">
+            <span class="kicker" data-i18n>01 · Lecteur</span>
+            <h3 data-i18n>État de la TV</h3>
+            <b id="tvStatus"></b>
+            <span id="tvSound"></span>
+          </div>
+          <div class="stack indexCard">
+            <h3 data-i18n>02 · Navigateur</h3>
+            <strong data-i18n>Accès administrateur</strong>
+            <p id="keyNote" data-i18n>La clé reste dans cet onglet. Pour changer de clé, déconnectez-vous.</p>
+            <p id="browserNote" data-i18n>Fermer cette session révoque l’accès de ce navigateur.</p>
+            <button type="button" class="primary" id="endSession" data-i18n>Fermer cette session</button>
+          </div>
+        </div>
+        <div class="row">
+          <h3 data-i18n>Navigateurs associés</h3>
+          <button type="button" id="reloadSessions" data-i18n>Actualiser</button>
+        </div>
+        <div id="sessionsList" class="stack" aria-live="polite"></div>
+        <p class="accessNote" data-i18n>Pour récupérer l’accès, appuyez sur OK pendant la lecture sur la TV. Choisissez « Révoquer tous les navigateurs », confirmez, puis associez un navigateur en Administration. Les clés restent valides.</p>
+        <p class="accessNote" data-i18n>La clé de pilotage permet de contrôler la lecture, sans accès aux réglages ni à la maintenance.</p>
+      </section>
+      <section id="infra" class="stack" aria-labelledby="infraTab" hidden><div class="stack" id="infraContent"></div></section>
+      <section id="storage" class="stack" aria-labelledby="storageTab" hidden><div class="stack" id="storageContent"></div></section>
+      <section id="updates" class="stack" aria-labelledby="updatesTab" hidden><div class="stack" id="updatesContent"></div><div id="updatesShot"></div></section>
+      <section id="information" aria-labelledby="informationTab" class="stack" hidden></section>
+      <section id="editor" aria-label="Édition des réglages" hidden>
+        <fieldset id="editFields">
+          <section id="programmes" class="stack" aria-labelledby="programmesTab" hidden></section>
+          <section id="schedule" class="stack" aria-labelledby="scheduleTab" hidden></section>
+          <section id="catalogue" class="stack" aria-labelledby="catalogueTab" hidden></section>
+          <section id="analysis" class="stack" aria-labelledby="analysisTab" hidden></section>
+          <section id="playback" class="stack" aria-labelledby="playbackTab" hidden></section>
+          <section id="soundtrack" class="stack" aria-labelledby="soundtrackTab" hidden></section>
+          <section id="image" class="stack" aria-labelledby="imageTab" hidden></section>
+          <section id="display" class="stack" aria-labelledby="displayTab" hidden></section>
+          <section id="sleep" class="stack" aria-labelledby="sleepTab" hidden></section>
+          <section id="integrations" class="stack" aria-labelledby="integrationsTab" hidden></section>
+          <section id="backups" class="stack" aria-labelledby="backupsTab" hidden></section>
+        </fieldset>
+        <section id="featuresContent" class="stack" hidden></section>
+        <div class="saveBar">
+          <p role="alert" class="notice" id="editError"></p>
+          <div><p role="status" id="editStatus"></p><span id="savedRev" class="hint"></span></div>
+          <div class="saveActions">
+            <button type="button" id="reload" data-i18n>Recharger le brouillon</button>
+            <button type="button" class="primary" id="save" disabled data-i18n>Enregistrer le brouillon</button>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+  <script>
+__NBX_MAINTENANCE__
+</script>
+  <script>
+(() => {
+'use strict';
+__NBX_LOCALE__
+const $=id=>document.getElementById(id), E=(tag,c='',text)=>{const el=document.createElement(tag);if(c)el.className=c;if(text!==undefined)el.textContent=text;return el},
+ put=(node,...els)=>{node.append(...els.filter(e=>e!=null));return node}, block=(c,...els)=>put(E('div',c),...els), text=(id,value)=>{$(id).textContent=value??''},
+ btn=(title,fn,cls='',id='')=>{let b=E('button',cls,title);b.type='button'; if(id)b.id=id;b.addEventListener('click',fn);return b},
+ hint=t=>E('p','hint',t), note=t=>E('p','subtitle',t), heading=(h,t)=>block('stack',E('h2','',h),note(t)),sheet=(title,...children)=>block('sheet',E('h3','',title),...children),
+ label=(title,el,info)=>put(E('label','field'),E('span','labelText',title),el,info?hint(info):null), clone=x=>JSON.parse(JSON.stringify(x)),
+ pad=n=>String(n).padStart(2,'0'),channelLabel=c=>pad(c.number)+' · '+c.name,
+ clock=seconds=>Number.isFinite(seconds)?[Math.floor(seconds/3600),Math.floor(seconds/60)%60,Math.floor(seconds)%60].map(pad).join(':'):'—',
+ withUnit=(n,u)=>Number.isFinite(n)?n.toLocaleString(locale)+' '+u:'—',
+ words=()=>({waiting:t('Chargement'),playing:t('En lecture'),switching:t('Changement'),standby:t('En veille')});
+__NBX_NAVIGATION__
+let serial=0,cataloguePending=false,key='',epoch=0,state=null,view='remote',data=null,draft=null,focusIndex=0,dirty=false,stale=false,locked=false,timer,scanTimer,loading=false,refreshing=false,sliding=false,frame=0,lastPaint='',actionPending=false;
+const pending=new Set();
+function input(type,id,val,fn,attrs={}){const el=E('input');el.type=type;if(id)el.id=id;Object.assign(el,attrs);el.value=val??'';el.addEventListener('input',()=>fn(el.value,el));return el}
+function pick(id,val,choices,fn){const el=E('select');if(id)el.id=id; for(const [v,t] of choices)el.add(new Option(t,String(v)));el.value=val==null?'':String(val);el.addEventListener('change',()=>fn(el.value));return el}
+function flag(name,val,fn,id='',detail=''){let el=E('input');el.type='checkbox';el.checked=val;if(id)el.id=id;el.addEventListener('change',()=>fn(el.checked));return put(E('label','flag'),el,put(E('span','',name),detail?hint(detail):null))}
+async function api(route,body){
+  const session=epoch,ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),8500);pending.add(ctrl);
+  try{
+    const browser=route==='pair'||route==='session'||!!key.id;
+    const headers=browser?{'X-NBX-Studio':key.id||route}:{'Authorization':'Bearer '+key};
+    if(body!==undefined)headers['Content-Type']='application/json';
+    const res=await fetch('/api/'+route,{method:body===undefined?'GET':'POST',credentials:browser?'same-origin':'omit',cache:'no-store',redirect:'error',referrerPolicy:'same-origin',signal:ctrl.signal,headers,body:body===undefined?undefined:JSON.stringify(body)});
+    const obj=await res.json(); if(session!==epoch)throw {obsolete:true};
+    if(route==='pair'&&!res.ok){
+      const reason={401:t('Code incorrect ou expiré. Vérifiez le code sur la TV.'),429:t('Trop de tentatives. Patientez une minute.'),409:t('Limite atteinte. Révoquez un navigateur avant de recommencer.')};
+      if(reason[res.status])throw Object.assign(new Error(reason[res.status]),{status:res.status});
+    }
+    if(res.status===401){leave(browser?t('Session expirée ou révoquée. Associez de nouveau ce navigateur.'):t('Clé refusée. Vérifiez la clé d’accès.'));throw {obsolete:true}}
+    if(!res.ok){const msg={400:t('Vérifiez les valeurs du formulaire.'),403:t('Cette page nécessite la clé d’administration. La clé de pilotage donne uniquement accès à la télécommande.'),409:t('La configuration a changé ou un changement de chaîne est en cours.'),413:t('Sélection trop volumineuse. Réduisez le nombre d’épisodes.'),503:t('Lecteur indisponible. Réessayez après avoir vérifié son état.')};throw Object.assign(new Error((apiError(obj.error))||msg[res.status]||t('Opération impossible.')),{status:res.status})}
+    return obj;
+  }catch(e){if(epoch!==session)throw {obsolete:true};if(e.status)throw e;throw new Error(t('Connexion interrompue. Vérifiez la box puis rechargez les données avant de recommencer.'))}
+  finally{clearTimeout(timeout);pending.delete(ctrl)}
+}
+function leave(message=''){
+  $('mediaDialog')?.close();
+  stopExtensions();resetNavigation();text('maintenanceMsg','');++epoch;for(const c of pending)c.abort();clearTimeout(timer);clearTimeout(scanTimer);cancelAnimationFrame(frame);
+  key='';state=draft=data=null;focusIndex=0;locked=dirty=stale=loading=refreshing=sliding=actionPending=false;view='remote';lastPaint='';
+  cataloguePending=false;for(const id of ['channels','networkError','editError','editStatus','savedRev','number','station','sound','status','tvStatus','tvSound','commandError','level','information',...editorPages])$(id).replaceChildren();
+  $('sessionsList').replaceChildren();$('pairForm').reset();$('key').value='';$('volume').value='0';resetDirectory();
+  $('console').hidden=true;$('entry').hidden=false;text('loginError',message);entryBusy(location.protocol!=='https:');
+}
+function accept(s){
+  if(!s||!Array.isArray(s.channels)||!Number.isInteger(s.revision)||!Object.hasOwn(words(),s.status)) throw new Error(t('État du lecteur incomplet.'));
+  const wasIdle=state?.standby;state=s;text('playerStatus',words()[s.status]);const current=s.channels.find(c=>c.number===s.channel);
+  text('tvStatus',words()[s.status]);text('tvSound',s.standby?t('Réveil depuis la télécommande'):s.muted?t('Muet'):t('Volume')+' · '+s.volume+' %');
+  text('number',pad(s.channel));text('status',words()[s.status]);text('station',current?.name||t('Sans chaîne'));text('sound',s.muted?t('Muet'):s.volume+' %');
+  $('screen').classList.toggle('idle',s.standby);text('standbyLabel',s.standby?t('Réveiller'):t('Veille'));$('standby').setAttribute('aria-label',$('standbyLabel').textContent);text('muteLabel',s.muted?t('Rétablir'):t('Muet'));
+  for(const [id,v] of [['standby',s.standby],['mute',s.muted]])$(id).setAttribute('aria-pressed',String(v));
+  if(!sliding){$('volume').value=s.volume;text('level',s.volume+' %')}
+  const signature=JSON.stringify(s.channels);
+  if(lastPaint!==signature){lastPaint=signature;$('channels').replaceChildren(...s.channels.map(c=>{const b=btn('',()=>command('channel',c.number));b.dataset.number=c.number;return put(b,E('span','digit',pad(c.number)),E('bdi','',c.name))}))}
+  $('noChannels').hidden=!!s.channels.length;
+  for(const b of $('channels').children)b.setAttribute('aria-pressed',String(+b.dataset.number===s.channel));
+  if(wasIdle!==s.standby&&$('readHint'))text('readHint',s.standby?t('Lecture directe indisponible en veille.'):'');
+  if(data&&s.revision!==data.revision&&!locked){if(dirty){stale=true;text('editError',t('Cette configuration a changé ailleurs. Rechargez-la pour repartir de la version enregistrée.'))}else if(!editorPages.includes(view)&&view!=='menus'){data=draft=null;cataloguePending=false}else{loadEditor()}}
+  controls();
+}
+function controls(){
+  for(const el of $('remote').querySelectorAll('button,input'))el.disabled=actionPending||(!state||state.standby)&&el.id!=='standby';
+  $('save').disabled=featureBusy||(!dirty&&!cataloguePending)||stale||locked||loading||!draft;$('reload').disabled=featureBusy||locked||loading;
+  $('editFields').disabled=featureBusy||locked||loading||!draft;
+  if($('featureFields'))$('featureFields').disabled=featureBusy||locked||featureLoading;
+  syncNavigation();
+  if($('restore'))$('restore').disabled=!data?.previous||dirty||cataloguePending||locked||stale;
+  $('logout').disabled=locked||featureBusy;
+  if($('rescan'))$('rescan').disabled=!!data?.scanning||dirty||locked;
+  for(const button of document.querySelectorAll('[data-play]'))button.disabled=!!state?.standby||dirty||actionPending;
+  $('savedRev').dataset.rev=data?.revision??'';
+  text('savedRev',data?t('Configuration n° {rev}',{rev:data.revision})+' · '+(draftScope()||t('Enregistrée sur le lecteur')):'');
+}
+function change(){
+ dirty=dirtyPages().length>0;
+ if(!stale)text('editError','');
+ text('editStatus',dirty?t('Modifications non enregistrées'):'');controls();
+}
+async function command(action,value){
+  if(actionPending||!key)return;serial++;actionPending=true;controls();text('commandError','');
+  try{const r=await api('command',value==null?{action}:{action,value});accept(r)}catch(e){if(!e.obsolete)text('commandError',e.message)}finally{sliding=false;actionPending=false;if(state){accept(state);schedule()}}
+}
+function schedule(){clearTimeout(timer); if(key&&!document.hidden)timer=setTimeout(refresh,5000)}
+async function refresh(){
+  if(!state||locked||actionPending||loading||refreshing||document.hidden){schedule();return}
+  refreshing=true;const stamp=serial,info=view==='information';
+  try{const val=await api(info?'information':'state');if(stamp===serial&&!actionPending&&!locked&&!loading&&info===(view==='information')){accept(val);if(info)drawInfo(val);text('networkError','')}}catch(e){if(!e.obsolete)text('networkError',e.message)}finally{refreshing=false;schedule()}
+}
+function openView(name){
+  if((name!=='menus'&&!pages.includes(name))||!key||locked||featureBusy||(!studioAccess&&name!=='remote'))return;
+  if(view==='infra'&&name!==view)cancelLearn();
+  resetNavigation();view=name;text('networkError','');
+  if(view!=='menus')$('directory').replaceChildren();
+  for(const id of editorPages)if(id!==view)$(id).replaceChildren();
+  for(const k of pages)$(k).hidden=k!==name;
+  $('maintenanceMsg').hidden=!['updates','storage'].includes(name);
+  if(studioAccess&&(name==='updates'||name==='remote'))$(name==='updates'?'updatesShot':'remoteShot').append($('shotPanel'));
+  $('editor').hidden=!editorPages.includes(name);controls();
+  if(['infra','storage','updates'].includes(name))showExtra(name);
+  if(name==='access')listSessions();
+  showFeatures();
+  if(name==='information'){if(!$('information').children.length)$('information').append(note(t('Lecture de l’état de la box…')));refresh()}
+  if(name==='menus'){drawDirectory();if(!draft)loadEditor()}
+  else if(editorPages.includes(name)){if(!draft)loadEditor();else drawEditor()}
+  window.scrollTo(0,0);
+}
+function ingest(result){
+  data=result;draft=clone({channels:data.channels,options:data.options,schedule:data.schedule,revision:data.revision});
+  focusIndex=Math.max(0,Math.min(focusIndex,draft.channels.length-1));cataloguePending=dirty=stale=false;
+  text('editStatus','');text('editError','');if(view==='menus')drawDirectory();else drawEditor();controls();
+}
+async function loadEditor(){
+  if(loading||locked)return;loading=true;controls();text('editError','');text('editStatus',t('Chargement du catalogue…'));
+  try{const result=await api('studio');ingest(result);if(result.scanning)watchScan()}
+  catch(e){if(!e.obsolete){text('editStatus','');if(e.status===403){openView('remote');text('networkError',e.message)}else if(view==='menus')directoryError(e.message);else text('editError',e.message)}}
+  finally{loading=false;controls();focusSetting()}
+}
+function drawEditor(){
+ if(!draft||!editorPages.includes(view))return;
+ if(['programmes','schedule'].includes(view))drawPrograms();
+ else if(view==='image')drawImage();
+ else if(view==='catalogue')drawCatalogue();
+ else drawSettings();
+ controls();focusSetting();
+}
+function validation(){
+  const nums=draft.channels.map(c=>c.number),opt=draft.options;
+  if(new Set(nums).size!==nums.length)return t('Deux chaînes portent le même numéro.');
+  for(const c of draft.channels){if(!Number.isInteger(c.number)||c.number<0||c.number>999||!c.name.trim()||/[{}\\]/u.test(c.name))return t('Programmes : vérifiez les noms et les numéros des chaînes.'); if(!files(c).length)return t('Chaîne {number} : choisissez un dossier contenant des vidéos.',{number:c.number})}
+  if(Object.keys(opt).some(k=>!['start_channel','shuffle_seed'].includes(k)&&opt[k]==null))return t('Réglages : renseignez les valeurs numériques manquantes.');
+  if(!opt.video_extensions.length)return t('Analyse : sélectionnez au moins un format vidéo.');
+  if(opt.start_offset_min>opt.start_offset_max)return t('Lecture : le décalage minimum dépasse le maximum.');
+  const taken=new Set();for(const r of draft.schedule){if(!r.time||!r.days.length||!nums.includes(r.channel))return t('Horaires : sélectionnez une heure, une chaîne et au moins un jour.');for(const d of r.days){const key=d+':'+r.time;if(taken.has(key))return t('Horaires : deux programmes sont prévus le même jour à ')+r.time+'.';taken.add(key)}}
+  return '';
+}
+async function save(restore=false){
+  if(!draft||locked||loading)return;
+  if(restore){
+    if(stale||dirty||cataloguePending||!data.previous)return;
+    if(!confirm(t('Remplacer les réglages, chaînes et horaires par la configuration précédente ?')+' '+t('Le programme en cours peut changer.')))return;
+  }
+  else{const invalid=validation();if(invalid){text('editError',invalid);return}
+    const warning=!state.standby&&(cataloguePending||JSON.stringify(data.channels)!==JSON.stringify(draft.channels));
+    if(!confirm(t('Enregistrer le brouillon : {pages} ?',{pages:draftScope()})+(warning?' '+t('Le programme en cours peut changer.'):'')+(featureDirty()?' '+t('Les options TV ne seront pas appliquées.') :'')))return}
+  serial++;locked=true;controls();text('editError','');text('editStatus',t('Enregistrement…'));
+  const revision=data.revision;
+  try{
+    const result=await api(restore?'restore':'update',restore?{revision}:draft);
+    const verify=await api('studio');
+    if(result.revision!==revision+1||verify.revision!==result.revision){stale=true;throw new Error(t('Configuration modifiée ailleurs. Rechargez avant de continuer.'))}
+    ingest(verify);text('editStatus',restore?t('Version précédente rétablie.'):t('Modifications enregistrées.'));
+    accept(await api('state'));
+  }catch(e){if(!e.obsolete){text('editStatus','');text('editError',e.message);if(!e.status||e.status===409||e.status>=500){stale=true;text('editStatus',t('Rechargez avant un nouvel enregistrement.'))}}}
+  finally{locked=false;controls();schedule()}
+}
+function watchScan(){clearTimeout(scanTimer);if(!key)return;scanTimer=setTimeout(async()=>{
+  try{const result=await api('studio');if(!data)return;
+    if(result.scanning){watchScan();return}
+    if(dirty||locked||$('mediaDialog')||result.revision!==data.revision){data.scanning=false;controls();text('editStatus',t('Catalogue mis à jour. Rechargez pour voir les nouveautés.'));return}
+    ingest(result);text('editStatus',result.scan_error?t('Partage indisponible. Dernier catalogue conservé.'):t('Catalogue actualisé. Enregistrez pour appliquer la nouvelle liste.'));
+    if($('scanNote'))text('scanNote',result.scan_error?t('Échec de la recherche.'):t('Catalogue actualisé.'));if(!result.scan_error){cataloguePending=true;controls()}
+  }catch(e){if(!e.obsolete){if(data)data.scanning=false;controls();text('editError',e.message)}}
+},900)}
+async function rescan(){if(dirty||data.scanning)return;data.scanning=true;controls();text('scanNote',t('Recherche de vidéos…'));try{await api('rescan',{});watchScan()}catch(e){if(!e.obsolete){data.scanning=false;controls();text('editError',e.message)}}}
+__NBX_CONTROLS__
+async function play(c,e){if(actionPending||state.standby||dirty||!confirm(t('Lire « {title} » sur la TV dès maintenant ?',{title:e.title})))return;serial++;actionPending=true;controls();try{accept(await api('episode',{channel:c.number,episode:e.id}));text('editStatus',t('Lecture lancée : ')+e.title)}catch(ex){if(!ex.obsolete)text('editError',ex.message)}finally{actionPending=false;controls()}}
+
+function drawPrograms(){
+ const root=$(view),chs=draft.channels,opts=draft.options,sch=draft.schedule,folders=Object.keys(data.library);
+ root.replaceChildren(E('h2','',pageName(view)));
+ if(data.scan_error||data.missing?.length)root.append(E('p','notice',data.scan_error?t('Médiathèque indisponible. Vérifiez le partage et actualisez les dossiers.'):t('Certains dossiers ou épisodes sont absents sur les chaînes : ')+data.missing.join(', ')+t('. Actualisez les dossiers ou corrigez la sélection.')));
+ if(view==='schedule'){drawTimes(root);return}
+ const c=chs[focusIndex];
+ const picker=pick('chSelect',focusIndex,chs.map((c,i)=>[i,channelLabel(c)]),v=>{focusIndex=+v;drawPrograms()});
+ const fresh=btn(t('+ Chaîne'),()=>{
+   const folder=folders.find(f=>!chs.some(x=>x.folder===f)&&data.library[f].length)||c.folder;
+   let number=1;while(chs.some(x=>x.number===number))number++;
+   focusIndex=chs.length;chs.push({number,name:t('Chaîne ')+number,folder,shuffle:false,selection:[],exclude:[],exclude_seasons:[]});change();drawPrograms();$('chName').select()
+ },'primary','newStation');fresh.disabled=chs.length>=32||!folders.length;
+ const drop=btn(t('Retirer la chaîne'),()=>{
+   if(!confirm(t('Retirer « {name} » et ses horaires ? Les fichiers resteront dans le dossier.',{name:c.name})))return;
+   chs.splice(focusIndex,1);draft.schedule=sch.filter(s=>s.channel!==c.number);
+   if(opts.start_channel===c.number)opts.start_channel=null;focusIndex=0;change();drawPrograms()
+ },'danger');drop.disabled=chs.length<=1;
+ const n=input('number','chNumber',c.number,()=>{change()},{min:0,max:999,step:1,required:true});
+ n.addEventListener('change',()=>{
+   const num=n.valueAsNumber;
+   if(!Number.isInteger(num)||num>999||num<0||chs.some(x=>x!==c&&x.number===num)){
+     n.value=c.number;change();text('editError',t('Numéro indisponible. Le numéro précédent a été conservé.'));return
+   }
+   for(const slot of sch)if(slot.channel===c.number)slot.channel=num;
+   if(opts.start_channel===c.number)opts.start_channel=num;
+   c.number=num;picker.options[focusIndex].text=channelLabel(c);change()
+ });
+ const title=input('text','chName',c.name,v=>{c.name=v;picker.options[focusIndex].text=channelLabel(c);change()},{maxLength:36,required:true});
+ const source=folderPicker(c,sch);
+ const filt=put(E('details'),E('summary','',t('Filtres d’exclusion')),block('fields',
+  label(t('Saisons à ignorer'),input('text','seasons',c.exclude_seasons.join(', '),v=>{c.exclude_seasons=v.split(',').map(x=>x.trim()).filter(Boolean).map(Number);change()}),t('Exemple : 1, 3, 5')),
+  label(t('Noms ou motifs à exclure'),input('text','exclusions',c.exclude.join('; '),v=>{c.exclude=v.split(';').map(x=>x.trim()).filter(Boolean);change()}),t('Séparez les motifs par un point-virgule. Exemple : *bonus* ; *bande-annonce*'))));
+ const station=sheet(t('Chaîne'),block('buttons',label(t('À modifier'),picker),fresh),block('pair',label(t('Numéro'),n),label(t('Nom affiché'),title)),source,
+ label(t('Lecture'),pick('chShuffle',c.shuffle?'shuffle':'list',[['list',t('Dans l’ordre')],['shuffle',t('Aléatoire')]],v=>{c.shuffle=v==='shuffle';change();renderLists()})),filt,
+ num('shuffle_seed',0,2147483647,1,t('Laissez vide pour un mélange différent à chaque démarrage.')),block('buttons',btn(t('Analyser les dossiers'),()=>openView('analysis')),drop));
+ const selected=E('div','list'),available=E('div','list'),selectionTitle=E('h3'),counter=hint(''),policy=hint('');selected.id='selection';available.id='episodeList';
+ const videos=files(c),byId=new Map(videos.map(e=>[e.id,e]));
+ const mediaSelect=mediaFilters(videos,()=>{max=45;renderLists()});
+ let max=45;
+ const search=input('search','searchEpisodes','',()=>{max=45;renderLists()},{placeholder:t('Titre, saison, numéro…'),autocomplete:'off'});
+ const reset=btn(t('Utiliser tous les dossiers'),()=>{if(confirm(t('Remplacer la sélection par tous les dossiers ?'))){c.selection=[];change();renderLists()}});
+ function row(ep,index){
+   const actions=block('act');const name=block('entryName',E('bdi','',mediaName(ep)||t('Épisode absent')));
+   if(index>=0)name.prepend(E('small','',pad(index+1)+(ep?.season!=null?t(' · Saison ')+ep.season:'')));
+   if(ep){let playBtn=btn(t('Lire'),()=>play(c,ep));playBtn.dataset.play=ep.id;playBtn.setAttribute('aria-label',t('Lire ')+ep.title);actions.append(playBtn)}
+   if(index>=0){
+     for(const move of [-1,1]){
+       const b=btn(move<0?'↑':'↓',()=>{const j=index+move;[c.selection[index],c.selection[j]]=[c.selection[j],c.selection[index]];change();renderLists();selected.children[j]?.querySelector('button:enabled')?.focus({preventScroll:true})});
+       b.dataset.move=move;b.disabled=index+move<0||index+move>=c.selection.length;b.setAttribute('aria-label',move<0?t('Remonter cet épisode'):t('Descendre cet épisode'));actions.append(b)
+     }
+     actions.append(btn(t('Retirer'),()=>{if(!confirm(t('Retirer cet épisode de la sélection ? Le fichier restera intact.')+(c.selection.length===1?t(' La chaîne utilisera tout le dossier.'):'')))return;c.selection.splice(index,1);change();renderLists()},'danger'))
+   }else{
+     const choose=btn(t('Ajouter'),()=>{c.selection.push(ep.id);change();renderLists()});choose.dataset.choose=ep.id;choose.disabled=c.selection.length>=1000;actions.append(choose)
+   }
+   return block('entryLine',name,actions)
+ }
+ function renderLists(){
+   const sel=c.selection,used=new Set(sel),filter=search.value.toLocaleLowerCase(locale).trim(),matched=videos.filter(e=>!used.has(e.id)&&mediaSelect.test(e)&&mediaText(e).includes(filter));
+   selectionTitle.textContent=sel.length?t('Ma sélection · ')+sel.length:t('Toutes les vidéos · ')+videos.length;
+   policy.textContent=(sel.length?(c.shuffle?t('Ordre aléatoire : choisissez « Dans l’ordre » pour respecter la liste.'):t('Les épisodes sont lus de haut en bas.')):t('Ajoutez un premier épisode pour passer à une sélection manuelle.'))+(dirty?t(' Enregistrez avant de lancer une vidéo.'):'');
+   reset.hidden=!sel.length;selected.replaceChildren(...sel.map((id,i)=>row(byId.get(id),i)));
+   available.replaceChildren(...matched.slice(0,max).map(e=>row(e,-1)));
+   if(matched.length>max)available.append(btn(t('Voir la suite'),()=>{max+=45;renderLists()}));
+   counter.textContent=matched.length?matched.length+t(' vidéo(s) disponibles, avant filtres.'):t('Aucun autre épisode trouvé.');controls()
+ }
+ const readHint=hint(state.standby?t('Lecture directe indisponible en veille.'):'');readHint.id='readHint';const right=block('sheet',selectionTitle,policy,readHint,selected,reset,label(t('Rechercher un épisode'),search),mediaSelect.node,counter,available);
+ root.append(block('split',station,right));root.append(Object.assign(E('div'),{id:'mixPanel'}));syncMix();renderLists()
+}
+function drawTimes(root){
+ const rows=draft.schedule,chs=draft.channels,all=[1,2,3,4,5,6,7],days=[t('Lun'),t('Mar'),t('Mer'),t('Jeu'),t('Ven'),t('Sam'),t('Dim')];
+ const add=btn(t('+ Horaire'),()=>{
+   rows.push({time:'18:00',days:[...all],channel:chs[focusIndex].number,episode:null});change();drawPrograms();root.querySelector('.slot:last-child input')?.focus()
+ },'primary','newTime');add.disabled=rows.length>=96;
+ const group=block('ratios');
+ root.append(block('bar',E('h3','',t('Semaine type')),add),note(t('Heure locale de la box. À l’heure prévue, la box passe sur la chaîne choisie, sauf si elle est en veille. Un épisode précis repart du début.')),group);
+ if(!rows.length)group.append(block('sheet',E('h3','',t('Aucun horaire')),note(t('Ajoutez un rendez-vous, puis choisissez les jours où il se répète.'))));
+ rows.forEach((s,i)=>{
+   const ch=chs.find(c=>c.number===s.channel),allVideos=ch?files(ch):[],episodes=ch?.selection.length?allVideos.filter(e=>ch.selection.includes(e.id)):allVideos;
+   const pickTime=input('time','',s.time,v=>{s.time=v;change()},{step:60,required:true});
+   const station=pick('',s.channel,chs.map(c=>[c.number,channelLabel(c)]),v=>{s.channel=+v;s.episode=null;change();drawPrograms()});
+   const choices=[['',t('Selon la chaîne')],...episodes.map(e=>[e.id,e.title])];if(s.episode&&!episodes.some(e=>e.id===s.episode))choices.push([s.episode,t('Épisode absent · à corriger')]);
+   const ep=pick('',s.episode,choices,v=>{s.episode=v||null;change()});ep.className='pickEpisode';
+   const daysRow=block('pickdays');
+   function paint(){for(const b of daysRow.children)b.setAttribute('aria-pressed',String(s.days.includes(+b.dataset.day)))}
+   for(const d of all){const b=btn(days[d-1],()=>{s.days=s.days.includes(d)?s.days.filter(x=>x!==d):s.days.concat(d);change();paint()});b.dataset.day=d;daysRow.append(b)}paint();
+   const presets=block('chips');for(const [title,values] of [[t('Tous les jours'),all],[t('Semaine'),all.slice(0,5)],[t('Week-end'),[6,7]]])presets.append(btn(title,()=>{s.days=[...values];change();paint()}));
+   group.append(block('slot',block('bar',E('b','',t('HORAIRE ')+pad(i+1)),btn(t('Retirer'),()=>{if(confirm(t('Retirer cet horaire ?'))){rows.splice(i,1);change();drawPrograms()}},'danger')),label(t('À partir de'),pickTime),daysRow,presets,label(t('Chaîne'),station),label(t('Programme'),ep)))
+ });controls()
+}
+function facts(title,rows){const dl=E('dl');for(const [a,b] of rows)dl.append(put(E('div'),E('dt','',a),E('dd','',b??'—')));return sheet(title,dl)}
+function drawInfo(s){
+ const m=s.system||{},c=s.channels.find(v=>v.number===s.channel),now=block('focus',E('span','kicker',words()[s.status]+' · '+(c?channelLabel(c):'')),E('b','',s.standby?t('Lecteur en veille'):s.current||t('En attente d’une vidéo')));
+ if(!s.standby){if(s.duration>0&&s.position!=null){const p=E('progress');p.max=s.duration;p.value=s.position;p.setAttribute('aria-label',t('Progression de la vidéo'));now.append(p)}now.append(hint(clock(s.position)+' / '+clock(s.duration)));if(s.next)now.append(hint(t('Ensuite : ')+s.next))}
+ else now.append(hint(t('Consulter cette page ne réveille pas la TV.')));
+ const info=$('information'),board=block('stats',facts(t('Bibliothèque · {count} vidéos',{count:s.episodes}),s.channels.map(ch=>[channelLabel(ch),ch.count])),facts(t('Lecture'),[
+ [t('Volume'),s.muted?t('Muet'):s.volume+' %'],[t('Définition'),s.width?s.width+' × '+s.height:null],[t('Format'),s.codec],[t('Décodage matériel'),s.decoder],[t('Mémoire tampon'),withUnit(s.buffer,'s')],[t('Images perdues'),s.dropped],[t('Horaires'),s.schedule.length],[t('Révision'),s.revision]]),
+ facts(t('Appareil'),[[t('Modèle détecté'),m.board],[t('Allumé depuis'),clock(m.uptime)],[t('Lecteur actif depuis'),clock(s.elapsed)],[t('Température CPU'),withUnit(m.temperature,'°C')],[t('Charge à 1 min'),m.load],[t('RAM disponible'),m.ram?m.available+' / '+m.ram+t(' Mio'):null],[t('Stockage libre'),m.total?m.free+' / '+m.total+t(' Gio'):null]]),
+ facts(t('Connexions'), [[t('Montage externe'),s.mounted?t('Détecté'):t('Aucun détecté')],[t('Signal Wi-Fi'),withUnit(m.signal,'dBm')],[t('Récepteur infrarouge'),({open:t('Ouvert par le lecteur'),detected:t('Détecté'),absent:t('Non détecté')})[s.flirc]],...Object.entries(s.inputs||{}).map(([k,v])=>[({keyboard:t('Clavier / IR'),cec:'HDMI-CEC',stdin:t('Console')})[k],v?t('Activé'):t('Désactivé')])]),
+ facts(t('Versions'),[['NostalgiaBox',s.version],['Debian',m.debian],['Linux',m.kernel],['Python',s.python],['mpv',s.mpv],['FFmpeg',s.ffmpeg]]));
+ if(!$('infoBody')){const b=block('stack');b.id='infoBody';info.replaceChildren(block('bar',E('h2','',t('Diagnostic')),btn(t('Actualiser'),refresh)),b)}
+ $('infoBody').replaceChildren(now,hint(t('Relevé à {time} • Mise à jour toutes les 5 s sur cette page. « — » : mesure indisponible.',{time:s.clock})),board)
+}
+
+function update(k,v){draft.options[k]=v;change();if(view==='image'){cancelAnimationFrame(frame);frame=requestAnimationFrame(preview)}}
+function toggle(k,help){return flag(settingLabel(k),draft.options[k],v=>update(k,v),k,help)}
+function select(k,choices,detail,parse=v=>v){return label(settingLabel(k),pick(k,draft.options[k],choices,v=>update(k,parse(v))),detail)}
+function num(k,min,max,step=1,info=''){
+ const el=input('number',k,draft.options[k],(v,i)=>{update(k,v===''?null:Number(v));i.setCustomValidity(!i.validity.rangeOverflow&&!i.validity.rangeUnderflow&&!i.validity.stepMismatch?'':t('Valeur hors limites'))},{min,max,step,required:k!=='shuffle_seed'});
+ return label(settingLabel(k),el,info||t('De {min} à {max}',{min,max}))
+}
+function slider(k,min,max,step=.01){
+ const value=E('output');value.htmlFor=k;const ctrl=input('range',k,draft.options[k],v=>{value.textContent=v.replace('.',locale==='fr'?',':'.');update(k,Number(v))},{min,max,step});
+ value.textContent=String(draft.options[k]).replace('.',locale==='fr'?',':'.');return put(E('label','field'),put(E('span','labelText',settingLabel(k)),value),ctrl)
+}
+function color(k){return label(settingLabel(k),input('color',k,draft.options[k],v=>update(k,v)))}
+const colors=['brightness','contrast','saturation','gamma','hue'];
+function mireCanvas(id,description){
+ const c=E('canvas');c.id=id;c.width=512;c.height=288;c.setAttribute('aria-label',description);return c;
+}
+function paintMire(g,o){
+ const {width:w,height:h}=g.canvas;
+ g.clearRect(0,0,w,h);
+ const palette=['#f8f2d9','#e8c34d','#56b7bc','#7cba72','#d77ca1','#d64e35','#315392'];
+ palette.forEach((v,i)=>{g.fillStyle=v;g.fillRect(i*w/7,0,w/7+1,h*.69);g.fillStyle=palette[6-i];g.fillRect(i*w/7,h*.69,w/7+1,h*.08)});
+ for(let i=0;i<10;i++){g.fillStyle=`hsl(0 0% ${i*10}%)`;g.fillRect(i*w/10,h*.77,w/10,h*.23)}
+ g.fillStyle='#132a2e';g.fillRect(w*.17,h*.32,w*.66,h*.32);g.strokeStyle='#fffa';g.lineWidth=2;g.strokeRect(w*.17,h*.32,w*.66,h*.32);
+ g.textAlign='center';g.fillStyle='#fff9e3';g.font='800 32px sans-serif';g.fillText('NostalgiaBox',w*.5,h*.49);g.fillStyle='#ffcd82';g.font='bold 14px monospace';g.fillText(t('M I R E   •   0 1'),w*.5,h*.58);
+ g.textAlign='left';g.font='bold 25px monospace';g.fillStyle=o.ui_color;g.shadowColor=o.ui_color;g.shadowBlur=o.ui_glow?6:0;g.fillText(pad(state.channel),w*.1,h*.2);g.shadowBlur=0;
+}
+function preview(){
+ if(view!=='image'||!draft||!$('picture'))return;
+ const o=draft.options,crt=o.crt_enabled,c=$('picture'),ctx=c.getContext('2d'),w=c.width,h=c.height;
+ const base=E('canvas');base.width=w;base.height=h;const g=base.getContext('2d');
+ paintMire(g,o);
+ const raw=E('canvas');raw.width=w;raw.height=h;const a=raw.getContext('2d');
+ a.filter=`brightness(${1+o.brightness/100}) contrast(${1+o.contrast/100}) saturate(${1+o.saturation/100}) hue-rotate(${o.hue*1.8}deg) blur(${crt?o.crt_blur*1.3:0}px)`;a.drawImage(base,0,0);
+ const pixels=a.getImageData(0,0,w,h).data,out=ctx.createImageData(w,h),p=out.data,r=crt?o.crt_corner_radius:0,shift=crt?Math.round(o.crt_chromatic_aberration*w):0;
+ const gamma=1/Math.pow(2,o.gamma/100),lut=Array.from({length:256},(_,i)=>255*Math.pow(i/255,gamma));
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const j=(y*w+x)*4;p[j+3]=255;
+   const u=(x+.5)/w-.5,v=(y+.5)/h-.5,d=u*u+v*v,t=crt?1+d*o.crt_curvature:1,xx=u*t,yy=v*t;
+   if(Math.hypot(Math.max(0,Math.abs(xx)-.5+r),Math.max(0,Math.abs(yy)-.5+r))>r||o.force_4_3&&Math.abs(xx)>.375)continue;
+   const xi=Math.floor((xx*(o.force_4_3?4/3:1)+.5)*w),yi=Math.floor((yy+.5)*h),factor=crt?(1-1.6*d*o.crt_vignette)*(o.crt_scanlines&&y%3===0?1-o.crt_scanline_intensity:1):1;
+   const grain=crt?o.crt_noise*((Math.imul(x+137*y,1664525)>>>5)%256-128):0;
+   for(let b=0;b<3;b++){const i=4*(yi*w+Math.min(w-1,Math.max(0,xi+(1-b)*shift)))+b,val=lut[pixels[i]];p[j+b]=((val+(crt?o.crt_glow*val*val/255:0))+grain)*factor*(crt&&o.crt_phosphor_mask&&x%3!==b?1-o.crt_phosphor_intensity:1)}
+ }ctx.putImageData(out,0,0);
+}
+function drawImage(){
+ const o=draft.options,canvas=mireCanvas('picture',t('Aperçu approximatif des réglages sur une mire'));
+ const profiles=block('profiles');const kinds={plain:[t('Sans CRT · couleurs d’origine'),{crt_enabled:false}],soft:[t('Tube doux'),{crt_enabled:true,crt_scanlines:true,crt_curvature:.08,crt_corner_radius:.055,crt_vignette:.18,crt_scanline_intensity:.14,crt_glow:.1,crt_blur:.15}],
+ arcade:[t('Arcade'),{crt_enabled:true,crt_scanlines:true,crt_curvature:.19,crt_vignette:.36,crt_scanline_intensity:.38,crt_phosphor_mask:true,crt_phosphor_intensity:.21,saturation:22,contrast:10}],cassette:[t('Cassette VHS'),{crt_enabled:true,crt_scanlines:true,crt_curvature:.06,crt_noise:.065,crt_blur:.5,crt_chromatic_aberration:.004,saturation:-20,brightness:5}]};
+ for(const [name,[title,values]] of Object.entries(kinds)){
+   const b=btn(title,()=>{for(const k in o)if(k.startsWith('crt_')||colors.includes(k))o[k]=data.defaults[k];Object.assign(o,values);change();drawImage();text('editStatus',t('Profil « {title} » à enregistrer',{title}))});b.dataset.look=name;profiles.append(b)
+ }
+ const left=block('stack pinned',block('bezel',canvas),hint(t('Les profils changent les effets et les couleurs, pas le format ni les transitions. La mire est indicative.')),profiles,
+ toggle('force_4_3',t('Conserve les proportions en ajoutant des bandes noires.')),
+  btn(t('Réinitialiser aussi le format et les transitions'),()=>{if(confirm(t('Réinitialiser les effets, les couleurs, le format et les transitions d’Affichage TV ?'))){for(const k in o)if(k.startsWith('crt_')||colors.includes(k)||['force_4_3','transition','transition_duration','bridge_seconds'].includes(k))o[k]=data.defaults[k];change();drawImage()}}));
+ const right=block('stack',sheet(t('Écran cathodique'),toggle('crt_enabled',t('Les réglages du tube restent mémorisés quand il est désactivé.')),
+ slider('crt_curvature',0,.5,.005),slider('crt_corner_radius',0,.3,.005),slider('crt_vignette',0,1),toggle('crt_scanlines'),slider('crt_scanline_intensity',0,1),toggle('crt_phosphor_mask'),slider('crt_phosphor_intensity',0,1),slider('crt_glow',0,.6),slider('crt_blur',0,1),slider('crt_noise',0,.12,.005),slider('crt_chromatic_aberration',0,.01,.001)),
+ sheet(t('Couleurs et lumière'),...colors.map(k=>slider(k,-100,100,1))));
+ $('image').replaceChildren(E('h2','',t('Image et effets')),block('split',left,right));preview()
+}
+function drawSettings(){
+ const root=$(view),o=draft.options,langs=[['fr',t('Français')],['en',t('Anglais')],['de',t('Allemand')],['it',t('Italien')],['es',t('Espagnol')]],
+ playSection=()=>sheet(t('Lecture et démarrage'),select('tune_in',[['resume',t('Reprise par chaîne')],['random',t('Départ décalé')],['broadcast',t('Diffusion continue simulée')]],t('En diffusion continue, la durée des vidéos non lues est estimée.')),
+ select('start_channel',[['',t('Première chaîne')],...draft.channels.map(c=>[c.number,channelLabel(c)])],t('Au prochain démarrage du lecteur.'),v=>v===''?null:+v),toggle('remember_last',t('En mode reprise, priorité à la dernière chaîne mémorisée.')),
+ num('start_offset_min',0,3600,.1),num('start_offset_max',0,3600,.1),hint(t('Ces décalages s’appliquent aux nouveaux épisodes, hors reprise mémorisée et diffusion continue.'))),
+ sound=()=>sheet(t('Son et sous-titres'),num('initial_volume',0,100),num('volume_step',1,100),
+ select('audio_device',data.audio_devices.map((d,i)=>[d,d==='auto'?t('Automatique'):d]),t('Choisissez Automatique en cas de perte du son.')),
+ select('language',[['auto',t('Automatique')],...langs,['ja',t('Japonais')]],t('Au prochain fichier si la piste existe.')),select('subtitles',[['no',t('Désactivés')],['auto',t('Automatiques')],...langs],t('Selon les pistes disponibles.'))),
+ sleep=()=>sheet(t('Télécommande'),toggle('power_off_on_min_volume',t('Via la télécommande, un appui supplémentaire sur volume − à zéro met le lecteur en veille. Une commande d’arrêt système configurée localement reste prioritaire.'))),
+ ui=()=>sheet(t('Affichage sur la TV'),select('ui_font',['VT323','DejaVu Sans','DejaVu Sans Mono','DejaVu Serif'].map(k=>[k,k])),block('ratios',color('ui_color'),color('ui_dim_color')),toggle('ui_glow'),num('channel_bug_seconds',0,60,.1),num('osd_duration',0,60,.1)),
+ perf=()=>sheet(t('Lecture réseau'),num('cache_secs',1,180),num('cache_mib',16,256),toggle('preload',t('En mode reprise uniquement.')),num('watchdog',15,180),num('save_interval',5,120)),
+ library=()=>sheet(t('Médiathèque'),toggle('scan_recursive'),hint(settingLabel('video_extensions')),block('chips',...data.extensions.map(ext=>flag(ext,o.video_extensions.includes(ext),v=>update('video_extensions',v?o.video_extensions.concat(ext):o.video_extensions.filter(x=>x!==ext))))),hint(t('Ces filtres sont communs à toutes les chaînes.')),btn(t('Actualiser les dossiers'),rescan,'','rescan'),Object.assign(hint(data.scanning?t('Recherche en cours…'):t('La recherche ne déplace ni ne supprime les fichiers.')),{id:'scanNote'})),
+ history=()=>sheet(t('Récupération'),note(data.previous?t('Revenir au dernier enregistrement remplace les réglages, chaînes et horaires actuels.'):t('Après le premier enregistrement, la version précédente sera disponible ici.')),btn(t('Restaurer la version précédente'),()=>save(true),'','restore'),hint(t('Les vidéos, les options TV, les touches, les clés d’accès et la maintenance ne sont pas concernées. Enregistrez ou abandonnez d’abord le brouillon.')));
+ const sections={
+  playback:()=>block('split',playSection(),perf()),
+  soundtrack:sound, sleep, backups:history, analysis:library,
+  integrations:()=>note(t('La clé de pilotage se configure sur le lecteur. Ne la communiquez pas au service vocal.')),
+  display:()=>block('split',ui(),sheet(t('Changement de chaîne'),select('transition',[['none',t('Sans effet')],['static',t('Neige')],['glitch',t('Parasites numériques')]]),slider('transition_duration',0,10,.1),slider('bridge_seconds',0,10,.1)))
+ };
+ root.replaceChildren(E('h2','',pageName(view)),sections[view]());
+ if(view==='analysis'){const formats=root.querySelector('.chips');formats.id='formats';formats.tabIndex=-1}
+}
+for(const name of ['up','down','last','mute','info','standby'])$(name).addEventListener('click',()=>command(name));
+$('volume').oninput=e=>{sliding=true;text('level',e.target.value+' %')};$('volume').onchange=e=>{sliding=false;command('volume',+e.target.value)};
+$('volume').onpointercancel=()=>{sliding=false;if(state)accept(state)};
+$('reload').addEventListener('click',()=>{
+ if(!(dirty||cataloguePending)||confirm(t('Abandonner le brouillon : {pages} ?',{pages:draftScope()})))loadEditor();
+});
+$('save').addEventListener('click',()=>save());
+async function signOut(){
+ const changes=pendingText();
+ if(locked||featureBusy||(changes&&!confirm(t('Se déconnecter et abandonner les changements ? {changes}',{changes}))))return;
+ try{if(key.id)await api('logout',{});leave()}
+ catch(e){if(!e.obsolete)text('networkError',t('Déconnexion non confirmée. Réessayez ou révoquez les accès sur la TV.'))}
+}
+$('logout').addEventListener('click',signOut);$('endSession').addEventListener('click',signOut);
+async function listSessions(){
+ const list=$('sessionsList');list.replaceChildren(note(t('Chargement…')));
+ try{
+   const {sessions}=await api('sessions');
+   if(view!=='access')return;
+   const rows=sessions.map(row=>{
+     const self=row.id===key.id, role=row.role==='admin'?t('Administration'):t('Télécommande');
+     const when=new Date(row.last_seen*1000).toLocaleString(locale);
+     const item=block('stack indexCard',E('bdi','',row.name),note(role),hint(t('Dernière connexion : {date}',{date:when})));
+     item.append(self?E('strong','',t('Ce navigateur')):btn(t('Révoquer'),async()=>{
+       if(!confirm(t('Révoquer l’accès de « {name} » ?', {name:row.name})))return;
+       try{await api('revoke',{id:row.id});listSessions()}
+       catch(e){if(!e.obsolete)text('networkError',e.message)}
+     }));
+     return item;
+   });
+   list.replaceChildren(...(rows.length?rows:[note(t('Aucun navigateur associé.'))]));
+ }catch(e){if(!e.obsolete)list.replaceChildren(note(e.message))}
+}
+$('reloadSessions').addEventListener('click',listSessions);
+localeSelect.addEventListener('change',()=>{if(view==='access'&&studioAccess)listSessions()});
+function entryBusy(busy){
+ for(const id of ['pairName','pairCode','pairSubmit','key','connect','uiLocale'])$(id).disabled=busy;
+}
+async function connect(method){
+ if(key||location.protocol!=='https:')return;
+ entryBusy(true);text('loginError','');
+ try{
+   if(method==='key'){
+     key=$('key').value.trim();$('key').value='';if(!key)return;
+     text('connectLabel',t('Connexion…'));
+   }else{
+     const data=method==='pair'?{name:$('pairName').value.trim(),code:$('pairCode').value}:undefined;
+     $('pairCode').value='';
+     const session=await api(method,data);
+     if(!session.id)return;
+     key={id:session.id};$('pairForm').reset();
+   }
+   const s=await api('state');studioAccess=s.studio_access===true;accept(s);
+   $('entry').hidden=true;$('console').hidden=false;$('logout').hidden=false;
+   $('keyNote').hidden=!!key.id;$('browserNote').hidden=!key.id;
+   $('remotePlus').hidden=!studioAccess;if(studioAccess)startExtensions();
+   openView(studioAccess?'menus':'remote');$('brand').focus();schedule();
+ }catch(err){if(!err.obsolete)leave(err.message)}
+ finally{if(!key)entryBusy(false);text('connectLabel',t('Se connecter'))}
+}
+$('login').addEventListener('submit',e=>{e.preventDefault();connect('key')});
+$('pairForm').addEventListener('submit',e=>{e.preventDefault();connect('pair')});
+if(location.protocol==='https:')connect('session');else localOnly();
+function localOnly(){text('loginError',t('Ouvrez Studio en HTTPS. Ne saisissez pas de code ni de clé dans un fichier local.'))}
+document.addEventListener('visibilitychange',()=>{clearTimeout(timer);if(!document.hidden&&key)refresh()});
+window.addEventListener('beforeunload',e=>{if(dirty||cataloguePending||featureDirty()||locked||featureBusy){e.preventDefault();e.returnValue=''}});
+window.addEventListener('pagehide',()=>leave());
+})();
+</script>
+</body>
+</html>

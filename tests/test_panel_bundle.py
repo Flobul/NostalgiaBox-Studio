@@ -1,0 +1,100 @@
+import subprocess, re
+
+
+def test_bundle_is_reproducible_complete_and_parses():
+    import nbxweb
+    bundle=nbxweb.panel()
+    assert nbxweb.panel()==bundle
+    assert b'[truncated]' not in bundle and b'NUC' not in bundle
+    keys=re.findall(rb'data-view="(\w+)"',bundle)
+    assert len(keys)==len(set(keys))==17
+    assert len(set(re.findall(rb'data-group="(\w+)"',bundle)))==5
+    assert b'id="uiLocale"' in bundle and b'Access key' in bundle
+    assert b'unsafe-eval' not in bundle and b'sessionStorage' not in bundle
+    for k in keys:
+        assert bundle.count(b'id="'+k+b'"')==1
+    assert b'initMaintenance' in bundle and b'captureFrame' in bundle
+    assert b'__NBX_' not in bundle
+    import shutil
+    if shutil.which('node'):
+        for script in re.findall(rb'<script>(.*?)</script>',bundle,re.S):
+            subprocess.run(['node','--check'],input=script,check=True)
+
+def test_csp_never_blocks_a_local_script():
+    import nbxweb, hashlib,base64
+    page=nbxweb.panel()
+    for tag in re.findall(rb'<meta http-equiv="Content-Security-Policy"[^>]+>',page):
+        for script in re.findall(rb'<script>(.*?)</script>',page,re.S):
+            assert base64.b64encode(hashlib.sha256(script).digest()) in tag
+
+
+def test_studio_catalog_covers_controls_and_server_validation():
+    import ast
+    import json
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    web = root / 'web'
+    en = json.loads((web / 'studio.en.json').read_text(encoding='utf-8'))
+    en.update(json.loads((web / 'maintenance.en.json').read_text(encoding='utf-8')))
+    files = ('template.html', 'controls.js', 'navigation.js', 'locale.js')
+    source = '\n'.join((web / f).read_text(encoding='utf-8') for f in files)
+    settings = re.findall(r"^  (\w+):'([^']+)'", source.split('const settingNames=')[0], re.M)
+    assert len(set(k for k, label in settings)) == len(settings) == 56
+    expected = {label for k, label in settings}
+    expected.update(re.findall(r"\bt\('([^'\n]*)'", source))
+    expected.update(re.findall(r'data-i18n>([^<>]+)<', source))
+    expected.update(re.findall(r'(?:aria-label|placeholder)="([^"{}]+)"', source.split('<script>')[0]))
+    tree = ast.parse((root / 'nostalgiabox' / 'studio.py').read_text(encoding='utf-8'))
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Call) and getattr(node.func, 'id', None) == 'require'
+                and len(node.args) == 2 and isinstance(node.args[1], ast.Constant)):
+            expected.add(node.args[1].value)
+    assert not expected - en.keys(), sorted(expected - en.keys())
+
+
+def test_localized_api_errors_keep_numbers_and_leave_unknown_details_alone():
+    import shutil
+    import nbxweb
+    if not shutil.which('node'):
+        import pytest
+        pytest.skip('Requires Node.js')
+    page = nbxweb.panel().decode('utf-8')
+    src = page[page.index('const messages='):page.index('// Register only static text')]
+    js = """
+      const document = {getElementById: () => ({})};
+      const assert = require('node:assert/strict');
+    """ + src + """
+      locale = 'en';
+      assert.equal(apiError('Deux programmes se chevauchent à 16:40.'), 'Two programmes overlap at 16:40.');
+      assert.equal(apiError('Chaîne 21 : aucune vidéo après filtrage.'), 'Channel 21: no videos match the filters.');
+      assert.equal(apiError('Valeur hors limites : initial_volume'), 'Value out of range: initial_volume');
+      assert.equal(apiError('Réglage invalide.'), 'Invalid setting.');
+      assert.equal(apiError('Archives / Station 2'), 'Archives / Station 2');
+      assert.equal(apiError('Une opération est déjà en cours.'), 'An operation is already in progress.');
+      assert.equal(apiError('Échec Git (code 128).'), 'Git failed (code 128).');
+      assert.equal(apiError('Simulation APT impossible : délai dépassé, vérifier l’état local.'),
+                   'APT simulation failed: timed out. Check the device locally.');
+      assert.equal(apiError('Archives (code 128).'), 'Archives (code 128).');
+      assert.equal(apiError('Actualiser'), 'Actualiser');
+      locale = 'fr';
+      assert.equal(apiError('Chaîne 21 : aucune vidéo après filtrage.'), 'Chaîne 21 : aucune vidéo après filtrage.');
+    """
+    subprocess.run(['node'], input=js, text=True, check=True)
+
+def test_studio_front_page_is_the_live_directory_not_the_old_remote():
+    import nbxweb
+    bundle = nbxweb.panel().decode()
+    assert 'id="menusTab"' in bundle and 'id="directory"' in bundle
+    assert 'Où trouver chaque réglage ?' in bundle and 'Where can I find each setting?' in bundle
+    assert 'id="brand"' in bundle and 'class="stripes"' in bundle
+    assert set(re.findall(r'data-shortcut="(\w+)"', bundle)) == {
+        'menus', 'remote', 'access', 'infra', 'storage', 'updates', 'catalogue'}
+
+
+def test_studio_text_is_not_specific_to_a_home_automation_system():
+    import nbxweb
+    bundle = nbxweb.panel().decode()
+    assert 'jeedom' not in bundle.casefold()
+    assert 'sinric pro' not in bundle.casefold()
+    assert 'Google Home' not in bundle and 'FLIRC' not in bundle and 'NUC' not in bundle
+    assert 'clé de pilotage' in bundle and 'playback key' in bundle

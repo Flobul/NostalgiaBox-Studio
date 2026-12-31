@@ -1,0 +1,229 @@
+"""Optional Pillow renderer. No player, network, window or writable cache required."""
+
+from __future__ import annotations
+
+import os
+import stat
+from functools import lru_cache
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+from .tv_osd import HEIGHT, WIDTH, Item, Page, clean
+
+_INK = "#0C1628"
+_CARD = "#1B304B"
+_PAPER = "#FFF9E8"
+_MINT = "#70F2C2"
+_GOLD = "#FFDA76"
+_DIM = "#B8CEE4"
+_PALETTES = (
+    ("#284B70", "#376A8A", "#67DCD1"),
+    ("#5B3057", "#834865", "#FF9774"),
+    ("#19505B", "#287178", "#A4DF89"),
+    ("#403D75", "#63599E", "#FFA0AE"),
+    ("#6A3940", "#985745", "#FFBD68"),
+    ("#1D4568", "#2B6187", "#8BAFFF"),
+)
+_TILE = (362, 144)
+_PIXEL_FONT = Path(__file__).parent / "assets" / "fonts" / "VT323-Regular.ttf"
+_FILTER = getattr(Image, "Resampling", Image)
+
+
+@lru_cache(maxsize=32)
+def _font(size, pixel=False):
+    if not pixel or not _PIXEL_FONT.is_file():
+        for face in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                     "/System/Library/Fonts/Supplemental/Arial Bold.ttf"):
+            if Path(face).is_file():
+                return ImageFont.truetype(face, size)
+    return ImageFont.truetype(str(_PIXEL_FONT), size if pixel else round(size * 1.24))
+
+
+def _label(draw, x, y, text, size, color, width, pixel=False):
+    font = _font(size, pixel)
+    text = clean(text)
+    if font.getlength(text) > width:
+        lo, hi = 0, len(text)
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            if font.getlength(text[:mid] + "…") <= width:
+                lo = mid
+            else:
+                hi = mid
+        text = text[:lo] + "…"
+    draw.text((x, y), text, font=font, anchor="lm", fill=color)
+
+
+@lru_cache(maxsize=18)
+def _decode(path, identity):
+    # Cache only the small crop, keyed by file identity, not decoded originals.
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or _identity(st) != identity:
+            return None
+        try:
+            with Image.open(stream, formats=("JPEG", "PNG")) as image:
+                if image.width * image.height > 8_388_608 or max(image.size) > 8192:
+                    return None
+                image.draft("RGB", _TILE)
+                crop = ImageOps.fit(image, _TILE, method=_FILTER.LANCZOS)
+                return crop.convert("RGBA")
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            return None
+
+
+def _identity(st):
+    return st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size
+
+
+def _picture(item, root):
+    if item.poster is not None:
+        try:
+            st = item.poster.lstat()
+            if stat.S_ISREG(st.st_mode) and 0 < st.st_size <= 65536:
+                poster = _decode(item.poster, _identity(st))
+                if poster is not None:
+                    return poster
+        except OSError:
+            pass
+    if root is None:
+        return None
+    # Mixed stations may point into another series. Walk up from the preview,
+    # then try the channel folder. Never read a tile above the library root.
+    for folder in (item.path.parent if item.path else None, item.folder):
+        if folder is None:
+            continue
+        try:
+            folder = folder.resolve()
+        except (RuntimeError, OSError):
+            continue
+        while folder != root and folder.is_relative_to(root):
+            for name in ("tile.jpg", "tile.png"):
+                path = folder / name
+                try:
+                    st = path.lstat()
+                    if stat.S_ISREG(st.st_mode) and 0 < st.st_size <= 8 * 1024**2:
+                        picture = _decode(path, _identity(st))
+                        if picture is not None:
+                            return picture
+                except OSError:
+                    continue
+            folder = folder.parent
+    return None
+
+
+@lru_cache(maxsize=18)
+def _dial(number):
+    # A test-pattern dial gives every station an identity even without artwork.
+    base, stripe, accent = _PALETTES[(number - 1) % len(_PALETTES)]
+    tile = Image.new("RGBA", _TILE, base)
+    d = ImageDraw.Draw(tile)
+    for x in range(-144, 410, 32):
+        d.line((x, 144, x + 120, 0), stripe, 9)
+    for x in (4, 259):
+        for y in range(52, 94, 10):
+            d.line((x, y, x + 99, y), accent, 4)
+    d.ellipse((105, -4, 257, 148), _INK, accent, 5)
+    d.ellipse((115, 6, 247, 138), outline=stripe, width=2)
+    d.text((181, 67), f"{number:02d}", font=_font(105 if number < 100 else 77, True),
+           anchor="mm", fill=_PAPER)
+    return tile
+
+
+def _live(draw, x, y):
+    draw.rounded_rectangle((x, y, x + 124, y + 32), 7, _MINT)
+    draw.ellipse((x + 10, y + 11, x + 20, y + 21), _INK)
+    _label(draw, x + 28, y + 15, "EN COURS", 16, _INK, 94)
+
+
+def _card(image, draw, item: Item, i, focus, root):
+    x, y = 64 + (i % 3) * 390, 125 + (i // 3) * 249
+    draw.rounded_rectangle((x, y, x + 371, y + 231), 13, _GOLD if focus else _CARD)
+    picture = _picture(item, root)
+    tile = picture if picture is not None else _dial(item.number)
+    mask = Image.new("L", _TILE, 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, 361, 143), 9, 255)
+    if picture is not None:
+        # A transparent PNG is a logo, not a cut-out into the playing video.
+        tile = Image.alpha_composite(Image.new("RGBA", _TILE, _INK), picture)
+    image.paste(tile, (x + 5, y + 5), mask)
+    if picture is not None:
+        draw.rounded_rectangle((x + 15, y + 14, x + 88, y + 53), 7, _INK)
+        _label(draw, x + 26, y + 31, f"{item.number:02d}", 38, _PAPER, 58, True)
+    if item.live:
+        _live(draw, x + 231, y + 15)
+    _label(draw, x + 16, y + 174, item.name, 28, _INK if focus else _PAPER, 340)
+    _label(draw, x + 16, y + 206, item.detail, 22, "#373323" if focus else _DIM, 340)
+
+
+def _row(draw, item: Item, i, focus, episodes):
+    top = 125 + i * 81
+    center = top + 35
+    fg, sub = (_INK, "#373323") if focus else (_PAPER, _DIM)
+    draw.rounded_rectangle((64, top, 1216, top + 71), 12, _GOLD if focus else _CARD)
+    _label(draw, 88, center - 2, f"{item.number:02d}", 42, fg if focus else _MINT, 110, True)
+    end = 1054 if item.live else 1192
+    detail_x = 880 if episodes else 538
+    width = (detail_x - 22 if item.detail else end) - 171
+    _label(draw, 171, center, item.name, 28, fg, width)
+    if item.detail:
+        _label(draw, detail_x, center, item.detail, 23 if episodes else 26, sub, end - detail_x)
+    if item.live:
+        _live(draw, 1072, center - 16)
+
+
+def render_page(page: Page, root: Path | None = None):
+    """Return the same 1280×720 RGBA frame used by mpv, also usable on a Mac."""
+    try:
+        root = root.resolve() if root else None
+    except (RuntimeError, OSError):
+        root = None
+    image = Image.new("RGBA", (WIDTH, HEIGHT), _INK)
+    d = ImageDraw.Draw(image)
+    for y in range(0, HEIGHT, 5):
+        d.line((0, y, WIDTH, y), "#101D32")
+    for i, color in enumerate((_GOLD, _MINT, "#80AEFF", "#FF8080")):
+        d.rounded_rectangle((65 + i * 14, 46, 75 + i * 14, 86), 3, color)
+    _label(d, 137, 64, page.heading, 44, _PAPER, 690)
+    _label(d, 864, 63, "NOSTALGIABOX", 36, _MINT, 190, True)
+    d.rounded_rectangle((1061, 44, 1216, 88), 9, _CARD)
+    _label(d, 1083, 64, page.counter, 34, _PAPER, 120, True)
+    for i, item in enumerate(page.items):
+        if page.kind == "art_guide":
+            _card(image, d, item, i, item is page.selected, root)
+        else:
+            _row(d, item, i, item is page.selected, page.kind == "episode_browser")
+    if not page.items:
+        _label(d, 459, 348, "Aucun épisode", 43, _PAPER, 440)
+    d.line((64, 627, 1216, 627), "#314862", 2)
+    selected = page.selected
+    if selected and (selected.summary or selected.following):
+        if selected.summary:
+            _label(d, 65, 645, selected.summary, 19, _PAPER, 1146)
+        if selected.following:
+            _label(d, 65, 671, "À suivre · " + selected.following, 19, _MINT, 1146)
+        _label(d, 65, 699, page.keys, 17, _DIM, 1146)
+        return image
+    _label(d, 65, 662, page.keys, 23, _PAPER, 855)
+    hint = "Flèches : naviguer" if page.kind == "art_guide" else "Gauche / droite : page"
+    _label(d, 934, 662, hint, 21, _MINT, 284)
+    return image
+
+
+def fit_display(image, mpv):
+    """Bitmap overlays take physical OSD pixels (not the ASS canvas size)."""
+    try:
+        dims = mpv.osd_dimensions
+        w, h = int(dims["w"]), int(dims["h"])
+    except (AttributeError, KeyError, TypeError, ValueError):
+        w = int(getattr(mpv, "osd_width", None) or WIDTH)
+        h = int(getattr(mpv, "osd_height", None) or HEIGHT)
+    scale = min(w / WIDTH, h / HEIGHT)
+    size = (round(WIDTH * scale), round(HEIGHT * scale))
+    if min(size) <= 0 or size[0] * size[1] > 3840 * 2160:
+        raise ValueError("Unsupported OSD resolution")
+    if size != image.size:
+        image = image.resize(size, _FILTER.BILINEAR)
+    return image, ((w - size[0]) // 2, (h - size[1]) // 2)

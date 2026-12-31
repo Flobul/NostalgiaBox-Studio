@@ -19,3 +19,14 @@ nostalgiabox/assets/*.mp4
 # OS cruft
 .DS_Store
 Thumbs.db
+!deploy/config.yaml
+*.pem
+*.crt
+*.key
+.env
+voice.env
+settings*.json
+resume.json
+remote.json
+features.json
+*.bundle

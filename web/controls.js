@@ -1,0 +1,362 @@
+// These functions share the authenticated panel session. No credentials in browser storage.
+let extraFeatures=null,learnTimer,learner=0,maintenanceStop=null,featureBusy=false;
+const featureHelp=()=>({
+ art_guide:t('Mosaïque des chaînes. Utilise tile.jpg ou tile.png.'),
+ live_guide:t('Liste des programmes à l’antenne sur chaque chaîne.'),
+ now_next:t('Affiche le programme actuel et le suivant.'),
+ episode_browser:t('Parcourez les chaînes et lancez un épisode avec OK.'),
+ intermissions:t('Un clip local du dossier _breaks entre deux épisodes.'),
+ crt_remote:t('Alternez les profils sans remplacer les réglages enregistrés.'),
+ bedtime:t('Une touche pour préparer la veille, une autre pression pour annuler.'),
+ mixed_channels:t('Ajoute l’assistant de répartition dans Programmes.'),
+ auto_scan:t('Deux scans stables à une minute d’intervalle. Ne change pas les sélections manuelles.'),
+ google_home:t('Connexion sortante facultative. Nécessite le module voix et des clés locales.')
+});
+const featureKeys=Object.keys(featureHelp());
+const actionLabels=()=>({channel_up:t('Chaîne +'),channel_down:t('Chaîne −'),volume_up:t('Volume +'),volume_down:t('Volume −'),mute:t('Son coupé'),enter:t('Valider'),info:t('Informations'),last_channel:t('Chaîne précédente'),power:t('Veille / réveil'),quit:t('Quitter le lecteur'),guide:t('Guide illustré'),live_guide:t('En ce moment'),browse:t('Épisodes'),nav_up:t('Haut'),nav_down:t('Bas'),nav_left:t('Gauche'),nav_right:t('Droite'),back:t('Retour'),crt:t('Profil CRT'),bedtime:t('Coucher'),none:t('Désactiver')});
+const actionLabel=v=>actionLabels()[v]??(t('Chiffre ')+v);
+function report(err,node){if(!err?.obsolete&&key)node.textContent=err?.message||t('Action indisponible.')}
+function startExtensions(){
+ const previous=$('shotPanel')?.querySelector('img.frame');
+ $('shotPanel')?.remove();
+ const dest=$('remotePlus'),msg=E('p','notice'),keys=block('tvKeys');msg.setAttribute('role','status');
+ const shot=E('img','frame'),savePic=E('a','captureLink',t('Télécharger le JPEG'));shot.alt=t('Image prise sur le lecteur');savePic.download='nostalgiabox.jpg';shot.hidden=savePic.hidden=true;
+ const caption=E('p','captureHint',t('Capture sur demande. Aucune image n’est conservée sur la box.'));
+ if(previous&&!previous.hidden){
+  savePic.href=shot.src=previous.src;savePic.hidden=shot.hidden=false;
+  caption.textContent=t('Image prise sur le lecteur');
+ }
+ const captureFrame=btn(t('Capturer l’image'),async()=>{
+   if(captureFrame.dataset.busy)return;captureFrame.dataset.busy='1';syncNavigation();caption.textContent=t('Capture…');shot.hidden=savePic.hidden=true;
+   try{const r=await api('capture',{});savePic.href=shot.src='data:image/jpeg;base64,'+r.jpeg;shot.hidden=savePic.hidden=false;
+    caption.textContent=(r.mode==='window'?t('Fenêtre du lecteur'):t('Vidéo seule · sans les menus'))+' · '+new Date().toLocaleTimeString(locale);
+   }catch(e){report(e,caption)}finally{delete captureFrame.dataset.busy;if(key)syncNavigation()}
+ },'primary','captureFrame');
+ for(const [action,title] of [['guide',t('Guide')],['live_guide',t('En cours')],['browse',t('Épisodes')],['back',t('Retour')],['nav_up','↑'],['crt','CRT'],['nav_left','←'],['enter','OK'],['nav_right','→'],['bedtime',t('Coucher')],['nav_down','↓']]){
+  const b=btn(title,async()=>{msg.textContent='';try{await api('tv',{action})}catch(e){report(e,msg)}},action==='enter'?'primary':'','tv_'+action);
+  b.setAttribute('aria-label',actionLabel(action));keys.append(b);
+ }
+ // Keep one preview and one pending capture across Zapper and Mises à jour.
+ const panel=sheet(t('Image de la TV'),shot,caption,block('buttons',captureFrame,savePic));panel.id='shotPanel';
+ const dock=block('stack',panel);dock.id='remoteShot';
+ dest.replaceChildren(block('split',sheet(t('Navigation TV'),keys,hint(t('Les raccourcis se règlent dans Lecteur et Programmes.')),msg),dock));
+
+}
+function stopExtensions(){
+ cancelLearn();if(maintenanceStop)maintenanceStop();maintenanceStop=null;extraFeatures=featureDraft=null;featureBusy=featureLoading=false;featureConflict=false;
+ for(const k of ['featuresContent','infraContent','remotePlus','updatesShot','updatesContent','storageContent'])$(k).replaceChildren();
+}
+function cancelLearn(){
+ clearTimeout(learnTimer);learner++;if(key&&$('irLearn')?.dataset.listening==='yes')api('ir',{op:'cancel'}).catch(()=>{});
+}
+async function showExtra(name){
+ const root=$(name+'Content');
+ if(name==='updates'||name==='storage'){
+   if(!maintenanceStop)maintenanceStop=window.initMaintenance({api,t,apiError,notice:(message,error)=>{const box=$('maintenanceMsg');box.textContent=message;box.className=error?'notice':'subtitle'}});
+   else maintenanceStop.refresh();
+   return;
+ }
+ root.replaceChildren(note(t('Chargement…')));
+ try{
+   const d=await api('ir',{});if(view===name)drawIR(d);
+ }catch(e){if(!e.obsolete)root.replaceChildren(E('p','notice',e.message))}
+}
+// Local examples only: no TV command, screenshot, programme lookup or voice connection.
+function previewFeature(canvas,id){
+ const g=canvas.getContext('2d'),{width:w,height:h}=canvas;
+ g.save();
+ paintMire(g,{ui_color:'#21413e',ui_glow:false});
+ const rect=(x,y,width,height,color)=>{g.fillStyle=color;g.fillRect(x,y,width,height)};
+ const line=(s,x,y,size,color='#fffae7',width=440)=>{
+  g.fillStyle=color;g.font=`bold ${size}px sans-serif`;g.fillText(s,x,y,width);
+ };
+ const mint='#9be4ce',gold='#ffce86',dark='#11282afa';
+ const shows=[t('Le grand départ'),t('Tous à bord'),t('Le passage')];
+ const stations=[t('Horizons'),t('Les Planètes'),t('Récits de voyage')];
+ if(id==='art_guide'||id==='live_guide'||id==='episode_browser'){
+  rect(0,0,w,h,'#101e24aa');rect(22,31,468,226,dark);
+  const grid=id==='art_guide',episodes=id==='episode_browser';
+  line(grid?t('Guide TV'):episodes?t('Épisodes · Horizons'):t('À l’antenne'),42,68,24);
+  stations.forEach((s,i)=>{
+   if(grid){
+    const x=42+i*146;
+    if(!i)rect(x-4,86,143,108,gold);
+    rect(x,90,135,100,['#226c68','#92553d','#3a587c'][i]);
+    line(pad(i+1),x+12,137,32);line(s,x+12,174,16,'#fff',111);
+   }else{
+    const y=85+42*i;
+    rect(42,y,428,37,i?'#203c40':'#f9cc87');
+    line(episodes?`0${i+1}   ${shows[i]}`:s,53,y+25,17,i?'#fff':dark);
+    if(!episodes)line(shows[i],255,y+25,16,i?mint:dark,200);
+   }
+  });
+  line(t('OK   Sélectionner      Retour   Fermer'),42,235,15,mint);
+ }else if(id){
+  if(id==='crt_remote'){
+   for(let y=0;y<h;y+=3)rect(0,y,w,1,'#0a142879');
+   const shade=g.createRadialGradient(w/2,h/2,80,w/2,h/2,284);
+   shade.addColorStop(0,'#0000');shade.addColorStop(1,'#090f1bc4');rect(0,0,w,h,shade);
+  }
+  const samples={
+   now_next:[t('EN COURS   ')+shows[0],t('À SUIVRE   ')+shows[1]],
+   intermissions:[t('INTERLUDE'),t('Jingle entre deux épisodes')],
+   crt_remote:[t('IMAGE'),t('Tube doux')],
+   bedtime:[t('VEILLE'),t('À la fin du programme')],
+   mixed_channels:[t('PROGRAMMES'),t('Chaîne mixte · Horizons + Les Planètes')],
+   auto_scan:[t('BIBLIOTHÈQUE'),t('Nouvelles vidéos · double vérification')],
+   google_home:[t('COMMANDE VOCALE'),t('« Mets la chaîne 2 »')]
+  };
+  const [first,second]=samples[id];
+  rect(22,190,468,78,dark);rect(22,190,5,78,gold);
+  line(first,44,219,17,mint);line(second,44,249,21);
+ }
+ g.restore();
+}
+// These ten switches use a different endpoint and revision than the Studio draft.
+let featureDraft=null,featureLoading=false,featureConflict=false;
+const featureDirty=()=>!!featureDraft&&featureKeys.some(k=>featureDraft[k]!==extraFeatures.values[k]);
+function featureScope(){
+ return Object.entries(settingsByPage).filter(([,opts])=>Object.keys(opts).some(k=>
+  featureKeys.includes(k)&&featureDraft[k]!==extraFeatures.values[k])).map(([id])=>pageName(id)).join(', ');
+}
+function visibleFeatures(){return featureKeys.filter(k=>Object.hasOwn(settingsByPage[view]||{},k))}
+async function showFeatures(reload=false){
+ const root=$('featuresContent');root.hidden=!visibleFeatures().length;
+ if(root.hidden){root.replaceChildren();if(view!=='menus'||featureDirty())return}
+ if(featureLoading){if(!root.hidden)root.replaceChildren(note(t('Chargement…')));return}
+ if(!reload&&featureDirty()){drawFeatures();return}
+ if(reload&&featureDirty()&&!confirm(t('Abandonner les options TV : {pages} ?',{pages:featureScope()})))return;
+ const session=epoch;featureLoading=true;root.replaceChildren(note(t('Chargement…')));
+ try{
+  const d=await api('features',{});
+  extraFeatures=d;featureDraft={...d.values};featureConflict=false;
+  if(view==='menus')drawDirectory();else if(!root.hidden)drawFeatures();
+  syncMix();
+ }catch(e){
+  if(!e.obsolete&&view==='menus')directoryError(e.message);
+  else if(!e.obsolete&&!root.hidden){
+   if(featureDraft)drawFeatures();else root.replaceChildren(btn(t('Réessayer'),()=>showFeatures(true)));
+   root.prepend(E('p','notice',e.message));
+  }
+ }finally{if(session===epoch){featureLoading=false;controls();focusSetting()}}
+}
+function syncMix(){
+ const host=$('mixPanel');
+ if(view==='programmes'&&host&&draft){
+  if(!extraFeatures?.values.mixed_channels)host.replaceChildren();
+  else if(!host.childElementCount)host.append(mixPanel(draft.channels[focusIndex]));
+ }
+}
+function drawFeatures(saved=false){
+ const d=extraFeatures,values=featureDraft,root=$('featuresContent'),flags=block('flagsGrid');
+ const help=featureHelp(),featureList=visibleFeatures().map(id=>[id,settingLabel(id),help[id]]);
+ const message=E('p','extNotice',saved?t('Options enregistrées.'):'');message.setAttribute('role','status');
+ const voice={disabled:t('désactivée'),unconfigured:t('clés à renseigner sur la box'),online:t('connectée'),missing_sdk:t('module à installer'),error:t('connexion impossible'),connecting:t('connexion en cours')};
+ const scope=hint('');
+ const saveTV=btn(t('Appliquer les options TV'),async()=>{
+  if(featureBusy||featureConflict||locked||!featureDirty())return;
+  const prompt=t('Appliquer les options TV : {pages} ? Le brouillon reste séparé.',{pages:featureScope()});
+  if(!confirm(prompt))return;
+  if(!d.values.google_home&&values.google_home&&!confirm(t('Autoriser la connexion du lecteur au service externe configuré pour le pilotage vocal ?')))return;
+  const session=epoch;featureBusy=true;controls();message.textContent=t('Enregistrement…');
+  try{
+   const r=await api('features',{revision:d.revision,values});
+   if(r.revision!==d.revision+1||featureKeys.some(k=>r.values[k]!==values[k]))throw new Error(t('Résultat incertain. Rechargez les options TV.'));
+   extraFeatures=r;featureDraft={...r.values};drawFeatures(true);syncMix();
+  }catch(e){
+   if(!e.obsolete){featureConflict=e.status===409||!e.status||e.status>=500;report(e,message);updateScope()}
+  }finally{if(session===epoch){featureBusy=false;controls()}}
+ },'primary','saveFeatures');
+ function updateScope(){
+  saveTV.disabled=featureConflict||!featureDirty();
+  scope.textContent=featureConflict?t('Rechargez les options TV avant de continuer.'):featureDirty()?t('Options TV à appliquer : {pages}',{pages:featureScope()}):t('Enregistrement indépendant du brouillon.');
+ }
+ const canvas=mireCanvas('featurePicture',t('Mire indicative des options TV'));
+ const example=pick('featureExample','',[],id=>previewFeature(canvas,id));
+ function redraw(preferred){
+  const enabled=featureList.filter(([id])=>values[id]);
+  example.replaceChildren(new Option(t('Mire seule'),''),...enabled.map(([id,title])=>new Option(title,id)));
+  example.disabled=!enabled.length;
+  example.value=values[preferred]?preferred:enabled[0]?.[0]||'';
+  previewFeature(canvas,example.value);
+ }
+ for(const [id,title,help] of featureList)flags.append(flag(title,values[id],on=>{
+  values[id]=on;redraw(on?id:example.value);updateScope();controls();message.textContent=featureDirty()?t('Modifications non enregistrées.'):'';
+ },'feature_'+id,help));
+ redraw();
+ const panel=block('stack featurePanel',label(t('Exemple affiché'),example,t('Mire indicative. Aucun changement sur la TV avant application.')));
+ const editor=E('fieldset','stack');editor.id='featureFields';
+ if(view==='programmes')flags.append(note(t('Clips disponibles : {count}',{count:d.clips})));
+ if(view==='integrations')flags.append(note(t('Commande vocale : {status}',{status:voice[d.voice]||t('non disponible')})));
+ editor.append(E('h3','',t('Options TV')),block('split featureLayout',block('stack featureScreen',block('bezel',canvas),panel),
+  block('stack',flags,scope,block('buttons',saveTV,btn(t('Recharger les options TV'),()=>showFeatures(true),'','reloadFeatures')),message)));
+ root.replaceChildren(editor);updateScope();
+}
+function drawIR(d,feedback=''){
+ const root=$('infraContent'),status=E('p','extNotice',feedback),list=block('stack');status.setAttribute('role','status');
+ const defaults=d.defaults||{},yaml=d.yaml||{},studio=d.available?d.keys:{};
+ const base={...defaults,...yaml},active={...base,...studio};
+ const title=a=>a==='none'?t('Désactivée'):actionLabel(a);
+ const source=code=>Object.hasOwn(studio,code)?'Studio':Object.hasOwn(yaml,code)?'YAML':t('Par défaut');
+ const codes=Object.keys(active),powerKeys=codes.filter(k=>active[k]==='power');
+ const keyName=input('text','irKey','',()=>{},{maxLength:52,autocomplete:'off',placeholder:'KEY_HOME'});
+ const choice=pick('irAction','guide',d.actions.map(x=>[x,actionLabel(x)]),()=>{});
+ function selectKey(code){
+  keyName.value=code;
+  choice.value=d.actions.includes(active[code])?active[code]:'guide';diagnose();
+ }
+ const conflict=hint('');conflict.setAttribute('role','status');
+ function diagnose(){
+  const code=keyName.value.trim().toUpperCase(),action=choice.value;
+  const others=action==='none'?[]:codes.filter(k=>k!==code&&active[k]===action);
+  const diff=Object.hasOwn(active,code)&&active[code]!==action;
+  conflict.textContent=[diff?t('Ce code commande déjà : {action} ({source}).',{action:title(active[code]),source:source(code)}):'',
+   others.length?t('Même action sur : {keys}. Plusieurs touches sont possibles.',{keys:others.join(', ')}):''].filter(Boolean).join(' ');
+ }
+ keyName.addEventListener('input',diagnose);choice.addEventListener('change',diagnose);
+ const refresh=async payload=>{try{cancelLearn();const r=await api('ir',payload);if(view==='infra')drawIR(r,t('Affectations mises à jour.'))}catch(e){report(e,status)}};
+ const learn=btn(t('Écouter une touche'),async()=>{
+   if(learn.dataset.listening==='yes'){cancelLearn();done(t('Écoute annulée.'));return}
+   const token=++learner;keyName.value='';learn.dataset.listening='yes';learn.textContent=t('Annuler l’écoute');status.textContent=t('Appuyez sur la télécommande dans les 15 secondes…');
+   async function listen(body){
+     try{
+       const stateIR=await api('ir',body);if(token!==learner||view!=='infra')return;
+       if(stateIR.learning){learnTimer=setTimeout(()=>listen({}),450);return}
+       if(stateIR.captured){
+        const code=stateIR.captured;selectKey(code);
+        done(t('Touche reçue. ')+(Object.hasOwn(active,code)?title(active[code])+' · '+source(code)+'.':t('Aucune action attribuée.'))+t(' Seul l’enregistrement modifie la touche.'));
+       }
+       else done(t('Délai expiré. Vérifiez le récepteur puis réessayez.'));
+     }catch(e){if(token===learner&&!e.obsolete)done(e.message)}
+   }
+   await listen({op:'learn'});
+ },'','irLearn');
+ function done(s){learn.dataset.listening='no';learn.textContent=t('Écouter une touche');status.textContent=s}
+ const bind=btn(t('Enregistrer la touche'),()=>{
+    const code=keyName.value.trim().toUpperCase();if(!/^KEY_[A-Z0-9_]{1,48}$/.test(code)){status.textContent=t('Code attendu : KEY_…');return}
+    if(Object.hasOwn(active,code)&&!confirm(t('Remplacer « {action} » pour {code} ?',{action:title(active[code]),code})))return;
+    refresh({op:'bind',key:code,action:choice.value,revision:d.revision});
+ },'primary','irSave');
+ learn.disabled=bind.disabled=!d.available;
+ const power=sheet(t('Veille et réveil'),
+  note(powerKeys.length?t('Codes associés : ')+powerKeys.join(' · '):t('Aucun code associé à la veille.')),
+  hint(t('Appui bref : veille ou réveil du lecteur. La box reste allumée.')));
+ power.id='irPower';
+ if(d.power_hold && powerKeys.length){
+  const {seconds,confirm}=d.power_hold;
+  power.append(note(t('Éteindre la box : maintenez Power {seconds} s, puis relâchez.',{seconds})),
+   hint(t('Au message sur la TV, appuyez brièvement sur la même touche dans les {confirm} s. Une autre touche ou l’attente annule l’arrêt. Seule la télécommande peut confirmer.',{confirm})));
+ }
+ const floor={standby:t('À volume zéro, hors mode muet, un appui supplémentaire sur Volume − met aussi en veille, sans éteindre la box.'),
+  disabled:t('La veille à volume minimum est désactivée.'),tv:t('Le volume est réglé par la TV : Volume − ne peut pas éteindre la box.'),
+  local_command:t('Attention : à volume zéro, hors mode muet, Volume − déclenche la commande locale d’arrêt.')};
+ if(floor[d.volume_floor])power.append(hint(floor[d.volume_floor]));
+ const empty=note(t('Aucun code correspondant.'));
+ const search=input('search','irSearch','',value=>{
+  const query=value.trim().toLowerCase();let found=false;
+  for(const row of list.children){row.hidden=!row.textContent.toLowerCase().includes(query);if(!row.hidden)found=true}
+  empty.hidden=found;
+ },{placeholder:t('Ex. KEY_POWER, volume, YAML'),autocomplete:'off'});
+ const order=code=>Object.hasOwn(studio,code)?0:Object.hasOwn(yaml,code)?1:active[code]==='power'?2:3;
+ codes.sort((a,b)=>order(a)-order(b));
+ for(const code of codes){
+  const custom=Object.hasOwn(studio,code),fallback=Object.hasOwn(base,code)?title(base[code]):t('Sans affectation');
+  const caption=put(E('span','',title(active[code])),E('small','',source(code)+(custom?t(' · Base : ')+fallback:'')));
+  const edit=btn(t('Modifier'),()=>{selectKey(code);choice.focus()});edit.disabled=!d.available;
+  const reset=custom?btn(t('Rétablir'),()=>{
+   if(confirm(t('Rétablir {code} : {fallback} ?',{code,fallback})))refresh({op:'forget',key:code,revision:d.revision});
+  },'flat'):null;
+  list.append(block('irLine',E('code','',code),caption,edit,reset));
+ }
+ list.classList.add('irList');empty.hidden=!!codes.length;
+ const summary=t('{studio} Studio · {yaml} YAML · {defaults} par défaut',{studio:Object.keys(studio).length,yaml:Object.keys(yaml).length,defaults:Object.keys(defaults).length});
+ const editor=sheet(t('Apprendre une touche'),note(!d.available?t('Précisez le récepteur dans la configuration de la box.'):d.opened?t('Récepteur ouvert · écoute uniquement sur demande.'):t('Récepteur configuré mais non ouvert. Saisie manuelle disponible.')),learn,label(t('Code Linux'),keyName),label(t('Action sur la TV'),choice),conflict,bind,status);
+ const backup=btn(t('Exporter'),()=>{
+  const a=E('a');a.download='nostalgiabox-ir.json';
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({format:'nbx-ir-1',keys:studio},null,2)],{type:'application/json'}));
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+ },'','irExport');
+ const file=E('input');file.type='file';file.accept='.json';file.id='irFile';file.hidden=true;
+ const restore=btn(t('Importer'),()=>file.click(),'','irImport');
+ file.onchange=async()=>{
+  const f=file.files[0];file.value='';if(!f)return;
+  try{
+   if(f.size>32768)throw Error();
+   const raw=await f.text(),doc=JSON.parse(raw),keys=doc.keys;
+   if(!restore.isConnected)return;
+   if(doc.format!=='nbx-ir-1'||Object.keys(doc).length!==2||!keys||typeof keys!=='object'||Array.isArray(keys)||Object.keys(keys).length>180||
+     Object.entries(keys).some(([k,a])=>!/^KEY_[A-Z0-9_]{1,48}$/.test(k)||!d.actions.includes(a)))throw Error();
+   const next={...base,...keys},changed=[...new Set([...codes,...Object.keys(keys)])].filter(k=>next[k]!==active[k]);
+   const changes=changed.slice(0,8).map(k=>k+' → '+(next[k]?title(next[k]):'—'));
+   if(confirm([t('Remplacer les personnalisations Studio ? {n} changement(s).',{n:changed.length}),...changes].join('\n')))refresh({op:'replace',revision:d.revision,keys});
+  }catch{status.textContent=t('Fichier de touches invalide. Aucune modification.')}
+ };
+ const resetAll=btn(t('Tout rétablir'),()=>{if(confirm(t('Retirer les personnalisations Studio et revenir aux réglages de base et YAML ?')))refresh({op:'replace',revision:d.revision,keys:{}})},'flat','irReset');
+ restore.disabled=backup.disabled=!d.available;resetAll.disabled=!d.available||!Object.keys(studio).length;
+ editor.append(file,block('buttons',backup,restore,resetAll),hint(t('La sauvegarde contient uniquement vos personnalisations Studio.')));
+ root.replaceChildren(heading(t('Télécommande infrarouge'),t('Le lecteur reconnaît ces codes. Utilisez « Écouter une touche » pour identifier un bouton de la télécommande.')),
+  block('split',block('stack',editor,power),sheet(t('Affectations'),
+   note(d.defaults?summary:t('Fonctions de base indisponibles avec cette version du lecteur.')),
+   hint(t('Priorité : Studio, puis YAML, puis réglages par défaut. Rétablir retire la personnalisation Studio. Désactiver neutralise la touche.')),
+   label(t('Rechercher un code, une action ou une source'),search),list,empty)));
+}
+function paths(c){return [c.folder,...(c.additional||[])]}
+function files(c){
+ const out=new Map();
+ for(const path of paths(c)){
+  const [base,...sub]=path.split('/'),prefix=sub.length?sub.join('/')+'/':'';
+  if(!Object.hasOwn(data.library,base))continue;
+  for(const ep of data.library[base])if(ep.title.startsWith(prefix)&&!out.has(ep.id))out.set(ep.id,{...ep,title:(paths(c).length>1?path+'/':'')+ep.title.slice(prefix.length)});
+ }
+ return [...out.values()];
+}
+function folderPicker(c,sch){
+ const node=block('folderList'),chips=block('currentDirs'),location=E('bdi','dirPath'),tree=block('folderScroll');tree.id='folderTree';
+ const dirs=data.directories||Object.keys(data.library);let path='';
+ const update=names=>{
+   if(!names.length){text('editError',t('Conservez au moins un dossier ou utilisez « Remplacer ».'));return}
+   if(names.length>16){text('editError',t('Maximum : 16 dossiers par chaîne.'));return}
+   const next={...c,folder:names[0],additional:names.slice(1)},ids=new Set(files(next).map(e=>e.id));
+   const removed=c.selection.filter(id=>!ids.has(id)),lost=sch.filter(s=>s.channel===c.number&&s.episode&&!ids.has(s.episode));
+   if((lost.length||removed.length)&&!confirm(t('Retirer {episodes} épisode(s) de la sélection et remettre {times} horaire(s) en lecture de chaîne ?',{episodes:removed.length,times:lost.length})))return;
+   c.folder=next.folder;c.additional=next.additional;c.selection=c.selection.filter(id=>ids.has(id));for(const s of lost)s.episode=null;
+   change();drawPrograms();
+ };
+ for(const nm of paths(c)){
+  const chip=btn(nm+' ×',()=>update(paths(c).filter(x=>x!==nm)));chip.setAttribute('aria-label',t('Retirer ')+nm);chips.append(chip);
+ }
+ function browse(next){
+   path=next;location.textContent=path?t('Médias / ')+path:t('Médias');tree.replaceChildren();
+   if(path)tree.append(btn(t('↑ Remonter'),()=>browse(path.split('/').slice(0,-1).join('/')),'flat'));
+   const children=dirs.filter(s=>s.split('/').slice(0,-1).join('/')===path);
+   for(const name of children){
+      const add=btn(paths(c).includes(name)?t('Choisi'):t('+ Ajouter'),()=>update([...paths(c),name]));add.disabled=paths(c).includes(name);
+      const enter=btn('› '+name.split('/').pop(),()=>browse(name));enter.title=name;
+      tree.append(block('dirRow',enter,add));
+   }
+   if(path){
+     const found=files({folder:path});tree.append(block('dirRow',E('span','folderCount',found.length+t(' vidéo(s)')),btn(t('Remplacer'),()=>update([path]))));
+     for(const ep of found.slice(0,8))tree.append(block('dirRow',hint(ep.title)));
+     if(found.length>8)tree.append(hint(t('… et ')+(found.length-8)+t(' autres vidéos.')));
+   }else if(!children.length)tree.append(note(t('Aucun dossier. Vérifiez Stockage puis actualisez.')));
+   tree.scrollTop=0;
+ }
+ browse('');node.append(E('strong','',t('Dossiers de la chaîne')),chips,location,tree,hint(t('Ouvrez un dossier pour voir ses sous-dossiers ou remplacer la sélection. Les vidéos communes ne sont prises qu’une fois.')));
+ return node;
+}
+function mixPanel(c){
+ const count=input('number','mixCount',2,()=>{},{min:1,max:16}),prefix=input('text','mixPrefix','Mix',()=>{},{maxLength:32});
+ const status=E('p','notice');
+ const generate=btn(t('Générer le brouillon'),async()=>{
+  generate.disabled=true;const source=draft;
+  try{
+    const r=await api('mix',{folders:paths(c),count:count.valueAsNumber,prefix:prefix.value});
+    if(draft!==source||locked||view!=='programmes')return;
+    if(draft.channels.length+r.channels.length>32)throw new Error(t('Maximum : 32 chaînes.'));
+    const used=new Set(draft.channels.map(ch=>ch.number));focusIndex=draft.channels.length;
+    for(const row of r.channels){while(used.has(row.number))row.number++;used.add(row.number);draft.channels.push(row)}
+    change();drawPrograms();text('editStatus',r.channels.length+t(' chaînes mixtes ajoutées au brouillon. Vérifiez puis enregistrez.'));
+  }catch(e){report(e,status)}finally{generate.disabled=false}
+ },'primary','mixCreate');
+ return sheet(t('Chaînes mixtes'),note(t('Répartir toutes les vidéos des dossiers choisis entre de nouvelles chaînes, sans modifier la chaîne source. Les listes générées sont fixes.')),block('fields',label(t('Préfixe'),prefix),label(t('Nombre de chaînes'),count)),generate,status);
+}
