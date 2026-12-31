@@ -64,6 +64,7 @@ class Item:
     poster: Path | None = None
     summary: str = ""
     following: str = ""
+    progress: int | None = None
 
 
 @dataclass(frozen=True)
@@ -74,18 +75,76 @@ class Page:
     cursor: int
     total: int
     browse: bool = False
+    english: bool = False
+
+    def _columns_at(self, index):
+        start = index - index % PAGE_SIZE
+        return 2 if self.total - start <= 4 else 3
+
+    @property
+    def columns(self):
+        return self._columns_at(self.cursor)
+
+    def adjacent_row(self, delta):
+        # The last page can be narrower. Find a cell in the target row
+        # before projecting the current column onto it.
+        col = self.cursor % self.columns
+        start = self.cursor - col
+        if delta > 0:
+            target = start + self.columns
+            if target >= self.total:
+                target = 0
+        else:
+            target = (start - 1) % self.total
+        width = self._columns_at(target)
+        row = target - target % width
+        return min(row + min(col, width - 1), self.total - 1)
 
     @property
     def selected(self) -> Item | None:
         return self.items[self.cursor % PAGE_SIZE] if self.items else None
 
     @property
+    def pages(self):
+        return max(1, (self.total + PAGE_SIZE - 1) // PAGE_SIZE)
+
+    @property
     def counter(self):
-        pages = max(1, (self.total + PAGE_SIZE - 1) // PAGE_SIZE)
-        return f"{self.cursor // PAGE_SIZE + 1} / {pages}"
+        return f"{self.cursor // PAGE_SIZE + 1} / {self.pages}"
+
+    def card(self, i):
+        row, col = divmod(i, self.columns)
+        pitch = 1170 // self.columns
+        return 64 + col * pitch, 111 + row * 242, pitch - 18
+
+    def page_marks(self):
+        # A sliding thumb instead of hundreds of tiny marks on large lineups.
+        if self.kind != "art_guide" or self.pages == 1:
+            return
+        current = self.cursor // PAGE_SIZE
+        if self.pages > 16:
+            yield 480, 320, False
+            yield 480 + round(300 * current / (self.pages - 1)), 20, True
+        else:
+            for i in range(self.pages):
+                yield 480 + i * 320 // self.pages, 320 // self.pages - 6, i == current
+
+    @property
+    def caption(self):
+        item = self.selected
+        return f"{item.number:02d} · {item.name} — {item.detail}"
+
+    @property
+    def up_next(self):
+        return ("Up next · " if self.english else "À suivre · ") + self.selected.following
 
     @property
     def keys(self):
+        if self.english:
+            hint = "OK: Play" if self.kind == "episode_browser" else "OK: Watch"
+            if self.browse:
+                hint += "   •   Browse: Episodes"
+            return hint + "   •   Back"
         hint = "OK : Lire" if self.kind == "episode_browser" else "OK : Regarder"
         if self.browse:
             hint += "   •   Parcourir : Épisodes"
@@ -96,19 +155,36 @@ def ass_page(page: Page) -> str:
     """Text-only variant with the same geometry and remote semantics."""
     parts = [_box(0, 0, WIDTH, HEIGHT, "28170B"),
              _text(70, 42, 48, page.heading, 32, "B8F957"),
-             _text(1040, 53, 32, page.counter, 10),
-             _text(74, 636, 30, page.keys, 66, "B8F957")]
+             _text(1040, 53, 32, page.counter, 10)]
+    selected = page.selected
+    if page.kind == "art_guide" and selected:
+        parts.append(_text(64, 588, 28, page.caption, 61, "76DAFF"))
+        if selected.progress is not None:
+            parts.append(_text(1130, 588, 28, f"{selected.progress}%", 4, "B8F957"))
+        if selected.summary:
+            parts.append(_text(64, 620, 23, selected.summary, 82))
+        if selected.following:
+            parts.append(_text(64, 649, 23, page.up_next, 82, "B8F957"))
+        parts.append(_text(64, 683, 22, page.keys, 80, "E4CEB8"))
+    else:
+        parts.append(_text(74, 636, 30, page.keys, 66, "B8F957"))
+    for x, width, active in page.page_marks():
+        parts.append(_box(x, 63, width, 8, "B8F957" if active else "624831"))
     if not page.items:
-        parts.append(_text(420, 325, 46, "Aucun épisode", 20))
+        parts.append(_text(420, 325, 46, "No episodes" if page.english else "Aucun épisode", 20))
     for i, item in enumerate(page.items):
         focus = item is page.selected
         bg, fg = ("B8F957", "28170B") if focus else ("492E1A", "F1F6FF")
         number = f"{item.number:02d}" + (" •" if item.live else "")
         if page.kind == "art_guide":
-            x, y = 70 + 386 * (i % 3), 127 + 242 * (i // 3)
-            parts.extend((_box(x, y, 366, 222, bg), _text(x+18, y+14, 58, number, 8, fg),
-                          _text(x+18, y+91, 33, item.name, 17, fg),
-                          _text(x+18, y+149, 27, item.detail, 20, fg)))
+            x, y, width = page.card(i)
+            parts.extend((_box(x, y, width, 226, bg), _text(x+18, y+14, 58, number, 8, fg),
+                          _text(x+18, y+91, 33, item.name, (width-36)//20, fg),
+                          _text(x+18, y+149, 27, item.detail, (width-36)//17, fg)))
+            if item.progress is not None:
+                parts.append(_box(x + 18, y + 203, width - 36, 7, "624831"))
+                if item.progress:
+                    parts.append(_box(x + 18, y + 203, (width - 36) * item.progress // 100, 7, "C2F270"))
         else:
             y = 127 + 81 * i
             parts.extend((_box(70, y, 1138, 71, bg), _text(88, y+17, 32, number, 6, fg)))

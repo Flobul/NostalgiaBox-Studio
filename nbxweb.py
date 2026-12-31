@@ -589,7 +589,7 @@ class Handler(BaseHTTPRequestHandler):
             size = self.headers.get("Content-Length", "")
             if not re.fullmatch("[1-9][0-9]{0,8}", size):
                 return self.reply(400)
-            if int(size) > (131072 if self.path in ("/api/update", "/api/media", "/api/ir") else 8192):
+            if int(size) > (131072 if self.path in ("/api/station", "/api/update", "/api/media", "/api/ir") else 8192):
                 return self.reply(413)
             raw = self.rfile.read(int(size))
             if len(raw) != int(size):
@@ -611,6 +611,7 @@ class Handler(BaseHTTPRequestHandler):
             ("GET", "/api/state"): "state",
             ("GET", "/api/information"): "information",
             ("GET", "/api/studio"): "studio",
+            ("POST", "/api/station"): "station",
             ("POST", "/api/tv"): "tv",
             ("POST", "/api/ir"): "ir",
             ("POST", "/api/media"): "media",
@@ -795,7 +796,7 @@ def panel():
     root=Path(__file__).with_name('web')
     page=(root/'template.html').read_text(encoding='utf-8')
     for tag,asset in (('STYLE','studio.css'),('MAINTENANCE','maintenance.js'),
-                      ('LOCALE','locale.js'),('NAVIGATION','navigation.js'),('CONTROLS','controls.js')):
+                      ('LOCALE','locale.js'),('NAVIGATION','navigation.js'),('CONTROLS','controls.js'),('STATION','station.js')):
         marker='__NBX_'+tag+'__'
         if page.count(marker)!=1:
             raise ValueError('incomplete panel')

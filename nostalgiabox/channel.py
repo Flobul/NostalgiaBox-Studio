@@ -219,6 +219,9 @@ class Channel:
             if start_offset_max is None
             else max(self.start_offset_min, start_offset_max)
         )
+        self._preview = None
+        self._rotation_key = None
+        self._rotation = None
         self.air_times=None
         self._on_air=None
         self._rng = rng or random.Random()
@@ -297,6 +300,12 @@ class Channel:
         return PlayRequest(path=self._resume_path, start=0.0)
 
     def mark_playing(self, path):
+        # LocalTV preloads by advancing once. A progress save for the current
+        # file must not rewind the rotation past that reserved request.
+        if path != self._on_air or self._preview is None:
+            self._preview = None
+            if self._rotation is not None and self.tune_in_mode != "broadcast":
+                self._rotation.select(path)
         self._on_air = path
         if self._in_order and path in self.episodes:
             self._cursor = self.episodes.index(path)
@@ -308,6 +317,8 @@ class Channel:
         now = time.time() if now is None else now
 
         if self.tune_in_mode == "broadcast":
+            if self._rotation is not None:
+                return self._ensure_broadcast(epoch=0.0).at(now)
             epoch = now
             if self._in_order and self._saved_epoch is not None:
                 epoch = self._saved_epoch
@@ -321,6 +332,11 @@ class Channel:
                 return schedule.at(now)
             # Fall through if the schedule could not be built.
 
+        if self._rotation is not None:
+            if self.tune_in_mode == "resume" and self._resume_path is not None:
+                return PlayRequest(self._resume_path, self._resume_position)
+            return PlayRequest(self._rotation.next())
+
         if self._in_order:
             # random and resume both continue the series. The difference
             # between those tune-in modes only matters for shuffle.
@@ -333,8 +349,19 @@ class Channel:
 
     def advance(self) -> Optional[PlayRequest]:
         """Decide what to play when the current episode ends naturally."""
+        request = self._advance()
+        if self.tune_in_mode == "resume" and self._on_air is not None:
+            self._preview = request
+        return request
+
+    def _advance(self) -> Optional[PlayRequest]:
         if self.is_empty:
             return None
+        if self.tune_in_mode == "broadcast" and self._rotation is not None:
+            schedule = self._ensure_broadcast(epoch=0.0)
+            now = time.time()
+            previous = schedule.current or self._on_air
+            return schedule.following(previous, now) if previous else schedule.at(now)
         if (
             self.tune_in_mode == "broadcast"
             and self.air_times is not None
@@ -346,6 +373,8 @@ class Channel:
         if self.tune_in_mode == "broadcast" and self._broadcast is not None:
             # Roll straight into whatever airs next in the running order.
             return self._broadcast.at(time.time())
+        if self._rotation is not None:
+            return PlayRequest(self._rotation.next())
         if self._in_order:
             return self._advance_in_order()
         return self._next_shuffled()
@@ -388,9 +417,17 @@ class Channel:
     # -- broadcast schedule -------------------------------------------------
     def _ensure_broadcast(self, *, epoch: float) -> Optional[BroadcastSchedule]:
         if self._broadcast is not None:
+            if self._rotation is not None:
+                self._broadcast.refresh(self.air_times or {})
             return self._broadcast
         if self.is_empty:
             return None
+        if self._rotation is not None:
+            from .rotation import RotationSchedule
+
+            self.broadcast_epoch = 0.0
+            self._broadcast = RotationSchedule(self._rotation, self.air_times or {})
+            return self._broadcast
         durations: List[float] = []
         for path in self.episodes:
             dur = probe_duration(path) if self.air_times is None else self.air_times.get(path)

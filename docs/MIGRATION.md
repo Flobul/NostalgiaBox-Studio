@@ -19,6 +19,7 @@ Pour une sauvegarde cohérente, laissez finir les travaux, empêchez les command
 | Ancien lecteur | `config.yaml`, éventuels `state_file`, `key_overrides`, polices, visuels, clips personnalisés, scripts et unités locales, référence Git et travail non commité. |
 | Configuration Studio | `/etc/nostalgiabox/config.yaml`, `studio.env`, éventuel `voice.env`, certificats et deux clés d’accès. Les secrets ne vont ni dans Git ni dans une archive publique. |
 | Données Studio | `/var/lib/nostalgiabox/settings.json`, `settings.previous.json`, `resume.json`, éventuel `playback.json`, `remote.json`, `features.json` et dossier `backups`. Le marqueur temporaire `standby.once` n’est pas une configuration permanente. |
+| Diffusion et suivi | Dans `/var/lib/nostalgiabox/`, conservez également les fichiers présents : `station.json` (options), `airing.json` (repères), `durations.json` (cache), `viewing.json` (historique privé et temps consommé) et le dossier `logos/`. Copiez-les séparément des réglages des chaînes. Ne publiez pas ces données personnelles. |
 | Maintenance | `/etc/nbx-maint/` incluant politique et identifiants, `/var/lib/nbx-maint/reconnect.json`, compléments d’unités systemd et règles de montage qui vous appartiennent. |
 | Médias | Sauvegarde distincte des vidéos originales, `tile.jpg`, `tile.png` et `_breaks`. Ne pas traverser récursivement les NAS ou volumes montés par inadvertance. |
 

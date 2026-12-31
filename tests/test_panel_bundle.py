@@ -7,7 +7,8 @@ def test_bundle_is_reproducible_complete_and_parses():
     assert nbxweb.panel()==bundle
     assert b'[truncated]' not in bundle and b'NUC' not in bundle
     keys=re.findall(rb'data-view="(\w+)"',bundle)
-    assert len(keys)==len(set(keys))==17
+    assert len(keys)==len(set(keys))==20
+    assert {b'epg',b'policies',b'watch'}<=set(keys)
     assert len(set(re.findall(rb'data-group="(\w+)"',bundle)))==5
     assert b'id="uiLocale"' in bundle and b'Access key' in bundle
     assert b'unsafe-eval' not in bundle and b'sessionStorage' not in bundle
@@ -36,7 +37,7 @@ def test_studio_catalog_covers_controls_and_server_validation():
     web = root / 'web'
     en = json.loads((web / 'studio.en.json').read_text(encoding='utf-8'))
     en.update(json.loads((web / 'maintenance.en.json').read_text(encoding='utf-8')))
-    files = ('template.html', 'controls.js', 'navigation.js', 'locale.js')
+    files = ('template.html', 'controls.js', 'navigation.js', 'station.js', 'locale.js')
     source = '\n'.join((web / f).read_text(encoding='utf-8') for f in files)
     settings = re.findall(r"^  (\w+):'([^']+)'", source.split('const settingNames=')[0], re.M)
     assert len(set(k for k, label in settings)) == len(settings) == 56

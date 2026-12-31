@@ -13,7 +13,7 @@ const featureHelp=()=>({
  google_home:t('Connexion sortante facultative. Nécessite le module voix et des clés locales.')
 });
 const featureKeys=Object.keys(featureHelp());
-const actionLabels=()=>({channel_up:t('Chaîne +'),channel_down:t('Chaîne −'),volume_up:t('Volume +'),volume_down:t('Volume −'),mute:t('Son coupé'),enter:t('OK / Valider'),info:t('Informations'),last_channel:t('Chaîne précédente'),power:t('Veille / réveil'),quit:t('Quitter le lecteur'),guide:t('Guide illustré'),live_guide:t('En ce moment'),browse:t('Épisodes'),nav_up:t('Haut'),nav_down:t('Bas'),nav_left:t('Gauche'),nav_right:t('Droite'),back:t('Retour'),crt:t('Profil CRT'),bedtime:t('Coucher'),none:t('Désactiver')});
+const actionLabels=()=>({...transportLabels(),channel_up:t('Chaîne +'),channel_down:t('Chaîne −'),volume_up:t('Volume +'),volume_down:t('Volume −'),mute:t('Son coupé'),enter:t('OK / Valider'),info:t('Informations'),last_channel:t('Chaîne précédente'),power:t('Veille / réveil'),quit:t('Quitter le lecteur'),guide:t('Guide illustré'),live_guide:t('En ce moment'),browse:t('Épisodes'),nav_up:t('Haut'),nav_down:t('Bas'),nav_left:t('Gauche'),nav_right:t('Droite'),back:t('Retour'),crt:t('Profil CRT'),bedtime:t('Coucher'),none:t('Désactiver')});
 const actionLabel=v=>actionLabels()[v]??(t('Chiffre ')+v);
 function report(err,node){if(!err?.obsolete&&key)node.textContent=err?.message||t('Action indisponible.')}
 function startExtensions(){

@@ -101,6 +101,7 @@ function draftScope(){
 }
 function pendingText(){
  const parts=[];
+ if(stDirty)parts.push(pageName('policies'));
  if(dirty||cataloguePending)parts.push(t('Brouillon : {pages}',{pages:draftScope()}));
  if(featureDirty())parts.push(t('Options TV : {pages}',{pages:featureScope()}));
  return parts.join(' · ');
@@ -113,6 +114,9 @@ function localizeCategories(){
 localizeCategories();
 localeSelect.addEventListener('change',localizeCategories);
 const descriptions=()=>({
+ epg:t('Guide des programmes sur trois heures'),
+ policies:t('Rotation, jingles, logo, commandes, temps d’écran'),
+ watch:t('Historique et statistiques de visionnage'),
  remote:t('Changer de chaîne, régler le volume et capturer l’image de la TV'),
  programmes:t('Composition des chaînes, ordre et sélection des épisodes'),
  schedule:t('Programmer des changements de chaîne au fil de la semaine'),
@@ -138,7 +142,7 @@ function resetStudioAccess(){
  $('uiLocale').hidden=false;text('playerStatus',t('Accès local'));text('pendingSummary','');
 }
 function syncNavigation(){
- const busy=locked||featureBusy,group=selectedGroup();
+ const busy=locked||featureBusy||stBusy,group=selectedGroup();
  $('toolbar').hidden=!studioAccess;
  $('navigation').hidden=!studioAccess||view==='remote';
  $('jump').disabled=categorySelect.disabled=busy;
@@ -157,6 +161,7 @@ function syncNavigation(){
  const summary=pendingText();$('pendingSummary').hidden=!summary;text('pendingSummary',summary);
 }
 function clearSearch(){
+ clearTimeout(searchDelay);
  $('jump').value='';$('matches').replaceChildren();$('matches').hidden=true;
 }
 function resetNavigation(){jumpTarget='';clearSearch()}
@@ -176,22 +181,27 @@ function goToSetting(id,k){
 const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase(locale);
 const fieldName=k=>k==='google_home'?'voice_control':k;
 function searchSettings(){
+ clearTimeout(searchDelay);
  const q=fold($('jump').value.trim()),root=$('matches'),info=descriptions();
  root.hidden=!q;root.replaceChildren();if(!q||!studioAccess)return;
+ const pageHits=[],settingHits=[],hit=s=>q.split(/\s+/).every(word=>fold(s).includes(word));
  for(const tab of tabs){
   const {view:id,family}=tab.dataset;
   const group=categories.find(b=>b.dataset.group===family).textContent;
   const prefix=pageName(id);
-  if(fold([group,prefix,info[id]].join(' ')).includes(q)){
-   root.append(btn(group+' › '+prefix,()=>openView(id)));
+  if(hit([group,prefix,info[id]].join(' '))){
+   pageHits.push(btn(group+' › '+prefix,()=>openView(id)));
   }
   for(const k of Object.keys(settingsByPage[id]||{})){
-   if(fold(settingLabel(k)+' '+fieldName(k)).includes(q)){
-    root.append(btn(prefix+' › '+settingLabel(k),()=>goToSetting(id,k)));
+   if(hit(settingLabel(k)+' '+fieldName(k))){
+    settingHits.push(btn(prefix+' › '+settingLabel(k),()=>goToSetting(id,k)));
    }
   }
  }
- if(!root.childElementCount)root.append(note(t('Aucun réglage trouvé.')));
+ if(pageHits.length)root.append(note(t('Pages')),...pageHits);
+ if(settingHits.length)root.append(note(t('Réglages')),...settingHits);
+ const extra=block('searchExtra',hint(t('Recherche…')));root.append(extra);
+ searchDelay=setTimeout(()=>searchMedia(extra,$('jump').value.trim()),220);
 }
 const jumpBox=$('jump').closest('.jump');
 $('jump').addEventListener('input',searchSettings);
@@ -302,6 +312,7 @@ function drawCatalogue(){
  notice.setAttribute('role','status');
  function row({folder,ep}){
   const m=ep.meta||{},name=mediaName(ep);
+  if(targetEpisode===ep.id)targetEpisode=null;
   const line=put(E('article','catalogueRow'),block('mediaMain',E('bdi','mediaName',name),
     E('bdi','hint',[folder,m.year,m.quality,m.genre,m.minutes?m.minutes+' min':'',m.sample?t('Extrait'):''].filter(Boolean).join(' · '))));
   const open=btn(t('Fiche'),()=>editMedia(ep,folder,apply),'mediaEdit');
@@ -317,6 +328,7 @@ function drawCatalogue(){
     }).catch(()=>{});
    },{root:list});watch.observe(image.parentElement);
   }
+  if(watchEnabled)line.append(watchActions(ep.id,watchById.get(ep.id)));
   return line;
  }
  function apply(changes,background=false){
@@ -330,8 +342,8 @@ function drawCatalogue(){
   render();
  }
  function render(){
-  const q=search.value.trim().toLocaleLowerCase(locale),mode=stateFilter.value;
-  const rows=entries.filter(({folder,ep})=>filters.test(ep)&&(!mode||(mode==='missing'?!ep.meta?.complete:ep.meta?.[mode]))&&
+  const q=search.value.trim().toLowerCase(),mode=stateFilter.value;
+  const rows=entries.filter(({folder,ep})=>(!targetEpisode||targetEpisode===ep.id)&&filters.test(ep)&&(!mode||(mode==='missing'?!ep.meta?.complete:ep.meta?.[mode]))&&
     (!q||folder.toLocaleLowerCase(locale).includes(q)||mediaText(ep).includes(q)));
   counter.textContent=t('Vidéos : {count} / {total}',{count:rows.length,total:entries.length});
   list.replaceChildren(...rows.slice(0,limit).map(row));

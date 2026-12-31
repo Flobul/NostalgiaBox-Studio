@@ -187,6 +187,10 @@ class TVApp:
         self._select_start_channel()
         if self.local:
             self.local.start()
+            if self.local.station and not self.local.station.allowed():
+                self.standby = True
+                self.overlay.show_standby()
+                return
             flag = self.local.folder / "standby.once"
             if self.local.studio and flag.is_file():
                 from .local_tv import read_json
@@ -301,6 +305,13 @@ class TVApp:
         if self.local and self.local.studio:
             if self.local.pairing.handle(event):
                 return  # A deferred IR press must not discard a typed channel.
+            from .station import CONTROL
+            if action is not None and action.name.lower() in CONTROL:
+                try:
+                    self.local.station.control(action.name.lower())
+                except (RuntimeError, OSError):
+                    self.overlay.show_message("LECTURE INDISPONIBLE")
+                return
             if self.local.tv.handle(event):
                 self._digit_buffer = ""
                 return
@@ -366,6 +377,8 @@ class TVApp:
         """Tune into the currently selected channel."""
         if self.local:
             self.local.tv.cancel()
+            if self.local.station and self.local.station.v['controls']:
+                self.local.station.pause_bar(False)
         channel = self.lineup.current
         self.overlay.clear_standby()
 
@@ -416,6 +429,8 @@ class TVApp:
             self.local.tv.zap()
 
     def _play_request(self, request: PlayRequest) -> None:
+        if self.local and self.local.station:
+            self.local.station.before_play(request.path)
         self._playing_path = request.path
         self._arm_stall(request.path)
         self.lineup.current.mark_playing(request.path)
@@ -586,7 +601,7 @@ class TVApp:
         else:
             if self.local and self.local.studio:
                 from .source_access import locked
-                if locked():
+                if locked() or not self.local.station.allowed():
                     return
             self.standby = False
             self.overlay.clear_standby()
@@ -621,12 +636,14 @@ class TVApp:
             # Coalesce: only advance once even if several events queued up.
             if reason in (END_EOF, END_ERROR) and not advanced and not self.standby:
                 if self.local and self.local.tv.in_break:
-                    self.local.tv.finish_break()
+                    self.local.tv.finish_break(natural=reason==END_EOF)
                 else:
                     self._advance_current(natural=reason==END_EOF)
                 advanced = True
 
     def _advance_current(self, *, natural=False) -> None:
+        if self.local and self.local.station and self.local.station.ended():
+            return
         channel = self.lineup.current
         request = self._skip_flagged(self.local.advance() if self.local else channel.advance())
         self._persist_if_in_order(channel)

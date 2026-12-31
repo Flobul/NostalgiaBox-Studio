@@ -113,7 +113,7 @@ def run(tmp):
             page.fill('#jump','luminosite');page.click('#matches button')
             page.locator('#brightness:focus').wait_for()
             assert page.locator('#quick [aria-current]').get_attribute('data-group')=='player'
-            page.fill('#jump','zzxyz');assert 'Aucun réglage' in page.inner_text('#matches')
+            page.fill('#jump','zzxyz');page.locator('#matches').get_by_text('Aucun résultat.').wait_for()
             page.press('#jump','Escape');assert page.is_hidden('#matches') and not page.input_value('#jump')
             page.click('[data-group="live"]');page.select_option('#uiLocale','en')
             assert page.locator('#quick [aria-current]').inner_text()=='Live'
@@ -124,7 +124,7 @@ def run(tmp):
             def snapshot(name):
                 wait();page.evaluate('scrollTo(0,0)');wait()
                 viewport = page.viewport_size
-                if page.locator('.saveBar').is_visible():
+                if page.locator('.saveBar,.stSave').first.is_visible() or name=='policies':
                     # Use a tall viewport for full-page screenshots, without changing app CSS.
                     height = page.evaluate('document.documentElement.scrollHeight')
                     page.set_viewport_size({**viewport, 'height': height + 12})
@@ -139,7 +139,7 @@ def run(tmp):
                 if page.viewport_size != viewport:
                     page.set_viewport_size(viewport)
             destinations=page.locator('nav [data-view]').evaluate_all('(tabs)=>tabs.map(t=>t.dataset.view)')
-            assert len(set(destinations))==len(destinations)==17
+            assert len(set(destinations))==len(destinations)==20
             def tab(name):
                 el=page.locator('#'+name+'Tab');group=el.get_attribute('data-family')
                 if page.locator('#quick [aria-current]').get_attribute('data-group')!=group:
@@ -307,11 +307,34 @@ def run(tmp):
                     snapshot(name)
                 tab('remote')
                 assert page.locator('#remote #captureFrame').is_visible() and page.locator('img.frame').count()==1
+                page.fill('#jump','depart planetes')
+                page.wait_for_selector('#matches .searchMedia')
+                page.press('#jump','Escape')
+                tab('epg');page.wait_for_selector('.epgSlot')
+                assert page.locator('.epgSlot').evaluate_all('xs=>xs.every(x=>x.offsetWidth>=32)')
+                page.click('.epgSlot')
+                page.wait_for_selector('#epgDetail h3');snapshot('epg')
+                tab('policies');page.wait_for_selector('#st-controls')
+                for name in ('controls','budget','history','breaks','badge'):
+                    assert not page.is_checked('#st-'+name)
+                for name in ('controls','budget','history','breaks','badge'):
+                    page.check('#st-'+name)
+                page.select_option('#st-mode','renew');page.fill('#st-delay','150')
+                page.click('#stSave');page.wait_for_selector('#stSaved');snapshot('policies')
+                tab('remote');page.click('#ctl-pause');page.wait_for_selector('#ctl-pause[aria-pressed=true]')
+                page.click('#ctl-pause');page.wait_for_selector('#ctl-pause[aria-pressed=false]')
+                tab('policies');page.wait_for_selector('#st-controls')
+                assert page.input_value('#st-delay')=='150' and page.input_value('#st-mode')=='renew'
+                for name in ('controls','budget','history','breaks','badge'):
+                    assert page.is_checked('#st-'+name)
+                    page.uncheck('#st-'+name)
+                page.select_option('#st-mode','legacy');page.click('#stSave');page.wait_for_selector('#stSaved')
+                tab('remote');assert not page.locator('#ctl-pause:visible').count()
                 widths={}
                 for lang,query in [('fr','luminosite'),('en','brightness')]:
                     if lang=='en':
                         page.select_option('#uiLocale','en');login()
-                        assert page.locator('#jump').get_attribute('aria-label')=='Find a setting'
+                        assert page.locator('#jump').get_attribute('aria-label')=='Find a channel, video or setting'
                         assert page.locator('#tv_guide').get_attribute('aria-label')=='Picture guide'
                     for width in [320,360,720,780,781,820,1220]:
                         page.set_viewport_size({'width':width,'height':900})

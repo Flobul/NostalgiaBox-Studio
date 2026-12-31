@@ -258,7 +258,7 @@
           <select id="categorySelect" aria-label="Catégories" autocomplete="off"></select>
         </nav>
         <div class="jump" role="search">
-          <input type="search" id="jump" autocomplete="off" aria-label="Rechercher un réglage" placeholder="Rechercher…" aria-controls="matches">
+          <input type="search" id="jump" autocomplete="off" aria-label="Rechercher une chaîne, une vidéo ou un réglage" placeholder="Rechercher…" aria-controls="matches">
           <div id="matches" class="stack" hidden></div>
         </div>
       </div>
@@ -315,6 +315,9 @@
           <button type="button" data-family="system" data-view="updates" id="updatesTab" aria-controls="updates" hidden data-i18n>Mises à jour</button>
           <button type="button" data-family="system" data-view="information" id="informationTab" aria-controls="information" hidden data-i18n>Diagnostic</button>
           <button type="button" data-family="system" data-view="backups" id="backupsTab" aria-controls="backups" hidden data-i18n>Sauvegardes</button>
+          <button type="button" data-family="shows" data-view="epg" id="epgTab" aria-controls="epg" hidden data-i18n>Grille TV</button>
+          <button type="button" data-family="shows" data-view="policies" id="policiesTab" aria-controls="policies" hidden data-i18n>Diffusion</button>
+          <button type="button" data-family="media" data-view="watch" id="watchTab" aria-controls="watch" hidden data-i18n>Historique</button>
         </div>
       </nav>
       <p class="hint" role="status" id="pendingSummary" hidden></p>
@@ -373,8 +376,12 @@
           <div id="channels"></div>
           <p id="noChannels" class="small" hidden data-i18n>Aucune chaîne disponible.</p>
         </section>
+        <div id="directExtras" class="stack" hidden></div>
         <div class="stack remotePlus" id="remotePlus"></div>
       </section>
+      <section id="epg" class="stack" aria-labelledby="epgTab" hidden></section>
+      <section id="policies" class="stack" aria-labelledby="policiesTab" hidden></section>
+      <section id="watch" class="stack" aria-labelledby="watchTab" hidden></section>
       <section id="access" class="stack" aria-labelledby="accessTab" hidden>
         <p class="kicker" data-i18n>Système / Accès</p>
         <h2 data-i18n>Accès au Studio</h2>
@@ -448,6 +455,7 @@ const $=id=>document.getElementById(id), E=(tag,c='',text)=>{const el=document.c
  withUnit=(n,u)=>Number.isFinite(n)?n.toLocaleString(locale)+' '+u:'—',
  words=()=>({waiting:t('Chargement'),playing:t('En lecture'),switching:t('Changement'),standby:t('En veille')});
 __NBX_NAVIGATION__
+__NBX_STATION__
 let serial=0,cataloguePending=false,key='',epoch=0,state=null,view='remote',data=null,draft=null,focusIndex=0,dirty=false,stale=false,locked=false,timer,scanTimer,loading=false,refreshing=false,sliding=false,frame=0,lastPaint='',actionPending=false;
 const pending=new Set();
 function input(type,id,val,fn,attrs={}){const el=E('input');el.type=type;if(id)el.id=id;Object.assign(el,attrs);el.value=val??'';el.addEventListener('input',()=>fn(el.value,el));return el}
@@ -473,7 +481,7 @@ async function api(route,body){
 }
 function leave(message=''){
   $('mediaDialog')?.close();
-  stopExtensions();resetNavigation();text('maintenanceMsg','');++epoch;for(const c of pending)c.abort();clearTimeout(timer);clearTimeout(scanTimer);cancelAnimationFrame(frame);
+  clearStation();stopExtensions();resetNavigation();text('maintenanceMsg','');++epoch;for(const c of pending)c.abort();clearTimeout(timer);clearTimeout(scanTimer);cancelAnimationFrame(frame);
   key='';state=draft=data=null;focusIndex=0;locked=dirty=stale=loading=refreshing=sliding=actionPending=false;view='remote';lastPaint='';
   cataloguePending=false;for(const id of ['channels','networkError','editError','editStatus','savedRev','number','station','sound','status','tvStatus','tvSound','commandError','level','information',...editorPages])$(id).replaceChildren();
   $('sessionsList').replaceChildren();$('pairForm').reset();$('key').value='';$('volume').value='0';resetStudioAccess();
@@ -481,6 +489,11 @@ function leave(message=''){
 }
 function accept(s){
   if(!s||!Array.isArray(s.channels)||!Number.isInteger(s.revision)||!Object.hasOwn(words(),s.status)) throw new Error(t('État du lecteur incomplet.'));
+  if(s.remaining!=null){
+    if($('stTime'))text('stTime',t('Temps restant')+' · '+clock(s.remaining));
+    if($('stRemaining'))text('stRemaining',clock(s.remaining));
+  }
+  if(typeof s.paused==='boolean')$('ctl-pause')?.setAttribute('aria-pressed',String(s.paused));
   const wasIdle=state?.standby;state=s;text('playerStatus',words()[s.status]);const current=s.channels.find(c=>c.number===s.channel);
   text('tvStatus',words()[s.status]);text('tvSound',s.standby?t('Réveil depuis la télécommande'):s.muted?t('Muet'):t('Volume')+' · '+s.volume+' %');
   text('number',pad(s.channel));text('status',words()[s.status]);text('station',current?.name||t('Sans chaîne'));text('sound',s.muted?t('Muet'):s.volume+' %');
@@ -526,6 +539,7 @@ async function refresh(){
 function openView(name){
   if(!pages.includes(name)||!key||locked||featureBusy||(!studioAccess&&name!=='remote'))return;
   if(view==='infra'&&name!==view)cancelLearn();
+  if(!leaveStation(name))return;
   resetNavigation();view=name;text('networkError','');
   for(const id of editorPages)if(id!==view)$(id).replaceChildren();
   for(const k of pages)$(k).hidden=k!==name;
@@ -534,6 +548,7 @@ function openView(name){
   $('editor').hidden=!editorPages.includes(name);controls();
   if(['infra','storage','updates'].includes(name))showExtra(name);
   if(name==='access')listSessions();
+  showStation(name);
   showFeatures();
   if(name==='information'){if(!$('information').children.length)$('information').append(note(t('Lecture de l’état de la box…')));refresh()}
   if(editorPages.includes(name)){if(!draft)loadEditor();else drawEditor()}
@@ -849,7 +864,7 @@ $('pairForm').addEventListener('submit',e=>{e.preventDefault();connect('pair')})
 if(location.protocol==='https:')connect('session');else localOnly();
 function localOnly(){text('loginError',t('Ouvrez Studio en HTTPS. Ne saisissez pas de code ni de clé dans un fichier local.'))}
 document.addEventListener('visibilitychange',()=>{clearTimeout(timer);if(!document.hidden&&key)refresh()});
-window.addEventListener('beforeunload',e=>{if(dirty||cataloguePending||featureDirty()||locked||featureBusy){e.preventDefault();e.returnValue=''}});
+window.addEventListener('beforeunload',e=>{if(stDirty||dirty||cataloguePending||featureDirty()||locked||featureBusy){e.preventDefault();e.returnValue=''}});
 window.addEventListener('pagehide',()=>leave());
 })();
 </script>

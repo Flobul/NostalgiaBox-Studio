@@ -77,6 +77,10 @@ class LocalTV(Extensions):
         from .pairing import Pairing
         self.pairing = Pairing(self)
         self.init_extensions()
+        self.station = None
+        if self.studio:
+            from .station import Station
+            self.station = Station(self)
 
     def backup(self):
         path = os.environ.get("NBX_CONFIG_BACKUP")
@@ -117,6 +121,8 @@ class LocalTV(Extensions):
                 log.exception("control unavailable; keeping IR operation")
         if self.studio:
             self.studio.load()
+            self.station.configure()
+            self.station.restore_grid()
             self.voice.sync()
         else:
             for f in (self.settings, self.folder / "settings.previous.json"):
@@ -213,9 +219,11 @@ class LocalTV(Extensions):
         ch = app.lineup.current
         key = (ch.number, app._playing_path)
         pos = app.player.get_time_pos()
+        if type(pos) not in (int,float) or not 0<=pos<1e12:
+            pos=None
         if self.studio and pos and pos >= 2:
             self.studio.observe(ch, app._playing_path)
-        if key != self.watching or getattr(app.player, "is_paused", lambda: False)():
+        if key != self.watching or getattr(app.player, "is_paused", lambda: False)() or (self.station and self.station.paused):
             self.watching, self.position, self.since, self.retry = key, pos, now, False
         elif pos is not None and (
             self.position is None or abs(pos - self.position) > 0.25
@@ -257,6 +265,7 @@ class LocalTV(Extensions):
         if self.studio:
             self.pairing.tick(now)
             self.tv.tick(now)
+            self.station.draw_badge()
             self.voice.tick()
             self.studio.poll()
         if self.bus:
@@ -265,6 +274,8 @@ class LocalTV(Extensions):
             self._deliver_episode(now)
         if now >= self.sample_after:
             self.sample_after = now + 1
+            if self.station:
+                self.station.sample(now)
             self.monitor(now)
             self.daily(datetime.now())
         if now >= self.next_backup:
@@ -398,6 +409,8 @@ class LocalTV(Extensions):
             muted=a.muted,
             standby=a.standby,
             status=status,
+            **({'remaining':self.station.allowance()} if self.station and self.station.v['budget'] else {}),
+            **({'paused':bool(self.station.paused)} if self.station and self.station.v['controls'] else {}),
             schedule=self.schedule,
             revision=self.revision,
         )
@@ -447,6 +460,11 @@ class LocalTV(Extensions):
                 self.ir_power.cancel()
             if self.studio and route in ("ir","features","mix","capture","tv"):
                 return self.extension(route,body)
+            if self.station and route == 'station':
+                try:
+                    return self.station.request(body)
+                except OSError:
+                    return 503, {}
             if self.studio and route == 'enrichment':
                 return self.studio.media.enrichment(body)
             if self.studio and route == "media":
@@ -488,6 +506,12 @@ class LocalTV(Extensions):
         self.ir_power.cancel()
         self.pairing.cancel()
         self.save()
+        if self.station:
+            self.station.clear_badge()
+            try:
+                self.station.flush()
+            except OSError:
+                log.warning("cannot save local station state", exc_info=True)
         self.voice.close()
         self.tv.close()
         if self.bus:

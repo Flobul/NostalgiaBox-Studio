@@ -25,7 +25,6 @@ _PALETTES = (
     ("#6A3940", "#985745", "#FFBD68"),
     ("#1D4568", "#2B6187", "#8BAFFF"),
 )
-_TILE = (362, 144)
 _PIXEL_FONT = Path(__file__).parent / "assets" / "fonts" / "VT323-Regular.ttf"
 _FILTER = getattr(Image, "Resampling", Image)
 
@@ -56,7 +55,7 @@ def _label(draw, x, y, text, size, color, width, pixel=False):
 
 
 @lru_cache(maxsize=18)
-def _decode(path, identity):
+def _decode(path, identity, size):
     # Cache only the small crop, keyed by file identity, not decoded originals.
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as stream:
@@ -67,8 +66,8 @@ def _decode(path, identity):
             with Image.open(stream, formats=("JPEG", "PNG")) as image:
                 if image.width * image.height > 8_388_608 or max(image.size) > 8192:
                     return None
-                image.draft("RGB", _TILE)
-                crop = ImageOps.fit(image, _TILE, method=_FILTER.LANCZOS)
+                image.draft("RGB", size)
+                crop = ImageOps.fit(image, size, method=_FILTER.LANCZOS)
                 return crop.convert("RGBA")
         except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
             return None
@@ -78,12 +77,12 @@ def _identity(st):
     return st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size
 
 
-def _picture(item, root):
+def _picture(item, root, size):
     if item.poster is not None:
         try:
             st = item.poster.lstat()
             if stat.S_ISREG(st.st_mode) and 0 < st.st_size <= 65536:
-                poster = _decode(item.poster, _identity(st))
+                poster = _decode(item.poster, _identity(st), size)
                 if poster is not None:
                     return poster
         except OSError:
@@ -105,7 +104,7 @@ def _picture(item, root):
                 try:
                     st = path.lstat()
                     if stat.S_ISREG(st.st_mode) and 0 < st.st_size <= 8 * 1024**2:
-                        picture = _decode(path, _identity(st))
+                        picture = _decode(path, _identity(st), size)
                         if picture is not None:
                             return picture
                 except OSError:
@@ -115,50 +114,62 @@ def _picture(item, root):
 
 
 @lru_cache(maxsize=18)
-def _dial(number):
+def _dial(number, size):
     # A test-pattern dial gives every station an identity even without artwork.
     base, stripe, accent = _PALETTES[(number - 1) % len(_PALETTES)]
-    tile = Image.new("RGBA", _TILE, base)
+    tile = Image.new("RGBA", size, base)
     d = ImageDraw.Draw(tile)
-    for x in range(-144, 410, 32):
+    cx = size[0] // 2
+    for x in range(-144, size[0], 32):
         d.line((x, 144, x + 120, 0), stripe, 9)
-    for x in (4, 259):
+    for left, right in ((4, cx - 78), (cx + 78, size[0] - 4)):
         for y in range(52, 94, 10):
-            d.line((x, y, x + 99, y), accent, 4)
-    d.ellipse((105, -4, 257, 148), _INK, accent, 5)
-    d.ellipse((115, 6, 247, 138), outline=stripe, width=2)
-    d.text((181, 67), f"{number:02d}", font=_font(105 if number < 100 else 77, True),
+            d.line((left, y, right, y), accent, 4)
+    d.ellipse((cx - 76, -4, cx + 76, 148), _INK, accent, 5)
+    d.ellipse((cx - 66, 6, cx + 66, 138), outline=stripe, width=2)
+    d.text((cx, 67), f"{number:02d}", font=_font(105 if number < 100 else 77, True),
            anchor="mm", fill=_PAPER)
     return tile
 
 
-def _live(draw, x, y):
+def _live(draw, x, y, english):
     draw.rounded_rectangle((x, y, x + 124, y + 32), 7, _MINT)
     draw.ellipse((x + 10, y + 11, x + 20, y + 21), _INK)
-    _label(draw, x + 28, y + 15, "EN COURS", 16, _INK, 94)
+    _label(draw, x + 28, y + 15, "ON AIR" if english else "EN COURS", 16, _INK, 94)
 
 
-def _card(image, draw, item: Item, i, focus, root):
-    x, y = 64 + (i % 3) * 390, 125 + (i // 3) * 249
-    draw.rounded_rectangle((x, y, x + 371, y + 231), 13, _GOLD if focus else _CARD)
-    picture = _picture(item, root)
-    tile = picture if picture is not None else _dial(item.number)
-    mask = Image.new("L", _TILE, 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, 361, 143), 9, 255)
+@lru_cache(maxsize=2)
+def _mask(size):
+    mask = Image.new("L", size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, size[0] - 1, size[1] - 1), 9, 255)
+    return mask
+
+
+def _card(image, draw, item: Item, bounds, focus, root, english):
+    x, y, width = bounds
+    size = (width - 10, 144)
+    draw.rounded_rectangle((x, y, x + width - 1, y + 225), 13, _GOLD if focus else _CARD)
+    picture = _picture(item, root, size)
+    tile = picture if picture is not None else _dial(item.number, size)
     if picture is not None:
         # A transparent PNG is a logo, not a cut-out into the playing video.
-        tile = Image.alpha_composite(Image.new("RGBA", _TILE, _INK), picture)
-    image.paste(tile, (x + 5, y + 5), mask)
+        tile = Image.alpha_composite(Image.new("RGBA", size, _INK), picture)
+    image.paste(tile, (x + 5, y + 5), _mask(size))
     if picture is not None:
         draw.rounded_rectangle((x + 15, y + 14, x + 88, y + 53), 7, _INK)
         _label(draw, x + 26, y + 31, f"{item.number:02d}", 38, _PAPER, 58, True)
     if item.live:
-        _live(draw, x + 231, y + 15)
-    _label(draw, x + 16, y + 174, item.name, 28, _INK if focus else _PAPER, 340)
-    _label(draw, x + 16, y + 206, item.detail, 22, "#373323" if focus else _DIM, 340)
+        _live(draw, x + width - 141, y + 15, english)
+    if item.progress is not None:
+        draw.rectangle((x + 12, y + 141, x + width - 13, y + 147), "#314862")
+        if item.progress:
+            end = x + 11 + (width - 24) * item.progress // 100
+            draw.rectangle((x + 12, y + 141, end, y + 147), _MINT)
+    _label(draw, x + 16, y + 174, item.name, 28, _INK if focus else _PAPER, width - 32)
+    _label(draw, x + 16, y + 206, item.detail, 22, "#373323" if focus else _DIM, width - 32)
 
 
-def _row(draw, item: Item, i, focus, episodes):
+def _row(draw, item: Item, i, focus, episodes, english):
     top = 125 + i * 81
     center = top + 35
     fg, sub = (_INK, "#373323") if focus else (_PAPER, _DIM)
@@ -171,7 +182,7 @@ def _row(draw, item: Item, i, focus, episodes):
     if item.detail:
         _label(draw, detail_x, center, item.detail, 23 if episodes else 26, sub, end - detail_x)
     if item.live:
-        _live(draw, 1072, center - 16)
+        _live(draw, 1072, center - 16, english)
 
 
 def render_page(page: Page, root: Path | None = None):
@@ -189,25 +200,43 @@ def render_page(page: Page, root: Path | None = None):
     _label(d, 137, 64, page.heading, 44, _PAPER, 690)
     _label(d, 864, 63, "NOSTALGIABOX", 36, _MINT, 190, True)
     d.rounded_rectangle((1061, 44, 1216, 88), 9, _CARD)
-    _label(d, 1083, 64, page.counter, 34, _PAPER, 120, True)
+    counter = page.counter
+    size = 34
+    while size > 16 and _font(size, True).getlength(counter) > 136:
+        size -= 2
+    d.text((1138, 64), counter, font=_font(size, True), anchor="mm", fill=_PAPER)
+    for x, width, active in page.page_marks():
+        d.rounded_rectangle((x, 63, x + width - 1, 70), 4, _MINT if active else "#314862")
     for i, item in enumerate(page.items):
         if page.kind == "art_guide":
-            _card(image, d, item, i, item is page.selected, root)
+            _card(image, d, item, page.card(i), item is page.selected, root, page.english)
         else:
-            _row(d, item, i, item is page.selected, page.kind == "episode_browser")
+            _row(d, item, i, item is page.selected, page.kind == "episode_browser", page.english)
     if not page.items:
-        _label(d, 459, 348, "Aucun épisode", 43, _PAPER, 440)
-    d.line((64, 627, 1216, 627), "#314862", 2)
+        _label(d, 459, 348, "No episodes" if page.english else "Aucun épisode", 43, _PAPER, 440)
     selected = page.selected
+    if page.kind == "art_guide" and selected:
+        _label(d, 65, 605, page.caption, 24, _GOLD, 1050 if selected.progress is not None else 1146)
+        if selected.progress is not None:
+            _label(d, 1130, 605, f"{selected.progress}%", 24, _MINT, 86)
+        if selected.summary:
+            _label(d, 65, 636, selected.summary, 20, _PAPER, 1146)
+        if selected.following:
+            _label(d, 65, 664, page.up_next, 20, _MINT, 1146)
+        _label(d, 65, 696, page.keys, 19, _DIM, 855)
+        hint = "Arrows: navigate" if page.english else "Flèches : naviguer"
+        _label(d, 998, 696, hint, 19, _DIM, 218)
+        return image
+    d.line((64, 627, 1216, 627), "#314862", 2)
     if selected and (selected.summary or selected.following):
         if selected.summary:
             _label(d, 65, 645, selected.summary, 19, _PAPER, 1146)
         if selected.following:
-            _label(d, 65, 671, "À suivre · " + selected.following, 19, _MINT, 1146)
+            _label(d, 65, 671, page.up_next, 19, _MINT, 1146)
         _label(d, 65, 699, page.keys, 17, _DIM, 1146)
         return image
     _label(d, 65, 662, page.keys, 23, _PAPER, 855)
-    hint = "Flèches : naviguer" if page.kind == "art_guide" else "Gauche / droite : page"
+    hint = "Left / right: page" if page.english else "Gauche / droite : page"
     _label(d, 934, 662, hint, 21, _MINT, 284)
     return image
 

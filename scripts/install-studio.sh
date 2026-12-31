@@ -41,7 +41,7 @@ install -d -m 755 "$unit" "$app" "$web/web" "$etc" "$root/srv/nostalgiabox/media
 install -m 644 deploy/nbxweb.service deploy/nostalgiabox.service "$unit/"
 install -m 644 deploy/config.yaml deploy/studio.env "$etc/"
 install -m 644 nbxweb.py nbx_metadata.py nbx_public.py "$web/"
-install -m 644 web/{template.html,studio.css,maintenance.js,controls.js,navigation.js,locale.js,studio.en.json,maintenance.en.json} "$web/web/"
+install -m 644 web/{template.html,studio.css,maintenance.js,controls.js,station.js,navigation.js,locale.js,studio.en.json,maintenance.en.json} "$web/web/"
 if [[ -z $bundle ]]; then
 install -d -m 755 "$app/nostalgiabox/input" "$app/nostalgiabox/assets/fonts"
 install -m 644 README.md LICENSE pyproject.toml "$app/"

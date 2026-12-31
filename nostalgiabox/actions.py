@@ -37,6 +37,14 @@ class Action(Enum):
     BACK = auto()
     CRT = auto()
     BEDTIME = auto()
+    PAUSE = auto()
+    SKIP_FORWARD = auto()
+    SKIP_BACK = auto()
+    RESTART_EPISODE = auto()
+    NEXT_EPISODE = auto()
+    PREVIOUS_EPISODE = auto()
+    AUDIO_PLUS = auto()
+    AUDIO_MINUS = auto()
     QUIT = auto()           # shut the application down entirely
 
 

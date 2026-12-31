@@ -527,6 +527,7 @@ class Studio:
                 elif not candidate.current.is_empty:
                     app.tune_current(show_static=False)
         self.media.sync(self.index)
+        self.local.station.configure()
         self.generation+=1
 
     @property
@@ -555,12 +556,15 @@ class Studio:
                         for j in range(count)]}
 
     def observe(self, channel, path):
-        if channel.tune_in_mode != "broadcast" or path in self.air_times:
+        if path in self.air_times:
             return
         try:
             value = self.app.player._mpv.duration
             if value and math.isfinite(value) and value > 0:
                 self.air_times[path] = value
+                station = getattr(getattr(self,'local',None),'station',None)
+                if station:
+                    station.measure(path,value)
                 if channel._broadcast:
                     schedule = channel._broadcast
                     i = schedule._episodes.index(path)
@@ -798,6 +802,7 @@ class Studio:
             local.watching = None
         local.next_save = app._clock() + self.options["save_interval"]
         app.lineup = lineup
+        local.station.configure()
         self.applied_signature=(getattr(self.index,"signature",None),self.directories)
         app.config = cfg
         app.overlay._config = cfg
@@ -855,7 +860,7 @@ class Studio:
         data["revision"] = body["revision"]
         return self.apply(self._upgrade(data))
 
-    def play(self, n, episode):
+    def play(self, n, episode, start=0.0):
         a = self.app
         if a.standby or a._switch_deadline is not None:
             return 409
@@ -874,12 +879,12 @@ class Studio:
             a._last_channel_number = a.lineup.current.number
             a.lineup.select_number(n)
         self.local.upcoming.pop(n, None)
-        ch.remember(path, 0.0)
+        ch.remember(path, start)
         if ch.tune_in_mode == "broadcast":
             import time
 
-            ch._ensure_broadcast(epoch=time.time()).anchor(path, time.time())
-        a._play_request(PlayRequest(path=path, start=0))
+            ch._ensure_broadcast(epoch=time.time()).anchor(path, time.time()-start)
+        a._play_request(PlayRequest(path=path, start=start))
         a._show_info()
         return 200
 

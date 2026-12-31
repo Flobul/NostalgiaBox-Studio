@@ -25,6 +25,8 @@ class Television:
         self._closed = False
         self._break_request = None
         self._clip_index = 0
+        self._sequence = []
+        self._custom = False
         self._bedtime = None
         self._picture = Picture(local)
         self._menu = Menu(self)
@@ -139,16 +141,29 @@ class Television:
             if request is not None and getattr(ch, "tune_in_mode", None) == "resume":
                 ch.remember(request.path, request.start)
             return True
-        if request is None or not self._enabled("intermissions") or not self.local.break_clips:
+        if request is None or not self.local.break_clips:
             return False
-        clips = self.local.break_clips  # validated by LocalTV, not a path from the remote
-        clip = clips[self._clip_index % len(clips)]
-        self._clip_index += 1
+        station = getattr(self.local,'station',None)
+        plan = station.break_plan(self.app.lineup.current) if station else None
+        self._custom = plan is not None
+        if plan is not None:
+            clips, timeout = plan
+            if not clips:
+                return False
+            clip, *self._sequence = clips
+        else:
+            if not self._enabled('intermissions'):
+                return False
+            clips = self.local.break_clips
+            clip = clips[self._clip_index % len(clips)]
+            self._clip_index += 1
+            self._sequence, timeout = [],300
         self._break_request = request
         self._break_channel = self.app.lineup.current.number
-        self._break_until = self.app._clock() + 300  # watchdog is off during an interlude
+        self._break_until = self.app._clock() + timeout  # watchdog is off during an interlude
         self._hide()
         try:
+            self._clip, self._clip_started = clip, self.app._clock()
             self.app.player.play(clip)
         except Exception:
             self._break_request = None
@@ -156,11 +171,24 @@ class Television:
             return False
         return True
 
-    def finish_break(self) -> None:
+    def finish_break(self, *, natural=False) -> None:
         """EOF, decoder failure or timeout: hand the original request back once."""
+        if natural and self.in_break and self._custom:
+            elapsed = self.app._clock() - self._clip_started
+            if 0 < elapsed <= 300:
+                self.local.station.measure(self._clip,elapsed)
         if self.in_break and self._bedtime is not None and self._enabled("bedtime"):
             self._sleep()
             return
+        if (self.in_break and self._custom and self._sequence and self.app._clock()<self._break_until
+                and not self.app.standby and self.app.lineup.current.number==self._break_channel
+                and self.local.station.rule(self.app.lineup.current)['breaks']):
+            try:
+                self._clip, self._clip_started = self._sequence.pop(0), self.app._clock()
+                self.app.player.play(self._clip)
+                return
+            except Exception:
+                self._sequence.clear()
         request, self._break_request = self._break_request, None
         if request is None or self.app.standby:
             return
@@ -176,7 +204,9 @@ class Television:
             self.cancel()
             return
         self._check_bedtime(now)
-        if self.in_break and (not self._enabled("intermissions") or now >= self._break_until):
+        enabled = (self.local.station.rule(self.app.lineup.current)['breaks']
+                   if self.in_break and self._custom else self._enabled('intermissions'))
+        if self.in_break and (not enabled or now >= self._break_until):
             self.finish_break()
         self._menu.tick(now)
         if self._notice:

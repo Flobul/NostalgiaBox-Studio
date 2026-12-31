@@ -22,8 +22,8 @@ Les images de ce guide ont été produites avec le panneau HTTPS et le moteur de
 | Rubrique | Pages |
 | --- | --- |
 | Direct | Zapper |
-| Programmes | Chaînes, Horaires |
-| Médiathèque | Catalogue, Analyse, Stockage |
+| Programmes | Chaînes, Horaires, Grille TV, Diffusion |
+| Médiathèque | Catalogue, Historique, Analyse, Stockage |
 | Lecteur | Lecture, Son et sous-titres, Image, Affichage TV, Télécommande, Veille |
 | Système | Accès, Intégrations, Mises à jour, Diagnostic, Sauvegardes |
 
@@ -95,6 +95,32 @@ Au maximum 96 horaires. Deux rendez-vous le même jour à la même minute sont r
 
 ![Un rendez-vous du week-end dans la semaine type](images/horaires.png)
 
+### Consulter la grille et retrouver un épisode
+
+Dans **Programmes → Grille TV**, parcourez les trois prochaines heures, puis avancez par tranches de trois heures jusqu’à +72 h. Utilisez **Maintenant** pour revenir au direct. La ligne verticale indique l’heure et les barres montrent la progression prévue. La grille affiche huit chaînes par page et jusqu’à 120 créneaux par chaîne. Sur téléphone, faites défiler le tableau horizontalement.
+
+Sélectionnez un programme pour afficher sa fiche sous la grille, avec l’image et le résumé disponibles. Les créneaux trop courts pour un bouton se trouvent dans le menu **Programmes** sous le nom de la chaîne. Le nom de la chaîne et **Regarder la chaîne** permettent de zapper immédiatement, sans programmer de rendez-vous.
+
+Les horaires sont des prévisions. Le lecteur mémorise les durées observées et les repères de diffusion continue. **≈** signale une durée estimée ; **◆** indique une coupure prévue, dont la durée n’est pas incluse. Les rendez-vous prioritaires apparaissent sous la grille. Une pause, un changement manuel de programme ou une nouvelle durée mesurée peut modifier la prévision. Revenez sur **Maintenant** pour la recalculer.
+
+![Grille TV de démonstration dans Chrome avec des vidéos de test locales](images/epg.png)
+
+La recherche du bandeau accepte plusieurs mots sans accents, par exemple `depart planetes`. Elle regroupe les pages et réglages, les chaînes par numéro ou nom, les programmes en cours et les vidéos. Un résultat vidéo ouvre sa fiche ; un résultat de chaîne permet de zapper.
+
+### Configurer la diffusion
+
+Avec un accès d’administration, ouvrez **Programmes → Diffusion**. Choisissez le numéro de chaîne pour la rotation, les coupures et le logo. Les commandes de lecture, l’historique et le temps d’écran concernent tout le lecteur. Utilisez **Enregistrer la diffusion** : ces réglages ne font pas partie du brouillon des chaînes. L’envoi et la suppression du logo sont immédiats.
+
+**Ordre existant** conserve le comportement antérieur. **Aléatoire renouvelé** change le mélange à chaque cycle. **Rotation équilibrée** alterne les séries, **Par blocs** enchaîne plusieurs épisodes d’une même série, **Chronologique mélangé** entrelace les séries en suivant les numéros de saison et d’épisode. **Anti-répétition** espace les rediffusions dans la limite des fichiers disponibles. Avec une rotation personnalisée et l’historique actif, **Privilégier les non vus** donne la priorité aux épisodes encore à découvrir.
+
+Les options suivantes sont désactivées au départ. Activez uniquement celles qui vous intéressent :
+
+- **Coupures personnalisées** : déposez les clips dans `_breaks` ou ses sous-dossiers, puis actualisez la bibliothèque. Choisissez le dossier, la fréquence en épisodes, les jingles, le nombre maximal de clips et les durées. Le minimum est une cible selon les clips disponibles et leur durée connue ; le maximum interrompt la coupure. Sans personnalisation, le réglage général reste applicable, sauf si vous cochez **Ignorer les interludes généraux sur cette chaîne**.
+- **Afficher le logo ou le nom** : choisissez le coin et l’opacité. Sans logo PNG (640 × 360 maximum, environ 67 ko), le nom de la chaîne sert d’habillage.
+- **Commandes de lecture** : depuis **Direct**, mettez en pause, reprenez, avancez ou reculez du nombre de secondes choisi, recommencez ou changez d’épisode. Le décalage audio est mémorisé en millisecondes. Associez les touches de votre choix dans **Lecteur → Télécommande** ; les associations existantes ne changent pas automatiquement. En diffusion continue, revenir sur une chaîne rejoint le direct.
+- **Historique local et reprise** : retrouvez les épisodes commencés dans **Direct → Continuer à regarder**. **Médiathèque → Historique** présente la progression, les dates et les statistiques par série et chaîne. Marquez un épisode vu ou non vu, ou effacez l’historique. Désactiver le suivi n’efface pas les données déjà enregistrées.
+- **Limiter le temps de visionnage** : réglez séparément les minutes et les plages autorisées de semaine et de week-end, à l’heure locale du lecteur. Exemple : `08:00-11:00,16:30-20:00`. Fixez la remise à zéro et l’avertissement. Les pauses, les sauts et les interludes ne consomment pas le budget. À expiration, le lecteur passe en veille, éventuellement à la fin de l’épisode commencé. Le temps restant est visible dans **Direct**. Les dérogations de 15 ou 60 minutes sont temporaires et annulables dans **Diffusion**.
+
 ## 06 · Activer les dix options TV
 
 Toutes sont **désactivées au départ**. Cochez une fonction pour voir son effet sur la mire. **Exemple affiché** permet de comparer les options cochées ou de revenir à **Mire seule**. Les programmes sont fictifs : l’aperçu ne commande pas la TV et ne connecte pas le service vocal.
@@ -119,6 +145,8 @@ Toutes sont **désactivées au départ**. Cochez une fonction pour voir son effe
 ## 07 · Afficher un guide illustré
 
 Dans **Direct**, appuyez sur **Guide illustré**, ou utilisez la touche attribuée sur la télécommande. Le menu apparaît sur le téléviseur. La mosaïque apparaît directement si les illustrations sont prêtes. Si leur chargement dépasse 350 ms, une version texte permet de naviguer en attendant. Elle reste disponible si le rendu des images échoue. Le bouton **En cours** ouvre une autre vue : la liste des programmes par chaîne. Les flèches parcourent la mosaïque, **OK** ouvre la chaîne. Pour consulter ses épisodes sans zapper, placez-vous sur sa tuile puis appuyez sur **Épisodes**. Le menu se ferme après environ une minute sans interaction.
+
+La mosaïque adapte la taille des vignettes au nombre de chaînes : 2 × 2 pour quatre, 3 × 2 pour six. Le compteur indique la page. Les détails sous la sélection et la barre de progression utilisent les informations disponibles sur le lecteur.
 
 ![Mosaïque TV avec les illustrations des six chaînes de démonstration](images/mosaique.png)
 

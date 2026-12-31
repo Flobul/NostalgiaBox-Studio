@@ -132,3 +132,28 @@
 #mediaDialog .buttons>*{min-width:0;max-width:100%}
 #mediaDialog [role=status]:not(:empty){font-weight:700;color:var(--danger)}
 .mediaPath summary{cursor:pointer;color:var(--deep)}.mediaPath bdi{margin-top:.5rem;overflow-wrap:anywhere}.mediaPoster{width:6rem;border-radius:.5rem}
+#directExtras{grid-column:1/-1}
+#policies fieldset{margin:0;padding:0;border:0;min-inline-size:0}
+#policies :is(select,input:not([type=checkbox])){width:100%;max-width:100%;min-width:0}
+.stSave{position:sticky;bottom:0;background:var(--paper);padding:.75rem;border-top:1px solid var(--seam);z-index:2}
+#matches button{width:100%;overflow-wrap:anywhere}
+.watchRow,.epgInfo{display:flex;align-items:center;flex-wrap:wrap;gap:.8rem;overflow-wrap:anywhere}
+.watchRow>.stack,.epgInfo>.stack{flex:1 1 12rem;gap:.25rem}
+.watchActions{display:grid;gap:.25rem;max-width:100%}
+.watchActions progress{width:100%;height:.5rem}
+.catalogueRow:has(.watchActions){flex-wrap:wrap}
+.epgScroll{overflow:auto;max-width:100%;border:1px solid var(--seam);border-radius:11px}
+.epgGrid{--name:9rem;position:relative;min-width:55rem;background:var(--paper)}
+.epgLine{display:grid;grid-template-columns:var(--name) minmax(0,1fr);align-items:stretch;border-bottom:1px solid var(--seam)}
+.epgLine>:first-child{position:sticky;left:0;z-index:2;background:var(--paper);font-size:.9rem;padding:.6rem;overflow-wrap:anywhere;text-align:left}
+.epgLane{position:relative;display:grid;grid-template-columns:repeat(6,1fr);background:repeating-linear-gradient(90deg,var(--seam) 0 1px,transparent 1px 16.66666%)}
+.epgLane strong{font-size:.86rem;padding:.6rem}
+.epgLine:not(:first-child) .epgLane{min-height:4.7rem}
+.epgSlot{position:absolute;inset-block:3px;display:block;padding:.36rem .3rem .6rem;font-size:.81rem;border:1px solid var(--paper);border-radius:6px;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;background:#dce9df;color:#16392f;overflow-wrap:anywhere}
+.epgSlot:is(:hover,[aria-pressed=true]),#ctl-pause[aria-pressed=true]{background:#215c51;color:white}
+.epgSlot progress{position:absolute;bottom:0;left:0;width:100%;height:.45rem;accent-color:#ce572e}
+.epgNow{position:absolute;z-index:1;top:0;bottom:0;width:2px;background:#ca4825;pointer-events:none}
+.epgName{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:.2rem}
+.epgName>*{width:100%;min-width:0;padding:.3rem;font-size:.85rem;overflow-wrap:anywhere;text-align:left}
+.epgTick{position:absolute;inset-block:3px;background:#dce9df;box-shadow:inset 1px 0 var(--paper);overflow:hidden}
+.epgTick progress{position:absolute;bottom:0;left:0;width:100%;height:.45rem;accent-color:#ce572e}
