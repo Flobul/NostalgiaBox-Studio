@@ -5,23 +5,25 @@ from __future__ import annotations
 import logging
 from dataclasses import replace
 
+from .tv_i18n import tr
+
 log = logging.getLogger(__name__)
 
 _PROFILES = (
-    ("Studio", {}),
-    ("Tube doux", dict(
+    ("studio", {}),
+    ("soft_crt", dict(
         crt_enabled=True, crt_curvature=0.08, crt_corner_radius=0.05,
         crt_vignette=0.18, crt_scanlines=True, crt_scanline_intensity=0.11,
         crt_phosphor_mask=True, crt_phosphor_intensity=0.09, crt_blur=0.06,
         crt_noise=0.0, crt_glow=0.05, crt_chromatic_aberration=0.0,
     )),
-    ("VHS", dict(
+    ("vhs", dict(
         crt_enabled=True, crt_curvature=0.16, crt_corner_radius=0.08,
         crt_vignette=0.32, crt_scanlines=True, crt_scanline_intensity=0.18,
         crt_phosphor_mask=False, crt_blur=0.26, crt_noise=0.045,
         crt_glow=0.08, crt_chromatic_aberration=0.0016,
     )),
-    ("Sans filtre", {"crt_enabled": False}),
+    ("no_filter", {"crt_enabled": False}),
 )
 
 
@@ -65,4 +67,4 @@ class Picture:
     def cycle(self) -> str:
         self.sync(True)
         index = (self._profile + 1) % len(_PROFILES)
-        return _PROFILES[index][0] if self._apply(index) else "Profil indisponible"
+        return tr(_PROFILES[index][0] if self._apply(index) else "profile_missing")

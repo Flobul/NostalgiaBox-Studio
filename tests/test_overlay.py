@@ -67,7 +67,7 @@ def test_muted_volume_overlay(tmp_path):
     player = MockPlayer()
     om = OverlayManager(player, _config(tmp_path), clock=FakeClock())
     om.show_volume(45, muted=True)
-    assert "Mute" in player.overlays[2]
+    assert "Muet" in player.overlays[2]
 
 
 def test_standby_overlay_does_not_expire(tmp_path):

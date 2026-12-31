@@ -13,13 +13,14 @@ from time import time
 
 from . import tv_osd as osd
 from .actions import Action, InputEvent
+from .tv_i18n import tr
 from .input.keyboard import HoldRelease, PhysicalPress
 
 SLOT = 24
 PAIRING_HOLD = 3
 ROLES = ('remote', 'admin')
-LABELS = ('Télécommande', 'Administration', 'Révoquer tous les navigateurs')
-CONFIRM = ('Annuler', 'Révoquer tous les navigateurs')
+LABELS = ('pair_remote', 'pair_admin', 'revoke')
+CONFIRM = ('pair_cancel', 'revoke')
 MAX_AGE = 90 * 86400
 MAX_SESSIONS = 32
 
@@ -242,7 +243,7 @@ class Pairing:
             if held < PAIRING_HOLD:
                 if self.active and held >= 1:
                     # An almost-complete hold is neither consent nor a tap to cancel.
-                    self._show('Maintenez 3 s puis relâchez, ou utilisez Studio')
+                    self._show(tr('pair_hold', seconds=PAIRING_HOLD))
                 elif self.active:
                     self.cancel()
                 else:
@@ -294,7 +295,7 @@ class Pairing:
             self.cancel()
             if self.cursor == 1:
                 ok = self.sessions.reset()
-                self.app.overlay.show_message('Navigateurs révoqués' if ok else 'Échec de la révocation')
+                self.app.overlay.show_message(tr('revoked' if ok else 'revoke_failed'))
             return True
         elif action == Action.ENTER and self.cursor == len(ROLES):
             self.options = CONFIRM
@@ -309,24 +310,24 @@ class Pairing:
         return True
 
     def _show(self, hint=None):
-        title = 'Révoquer tous les navigateurs ?' if self.options is CONFIRM else 'Studio · Associer un navigateur'
+        title = tr('revoke_question' if self.options is CONFIRM else 'pair_title')
         parts = [osd._box(150, 128, 980, 460, '28170B'),
                  osd._text(207, 165, 46, title, 34, 'B8F957')]
         if self.code:
-            parts += [osd._text(207, 249, 36, LABELS[self.cursor], 36),
+            parts += [osd._text(207, 249, 36, tr(LABELS[self.cursor]), 36),
                       osd._text(430, 317, 112, self.code, 6, 'B8F957'),
-                      osd._text(207, 493, 30, 'Visible 5 s · Code unique valable 2 min' if self.hide_at
-                                else 'Code unique · 2 min · Retour ou Muet : annuler', 50)]
+                      osd._text(207, 493, 30, tr('pair_short' if self.hide_at else 'pair_code'), 50)]
         else:
             for i, label in enumerate(self.options):
                 selected = i == self.cursor
-                parts.append(osd._text(207, 254 + 72*i, 38, ('> ' if selected else '  ') + label,
+                parts.append(osd._text(207, 254 + 72*i, 38, ('> ' if selected else '  ') + tr(label),
                                        38, 'B8F957' if selected else 'F1F6FF'))
-            shortcut = {'mute': 'Muet', 'info': 'Info'}.get(self.local.remote.pairing_hold)
-            validate = 'Valider : OK'
+            shortcut = {'mute': tr('mute_key'), 'info': 'Info'}.get(self.local.remote.pairing_hold)
+            validate = tr('pair_ok')
             if shortcut:
-                validate += f' ou {shortcut} {PAIRING_HOLD} s, puis relâcher'
-            parts += [osd._text(207, 478, 28, '↑ ↓ ou P+ P− · Retour ou Muet bref : annuler', 52),
+                validate = tr('pair_shortcut', key_name=shortcut, seconds=PAIRING_HOLD)
+            keys = tr('pair_keys_shortcut', key_name=shortcut) if shortcut else tr('pair_keys')
+            parts += [osd._text(207, 478, 28, keys, 52),
                       osd._text(207, 524, 28, hint or validate, 52)]
         if self.app.player.show_private_prompt(SLOT, '\n'.join(parts), osd.WIDTH, osd.HEIGHT) is not True:
             self.cancel()

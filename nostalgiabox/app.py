@@ -29,6 +29,7 @@ from .config import Config
 from .input.manager import InputManager, create_backends
 from .input.keyboard import PowerEdge
 from .overlay import OverlayManager
+from .tv_i18n import tr
 from .player import END_EOF, END_ERROR, MockPlayer, Player
 from .stall import PlaybackSample, ProblemLog, Stall, StallWatchdog, problem_directory
 from .volume import resolve_volume_control
@@ -311,7 +312,7 @@ class TVApp:
                 try:
                     self.local.station.control(action.name.lower())
                 except (RuntimeError, OSError):
-                    self.overlay.show_message("LECTURE INDISPONIBLE")
+                    self.overlay.show_message(tr("unavailable"))
                 return
             if self.local.tv.handle(event):
                 self._digit_buffer = ""
@@ -363,7 +364,7 @@ class TVApp:
     def select_channel_number(self, number: int) -> bool:
         """Tune directly to a channel number. Returns False if it doesn't exist."""
         if not self.lineup.has_number(number):
-            self.overlay.show_message(f"CH {number:02d}  -  NO CHANNEL")
+            self.overlay.show_message(f"CH {number:02d}  -  " + tr("no_channel"))
             return False
         if number == self.lineup.current.number:
             self._show_info()
@@ -449,7 +450,7 @@ class TVApp:
             self.player.stop()
         self._apply_output_volume()
         self.overlay.show_message(
-            f"CH {channel.number:02d}  {channel.name}  -  NO SIGNAL", duration=6.0
+            f"CH {channel.number:02d}  {channel.name}  -  " + tr("no_signal"), duration=6.0
         )
 
     # -- volume -------------------------------------------------------------
@@ -500,14 +501,14 @@ class TVApp:
     def _volume_up(self) -> None:
         self._resolve_volume_mode()
         if self.volume_mode == "tv":
-            self._tv_volume("volup", "TV VOL +")
+            self._tv_volume("volup", tr("tv_volume") + " +")
             return
         self._set_volume(self.volume + self.config.volume_step, unmute=True)
 
     def _volume_down(self) -> None:
         self._resolve_volume_mode()
         if self.volume_mode == "tv":
-            self._tv_volume("voldown", "TV VOL -")
+            self._tv_volume("voldown", tr("tv_volume") + " -")
             return
         # Pi mode only: one press below zero cleanly powers off the box.
         # In TV mode the keys never move this counter, so they cannot shut down.
@@ -534,7 +535,7 @@ class TVApp:
             self.overlay.show_message(message)
             return
         log.warning("HDMI-CEC %s was not sent; Pi volume left at %s", command, self.volume)
-        self.overlay.show_message("NO TV VOLUME")
+        self.overlay.show_message(tr("no_tv_volume"))
 
     def _power_off(self) -> None:
         """Cleanly shut the Pi down so it's safe to unplug."""
@@ -547,7 +548,7 @@ class TVApp:
         self._stall.disarm()
         try:
             self.overlay.clear_all()
-            self.overlay.show_message("GOODBYE", duration=0)
+            self.overlay.show_message(tr("goodbye"), duration=0)
             self.player.stop()
         except Exception:  # noqa: BLE001
             pass
@@ -566,7 +567,7 @@ class TVApp:
     def _toggle_mute(self) -> None:
         self._resolve_volume_mode()
         if self.volume_mode == "tv":
-            self._tv_volume("mute", "TV MUTE")
+            self._tv_volume("mute", tr("tv_mute"))
             return
         self.muted = not self.muted
         self._apply_output_volume()
@@ -586,7 +587,7 @@ class TVApp:
         if not self.standby:
             self._remember_position()
             if self.player.stop() is not True:
-                self.overlay.show_message("VEILLE IMPOSSIBLE")
+                self.overlay.show_message(tr("standby_failed"))
                 return
             self.standby = True
             self._digit_buffer = ""
@@ -752,7 +753,7 @@ class TVApp:
         self._give_up_on_stall()
 
     def _give_up_on_stall(self) -> None:
-        self.overlay.show_message("SKIPPING FILE")
+        self.overlay.show_message(tr("skip"))
         self._stall.disarm()
         self._advance_current()
 

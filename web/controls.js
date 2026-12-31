@@ -112,12 +112,17 @@ function displayDemo(g,canvas,elapsed,action){
  if(mask){
   const flat=E('canvas');flat.width=1280;flat.height=720;
   const a=flat.getContext('2d');a.drawImage(mask,0,0);a.globalCompositeOperation='source-in';a.fillStyle=o.ui_color;a.fillRect(0,0,1280,720);
-  const glyph=(x,y,w,h,top=y)=>{
+  const glyph=(x,y,w,h,top=y,left=x)=>{
    g.shadowColor=o.ui_glow?o.ui_color:'#000';g.shadowBlur=o.ui_glow?8:2;
-   g.drawImage(flat,x,y,w,h,x,top,w,h);g.shadowBlur=0;
+   g.drawImage(flat,x,y,w,h,left,top,w,h);g.shadowBlur=0;
   };
   if(channel)glyph(0,0,1280,250);
-  if(volume)glyph(0,510,700,110);
+  if(volume){
+   // tv_fonts.sample_mask packs Lautstärke and Volumen on either side of the digits.
+   if(locale==='de')glyph(0,300,490,150,524,259);
+   else if(locale==='es')glyph(790,300,490,150,524,259);
+   else glyph(0,510,700,110);
+  }
   if(action==='message'&&volume)glyph(500,300,280,150,0);
  }
  if(volume){
@@ -140,18 +145,21 @@ function previewFeature(canvas,id){
   const active=displayDemo(g,canvas,elapsed,action);
   if(active&&action)previewTick=setTimeout(redraw,85);
  }else if(['art_guide','live_guide','episode_browser'].includes(id)){
-  const key=id+(featureDraft.episode_browser&&id!=='episode_browser'?'_browse':'');
-  // These are actual TV menus: the renderer currently supports French and English.
-  const frames=tvSamples[locale]||tvSamples[draft?.options?.language==='en'?'en':'fr'];
+  const key=id+(featureDraft?.episode_browser&&id!=='episode_browser'?'_browse':'');
+  // Preview in the panel language, never the selected audio track.
+  const frames=tvSamples[locale]||tvSamples.fr;
   const frame=tvImage(frames[key],canvas);
   g.fillStyle='#0c1628';g.fillRect(0,0,1280,720);
   if(frame)g.drawImage(frame,0,0,1280,720);
  }else if(!id){g.restore();g.save();paintMire(g,{ui_color:'#21413e',ui_glow:false})}
  else{
   demoScene(g);
-  const sample={now_next:[[t('EN COURS   ').trim(),t('Le grand départ')],[t('À SUIVRE   ').trim(),t('Tous à bord')]],
+  const notices=tvSamples.notices?.[locale]||tvSamples.notices?.fr||{};
+  const sample=notices[id]||{
+   now_next:[[t('EN COURS   ').trim(),t('Le grand départ')],[t('À SUIVRE   ').trim(),t('Tous à bord')]],
    bedtime:[[t('VEILLE'),t('À la fin du programme')],[t('Annuler').toLocaleUpperCase(locale),t('Coucher')]],
-   crt_remote:[[t('IMAGE'),t('Tube doux')]],intermissions:[[t('INTERLUDE'),t('Jingle entre deux épisodes')]],
+   crt_remote:[[t('IMAGE'),t('Tube doux')]],
+   intermissions:[[t('INTERLUDE'),t('Jingle entre deux épisodes')]],
    mixed_channels:[[t('PROGRAMMES'),t('Chaîne mixte · Horizons + Les Planètes')]],
    auto_scan:[[t('BIBLIOTHÈQUE'),t('Nouvelles vidéos · double vérification')]],
    google_home:[[t('COMMANDE VOCALE'),t('« Mets la chaîne 2 »')]]}[id];

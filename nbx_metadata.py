@@ -18,6 +18,21 @@ def _flag():
     return directory / 'metadata.enabled'
 
 
+TMDB_LANGUAGES = dict(fr='fr-FR',en='en-US',de='de-DE',es='es-ES',it='it-IT',nl='nl-NL',pt='pt-PT')
+
+
+def tmdb_language():
+    try:
+        path = _flag().with_name('tmdb.language')
+        if not path.is_symlink() and path.is_file() and path.stat().st_size == 3:
+            value = path.read_text(encoding='ascii').strip()
+            if value in TMDB_LANGUAGES:
+                return value
+    except (OSError,ValueError):
+        pass
+    return 'fr'
+
+
 def _enabled():
     try:
         path = _flag()
@@ -70,9 +85,31 @@ class Metadata:
                     self.enabled = enabled
                     self.report.update(running=False,pending=0)
                     self.wake.set()
+            elif set(body) == {'tmdb_language'}:
+                value = body['tmdb_language']
+                if not isinstance(value,str) or value not in TMDB_LANGUAGES:
+                    return 400, {}
+                if value != tmdb_language():
+                    try:
+                        path = _flag().with_name('tmdb.language')
+                        with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as f:
+                            temp = Path(f.name)
+                            try:
+                                f.write((value+'\n').encode('ascii'))
+                                f.flush()
+                                os.fsync(f.fileno())
+                                os.replace(temp,path)
+                            finally:
+                                temp.unlink(missing_ok=True)
+                    except OSError:
+                        return 503, {}
+                    self.generation += 1
+                    self.report.update(running=False,pending=0)
+                    if self.enabled:
+                        self.wake.set()
             elif body != {'op':'status'}:
                 return 400, {}
-            return 200, dict(self.report,enabled=self.enabled)
+            return 200, dict(self.report,enabled=self.enabled,tmdb_language=tmdb_language())
 
     def stop(self):
         with self.lock:
@@ -119,8 +156,9 @@ class Metadata:
             if generation != self.generation:
                 return
             query = job['title'],job['year'],job['episode']
-            skipped = (not safe_title(query[0]) or query in self.retry_after)
-            if query in self.transient:
+            retry_key = query + (tmdb_language(),)
+            skipped = (not safe_title(query[0]) or retry_key in self.retry_after)
+            if retry_key in self.transient:
                 with self.lock:
                     if generation != self.generation:
                         return
@@ -143,10 +181,10 @@ class Metadata:
                     if status == 400 and payload['image']:
                         status,_ = self.rpc('enrichment',dict(payload,image=None))
                 elif status in (404,409) and not skipped and len(self.retry_after)<30000:
-                    self.retry_after[query] = time.monotonic()+86400
+                    self.retry_after[retry_key] = time.monotonic()+86400
                 category = 'saved' if status==200 else 'unmatched' if status in (400,404,409) else 'errors'
                 if category=='errors' and len(self.transient)<30000:
-                    self.transient[query] = time.monotonic()+600
+                    self.transient[retry_key] = time.monotonic()+600
                 self.report[category] += 1
                 self.report['pending'] -= 1
                 failures = failures+1 if category=='errors' else 0

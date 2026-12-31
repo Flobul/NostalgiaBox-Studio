@@ -913,5 +913,7 @@
   "Fiche préremplie. Vérifiez-la avant de l’enregistrer.": "Details filled in. Review them before saving.",
   "Aucun résultat. Modifiez le titre ou retirez l’année, puis appuyez sur Entrée pour réessayer.": "No results. Change the title or clear the year, then press Enter to try again.",
   "Année (facultative)": "Year (optional)",
-  "L’aperçu fonctionne hors ligne avec les polices disponibles sur le lecteur.": "The preview works offline with fonts available on the player."
+  "L’aperçu fonctionne hors ligne avec les polices disponibles sur le lecteur.": "The preview works offline with fonts available on the player.",
+  "Langue des fiches TMDB": "TMDB metadata language",
+  "Pour les prochaines recherches manuelles et automatiques sur ce lecteur. Les fiches existantes restent inchangées.": "Applies to future manual and automatic searches on this player. Existing entries stay unchanged."
 }

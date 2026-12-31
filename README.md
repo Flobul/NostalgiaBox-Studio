@@ -1,5 +1,7 @@
 # NostalgiaBox · Studio
 
+**Français** · [English](README.en.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Italiano](README.it.md) · [Nederlands](README.nl.md) · [Português](README.pt.md)
+
 Transformez vos vidéos en chaînes de télévision. Pilotez le lecteur depuis la télécommande ou le panneau web local, sur **Raspberry Pi, mini-PC, PC ou VM Linux**. Les options TV sont désactivées au départ. La lecture locale ne nécessite ni microphone ni compte cloud.
 
 **[Installer Studio](docs/INSTALLATION.md)** · **[Guide illustré](docs/GUIDE.md)** · [Migrer et sauvegarder](docs/MIGRATION.md) · [Stockage et mises à jour](docs/MAINTENANCE.md) · [Google Home et Jeedom](docs/INTEGRATIONS.md)

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from . import tv_osd as osd
 from .actions import Action, InputEvent
 from .tv_menu import Menu
+from .tv_i18n import tr
 from .tv_picture import Picture
 
 if TYPE_CHECKING:
@@ -44,7 +45,7 @@ class Television:
             return False
         action = event.action
         if action == Action.CRT and self._enabled("crt_remote"):
-            self._show("crt_remote", ("IMAGE", self._picture.cycle()))
+            self._show("crt_remote", (tr("picture"), self._picture.cycle()))
             return True
         if action == Action.BEDTIME and self._enabled("bedtime"):
             self._toggle_bedtime()
@@ -69,15 +70,15 @@ class Television:
     def _toggle_bedtime(self):
         if self._bedtime is not None:
             self._bedtime = None
-            self._show("bedtime", ("COUCHER", "Mise en veille annulée"))
+            self._show("bedtime", (tr("bedtime"), tr("cancelled")))
             return
         remaining = self._time_left()
         # Give the decoder time to report EOF instead of cutting the credits.
         delay = remaining + 5 if remaining is not None else 15 * 60
         self._bedtime = self.app._clock() + delay
         self._warning = delay
-        message = "À la fin du programme" if remaining is not None else "Dans 15 min au plus"
-        self._show("bedtime", ("VEILLE", message), ("ANNULER", "Rappuyez sur Coucher"))
+        message = tr("at_end") if remaining is not None else tr("within_15")
+        self._show("bedtime", (tr("standby"), message), (tr("cancel"), tr("press_again")))
 
     def _sleep(self):
         self._bedtime = None
@@ -97,8 +98,8 @@ class Television:
         for mark in (60, 300):
             if remaining <= mark < self._warning:
                 self._warning = mark
-                self._show("bedtime", ("VEILLE", f"Dans {mark // 60} min"),
-                           ("ANNULER", "Rappuyez sur Coucher"))
+                self._show("bedtime", (tr("standby"), tr("in_minutes", minutes=mark // 60)),
+                           (tr("cancel"), tr("press_again")))
                 break
 
     def _show(self, feature, first, second=None):
@@ -116,10 +117,10 @@ class Television:
             return
         ch = self.app.lineup.current
         if self.in_break:
-            current, following = "Interlude", self._break_request.path
+            current, following = tr("interlude"), self._break_request.path
         else:
             current, following = self._menu.label(self.app._playing_path), self.local.peek(ch)
-        self._show("now_next", ("EN COURS", current), ("À SUIVRE", self._menu.label(following)))
+        self._show("now_next", (tr("now"), current), (tr("next"), self._menu.label(following)))
 
     @property
     def in_break(self) -> bool:

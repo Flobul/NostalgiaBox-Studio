@@ -1,11 +1,21 @@
 import subprocess, re
 
 
+def without_preview_bytes(source):
+    # Do not mistake random base64 in a WebP preview for a hardware label.
+    return re.sub(r'"data:image/webp;base64,[A-Za-z0-9+/=]+"(?:\s*\+\s*"[A-Za-z0-9+/=]+")*', '""', source)
+
+
+def test_preview_filter_keeps_labels_and_neighbouring_text():
+    source = '"data:image/webp;base64,AAAA" +\n "NUCA", "NUC", "other NUC"'
+    assert without_preview_bytes(source) == '"", "NUC", "other NUC"'
+
+
 def test_bundle_is_reproducible_complete_and_parses():
     import nbxweb
     bundle=nbxweb.panel()
     assert nbxweb.panel()==bundle
-    assert b'[truncated]' not in bundle and b'NUC' not in bundle
+    assert b'[truncated]' not in bundle and 'NUC' not in without_preview_bytes(bundle.decode())
     keys=re.findall(rb'data-view="(\w+)"',bundle)
     assert len(keys)==len(set(keys))==20
     assert {b'epg',b'policies',b'watch'}<=set(keys)
@@ -136,5 +146,5 @@ def test_studio_access_stays_generic_and_integrations_document_only_playback():
         assert example in bundle
     assert 'verify_ssl: false' not in bundle and '?token=' not in bundle
     assert 'sinric pro' not in bundle.casefold()
-    assert 'Google Home' not in bundle and 'FLIRC' not in bundle and 'NUC' not in bundle
+    assert 'Google Home' not in bundle and 'FLIRC' not in bundle and 'NUC' not in without_preview_bytes(bundle)
     assert 'clé de pilotage' in bundle and 'playback key' in bundle

@@ -1,5 +1,7 @@
 # Installation de NostalgiaBox Studio
 
+**Français** · [English](INSTALLATION.en.md) · [Deutsch](INSTALLATION.de.md) · [Español](INSTALLATION.es.md) · [Italiano](INSTALLATION.it.md) · [Nederlands](INSTALLATION.nl.md) · [Português](INSTALLATION.pt.md)
+
 [Guide illustré](GUIDE.md) · [Migration et sauvegarde](MIGRATION.md) · [Maintenance](MAINTENANCE.md) · [Intégrations](INTEGRATIONS.md)
 
 **Cible : Linux avec systemd, sur matériel physique ou virtuel.** Cette édition n’impose aucune marque de processeur, carte graphique, télécommande ou disque. L’installateur est réservé à une machine vierge. Il crée des utilisateurs, génère les secrets, installe le lecteur et le panneau, puis active leurs services. Ne le lancez pas sur une box existante pour la « mettre à jour ».

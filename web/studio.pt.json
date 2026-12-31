@@ -913,5 +913,7 @@
   "Fiche préremplie. Vérifiez-la avant de l’enregistrer.": "Ficha preenchida. Verifique antes de guardar.",
   "Aucun résultat. Modifiez le titre ou retirez l’année, puis appuyez sur Entrée pour réessayer.": "Sem resultados. Altere o título ou apague o ano e prima Enter para tentar novamente.",
   "Année (facultative)": "Ano (opcional)",
-  "L’aperçu fonctionne hors ligne avec les polices disponibles sur le lecteur.": "A pré-visualização funciona sem Internet com os tipos de letra disponíveis no leitor."
+  "L’aperçu fonctionne hors ligne avec les polices disponibles sur le lecteur.": "A pré-visualização funciona sem Internet com os tipos de letra disponíveis no leitor.",
+  "Langue des fiches TMDB": "Idioma das fichas do TMDB",
+  "Pour les prochaines recherches manuelles et automatiques sur ce lecteur. Les fiches existantes restent inchangées.": "Aplica-se às próximas pesquisas manuais e automáticas neste leitor. As fichas existentes mantêm-se inalteradas."
 }

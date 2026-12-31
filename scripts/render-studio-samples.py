@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from nostalgiabox import tv_art, tv_fonts
+from nostalgiabox.tv_i18n import LANGUAGES, tr
 from nostalgiabox.tv_osd import Page, Item
 
 
@@ -41,21 +42,45 @@ def demo_tile(folder, index):
     return path
 
 
-def examples(en, tiles):
-    names = ('Horizons', 'Planets', 'Voyages', 'On Rails', 'Ocean', 'Wildlife') if en else (
-        'Horizons', 'Planètes', 'Voyages', 'Sur les rails', 'Océan', 'Nature')
-    shows = ('Departure', 'All aboard', 'The crossing', 'Night train', 'The shore', 'Deep forest') if en else (
-        'Le départ', 'Tous à bord', 'La traversée', 'Train de nuit', 'Le rivage', 'La forêt')
-    for kind, title in [('art_guide', 'TV Guide' if en else 'Guide TV'),
-                        ('live_guide', 'On air' if en else 'À l’antenne'),
-                        ('episode_browser', ('Episodes' if en else 'Épisodes')+' · Horizons')]:
+# Synthetic names only. The actual player never translates library metadata.
+DEMO = {
+    'fr': (('Horizons', 'Planètes', 'Voyages', 'Sur les rails', 'Océan', 'Nature'),
+           ('Le départ', 'Tous à bord', 'La traversée', 'Train de nuit', 'Le rivage', 'La forêt'), 'Saison 1'),
+    'en': (('Horizons', 'Planets', 'Voyages', 'On Rails', 'Ocean', 'Wildlife'),
+           ('Departure', 'All aboard', 'The crossing', 'Night train', 'The shore', 'Deep forest'), 'Season 1'),
+    'de': (('Horizonte', 'Planeten', 'Reisen', 'Auf Schienen', 'Ozean', 'Natur'),
+           ('Die Abfahrt', 'Alle an Bord', 'Die Überfahrt', 'Nachtzug', 'Das Ufer', 'Der Wald'), 'Staffel 1'),
+    'es': (('Horizontes', 'Planetas', 'Viajes', 'Sobre raíles', 'Océano', 'Naturaleza'),
+           ('La partida', 'Todos a bordo', 'La travesía', 'Tren nocturno', 'La orilla', 'El bosque'), 'Temporada 1'),
+    'it': (('Orizzonti', 'Pianeti', 'Viaggi', 'Sui binari', 'Oceano', 'Natura'),
+           ('La partenza', 'Tutti a bordo', 'La traversata', 'Treno notturno', 'La riva', 'Il bosco'), 'Stagione 1'),
+    'nl': (('Horizonten', 'Planeten', 'Reizen', 'Op het spoor', 'Oceaan', 'Natuur'),
+           ('Het vertrek', 'Allemaal aan boord', 'De overtocht', 'Nachttrein', 'De oever', 'Het bos'), 'Seizoen 1'),
+    'pt': (('Horizontes', 'Planetas', 'Viagens', 'Sobre carris', 'Oceano', 'Natureza'),
+           ('A partida', 'Todos a bordo', 'A travessia', 'Comboio noturno', 'A margem', 'A floresta'), 'Temporada 1'),
+}
+
+
+def notices(lang):
+    shows = DEMO[lang][1]
+    return {
+        'now_next': [(tr('now', lang), shows[0]), (tr('next', lang), shows[1])],
+        'bedtime': [(tr('standby', lang), tr('at_end', lang)), (tr('cancel', lang), tr('press_again', lang))],
+        'crt_remote': [(tr('picture', lang), tr('soft_crt', lang))],
+    }
+
+
+def examples(lang, tiles):
+    names, shows, season = DEMO[lang]
+    for kind in ('art_guide', 'live_guide', 'episode_browser'):
         episodes = kind == 'episode_browser'
+        title = tr(kind, lang) + (' · ' + names[0] if episodes else '')
         items = tuple(Item(i+1, shows[i] if episodes else names[i],
-                           ('Season 1' if en else 'Saison 1') if episodes else shows[i],
+                           season if episodes else shows[i],
                            None, i == 0, poster=tiles[i], following=shows[1] if not i and not episodes else '',
                            progress=42 if not i and kind == 'art_guide' else None) for i in range(6))
         for browse in ([False] if episodes else [False, True]):
-            page = Page(kind, title, items, 0, len(items), browse, en)
+            page = Page(kind, title, items, 0, len(items), browse, locale=lang)
             frame = tv_art.render_page(page).resize((512, 288), Image.Resampling.LANCZOS)
             yield kind + ('_browse' if browse else ''), encoded(frame)
 
@@ -64,9 +89,13 @@ def build(fonts):
     original = tv_art._font
     tv_art._font = lambda size, pixel=False: (original(size, True) if pixel else
         ImageFont.truetype(str(fonts / 'DejaVuSans-Bold.ttf'), size))
-    with TemporaryDirectory() as folder:
-        tiles = [demo_tile(Path(folder), i) for i in range(6)]
-        assets = {lang: dict(examples(lang == 'en', tiles)) for lang in ('fr', 'en')}
+    try:
+        with TemporaryDirectory() as folder:
+            tiles = [demo_tile(Path(folder), i) for i in range(6)]
+            assets = {lang: dict(examples(lang, tiles)) for lang in LANGUAGES}
+    finally:
+        tv_art._font = original
+    assets['notices'] = {lang: notices(lang) for lang in LANGUAGES}
     for name in tv_fonts.STANDARD + tv_fonts.RETRO:
         path = tv_fonts.face_path(name, fonts)
         mask = tv_fonts.sample_mask(path, standard=name in tv_fonts.STANDARD, stroke=int(name == 'VT323'))

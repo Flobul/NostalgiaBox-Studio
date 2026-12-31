@@ -913,5 +913,7 @@
   "Fiche préremplie. Vérifiez-la avant de l’enregistrer.": "Scheda compilata. Controllala prima di salvarla.",
   "Aucun résultat. Modifiez le titre ou retirez l’année, puis appuyez sur Entrée pour réessayer.": "Nessun risultato. Cambia il titolo o cancella l’anno, poi premi Invio per riprovare.",
   "Année (facultative)": "Anno (facoltativo)",
-  "L’aperçu fonctionne hors ligne avec les polices disponibles sur le lecteur.": "L’anteprima funziona offline con i caratteri disponibili sul lettore."
+  "L’aperçu fonctionne hors ligne avec les polices disponibles sur le lecteur.": "L’anteprima funziona offline con i caratteri disponibili sul lettore.",
+  "Langue des fiches TMDB": "Lingua delle schede TMDB",
+  "Pour les prochaines recherches manuelles et automatiques sur ce lecteur. Les fiches existantes restent inchangées.": "Si applica alle prossime ricerche manuali e automatiche su questo lettore. Le schede esistenti non vengono modificate."
 }

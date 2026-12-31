@@ -5,6 +5,8 @@ import base64
 import io
 from pathlib import Path
 
+from .tv_i18n import tr
+
 
 ASSETS = Path(__file__).resolve().parent / "assets" / "fonts"
 DEJAVU = Path("/usr/share/fonts/truetype/dejavu")
@@ -25,7 +27,10 @@ def sample_mask(path, *, standard=False, stroke=0):
     draw = ImageDraw.Draw(alpha)
     for text, x, y, height, anchor in (("CH 05", 1063, 43, 88, "rt"),
                                        ("Horizons", 1063, 147, 40, "rt"),
-                                       ("Volume", 271, 567, 48, "lt"),
+                                       # Spare space beside the digits holds the other two volume labels.
+                                       (tr("volume", "fr"), 271, 567, 48, "lt"),
+                                       (tr("volume", "de"), 12, 343, 48, "lt"),
+                                       (tr("volume", "es"), 802, 343, 48, "lt"),
                                        ("05", 640, 343, 60, "mt")):
         face = ImageFont.truetype(str(path), height)
         # ASS expresses size as line height, not pixels per em.

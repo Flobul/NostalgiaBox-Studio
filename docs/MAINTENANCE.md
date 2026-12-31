@@ -1,5 +1,7 @@
 # Maintenance facultative de NostalgiaBox
 
+**Français** · [English](MAINTENANCE.en.md) · [Deutsch](MAINTENANCE.de.md) · [Español](MAINTENANCE.es.md) · [Italiano](MAINTENANCE.it.md) · [Nederlands](MAINTENANCE.nl.md) · [Português](MAINTENANCE.pt.md)
+
 Le lecteur et la télécommande fonctionnent sans ce composant. Sans socket, les deux onglets administrateur indiquent « Maintenance indisponible » et proposent de réessayer. Aucune commande de secours via `sudo`.
 
 ## Installation locale (carte ARM, PC ou VM Linux)

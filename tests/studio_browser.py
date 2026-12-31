@@ -606,6 +606,11 @@ def run(tmp):
                                     page.click('#metadataSwitch')
                                     page.wait_for_selector('#metadataSwitch[aria-pressed=false]')
                                     assert not srv.metadata.enabled
+                                    for choice in ('de','pt','it','nl','es','en','fr'):
+                                        page.select_option('#tmdbLanguage',choice)
+                                        page.wait_for_selector('#tmdbLanguage:enabled')
+                                        assert srv.metadata.request({'op':'status'})[1]['tmdb_language']==choice
+                                        assert page.input_value('#uiLocale')=='fr' and not srv.metadata.enabled
                                     page.fill('#catalogueQuery','Carnet de route')
                                     assert page.locator('.catalogueRow').count()==1
                                     page.click('.mediaEdit');page.wait_for_selector('#media-title')

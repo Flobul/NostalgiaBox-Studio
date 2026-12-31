@@ -913,5 +913,7 @@
   "Fiche préremplie. Vérifiez-la avant de l’enregistrer.": "Ficha completada. Revísala antes de guardarla.",
   "Aucun résultat. Modifiez le titre ou retirez l’année, puis appuyez sur Entrée pour réessayer.": "Sin resultados. Cambia el título o borra el año y pulsa Intro para volver a intentarlo.",
   "Année (facultative)": "Año (opcional)",
-  "L’aperçu fonctionne hors ligne avec les polices disponibles sur le lecteur.": "La vista previa funciona sin conexión con las fuentes disponibles en el reproductor."
+  "L’aperçu fonctionne hors ligne avec les polices disponibles sur le lecteur.": "La vista previa funciona sin conexión con las fuentes disponibles en el reproductor.",
+  "Langue des fiches TMDB": "Idioma de las fichas de TMDB",
+  "Pour les prochaines recherches manuelles et automatiques sur ce lecteur. Les fiches existantes restent inchangées.": "Se aplica a las próximas búsquedas manuales y automáticas en este reproductor. Las fichas existentes no cambian."
 }

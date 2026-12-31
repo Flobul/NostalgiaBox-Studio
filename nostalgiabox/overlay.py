@@ -22,6 +22,7 @@ from typing import Callable, Dict, Optional
 from .config import Config, UiConfig
 from .player import Player
 from .tv_fonts import OPTIONAL, RETRO
+from .tv_i18n import tr
 
 # Virtual canvas the overlays are laid out on. This maps to the WHOLE display
 # (a 16:9 TV), so mpv scales it to whatever the screen is.
@@ -180,7 +181,7 @@ def _volume_ass(level: int, muted: bool, ui: UiConfig) -> str:
     green = _hex_to_ass(ui.color)
     dim = _hex_to_ass(ui.dim_color)
 
-    label = "Mute" if muted else "Volume"
+    label = tr("mute" if muted else "volume")
     parts = [
         rf"{{\an7\pos({x0},{row_top - 62}){_style(ui, size=48)}}}{label}"
     ]
@@ -198,11 +199,13 @@ def _volume_ass(level: int, muted: bool, ui: UiConfig) -> str:
 
 def _message_ass(text: str, ui: UiConfig) -> str:
     """A centred green digital message (channel entry, 'NO SIGNAL', etc.)."""
-    return rf"{{\an8\pos({_FRAME_CX},{_IY0}){_style(ui, size=60)}}}{_escape(text)}"
+    # Longer translations must fit the safe area, including wide arcade faces.
+    size = min(60, max(20, (_IX1 - _IX0) // max(1, len(text))))
+    return rf"{{\an8\pos({_FRAME_CX},{_IY0}){_style(ui, size=size)}}}{_escape(text)}"
 
 
 def _standby_ass(ui: UiConfig) -> str:
-    return rf"{{\an5\pos({_FRAME_CX},{CANVAS_H // 2}){_style(ui, size=72)}}}STANDBY"
+    return rf"{{\an5\pos({_FRAME_CX},{CANVAS_H // 2}){_style(ui, size=72)}}}" + tr("standby")
 
 
 def _filled_rect(*, x: float, y: float, w: float, h: float, fill: str) -> str:

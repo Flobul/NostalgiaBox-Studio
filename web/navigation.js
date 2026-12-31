@@ -235,6 +235,8 @@ function mediaFilters(videos,refresh){
 function automaticMetadata(apply){
  const status=hint(t('Chargement')),toggle=btn(t('Activer'),()=>update(true),'primary','metadataSwitch');
  const credit=hint('');
+ const language=pick('tmdbLanguage','fr',Array.from(localeSelect.options,o=>[o.value,o.textContent]),v=>update(false,v));
+ language.disabled=true;
  function link(name,url){
   const a=E('a','',name);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;
  }
@@ -242,16 +244,18 @@ function automaticMetadata(apply){
    ' · ',link('CC BY-SA 4.0','https://creativecommons.org/licenses/by-sa/4.0/'),
    ' · ',t('Textes TVmaze sans balises, parfois abrégés.'));
  const box=sheet(t('Fiches automatiques'),hint(t('Sans compte ni clé. Les nouvelles vidéos et les fiches vierges sont traitées en arrière-plan. Les corrections sont conservées.')),
-   block('buttons',toggle),status,credit);
+   block('buttons',toggle),status,credit,
+   label(t('Langue des fiches TMDB'),language),hint(t('Pour les prochaines recherches manuelles et automatiques sur ce lecteur. Les fiches existantes restent inchangées.')));
  status.setAttribute('role','status');toggle.disabled=true;
- let enabled=false,timer,serial=0;
- async function update(change=false){
+ let enabled=false,timer,serial=0,previous='fr';
+ async function update(change=false,selected=null){
   if(change&&!enabled&&!confirm(t('Autoriser les recherches automatiques ? Studio envoie le titre déduit, l’année et le numéro d’épisode à TVmaze ou Wikimedia et, si une clé est enregistrée, à TMDB. Aucun fichier vidéo n’est transmis.')))return;
   const request=++serial;
-  clearTimeout(timer);if(change)toggle.disabled=true;
+  clearTimeout(timer);if(change||selected)toggle.disabled=language.disabled=true;
   try{
-   const r=await api('metadata',change?{enabled:!enabled}:{op:'status'});
+   const r=await api('metadata',selected?{tmdb_language:selected}:change?{enabled:!enabled}:{op:'status'});
    if(!box.isConnected||request!==serial)return;
+   previous=r.tmdb_language;language.value=previous;language.disabled=false;
    enabled=r.enabled;toggle.disabled=false;toggle.setAttribute('aria-pressed',String(enabled));
    toggle.textContent=enabled?t('Désactiver'):t('Activer');
    status.textContent=enabled?[r.running?t('Recherche en cours'):t('Activé'),
@@ -265,7 +269,7 @@ function automaticMetadata(apply){
      apply(changes,true);data.metadataSaved=r.saved;
     }
    }
-  }catch(e){if(!e.obsolete&&request===serial){status.textContent=e.message;toggle.disabled=false}}
+  }catch(e){if(!e.obsolete&&request===serial){status.textContent=e.message;language.value=previous;toggle.disabled=language.disabled=false}}
   finally{if(request===serial&&box.isConnected)timer=setTimeout(()=>{if(box.isConnected)update()},enabled?5000:30000)}
  }
  update();return box;

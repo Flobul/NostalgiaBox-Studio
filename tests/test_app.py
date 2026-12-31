@@ -137,7 +137,7 @@ def test_invalid_channel_entry_shows_message(tmp_path):
     app, player, _ = build_app(tmp_path)
     app.start()
     assert app.select_channel_number(99) is False
-    assert "NO CHANNEL" in player.overlays.get(4, "")
+    assert "CHAÎNE INCONNUE" in player.overlays.get(4, "")
     assert app.lineup.current.number == 2  # unchanged
 
 
@@ -266,7 +266,7 @@ def test_empty_channel_shows_no_signal(tmp_path):
     )
     app = TVApp(config, MockPlayer(), InputManager([]), clock=FakeClock())
     app.start()  # starts on ch 2 which is empty
-    assert "NO SIGNAL" in app.player.overlays.get(4, "")
+    assert "AUCUN SIGNAL" in app.player.overlays.get(4, "")
 
 
 def test_channel_banner_deferred_until_switch(tmp_path):
@@ -302,7 +302,7 @@ def test_frozen_episode_is_logged_then_skipped(tmp_path):
     clock.advance(5)
     app.step()
     assert player.current is not None and player.current != first
-    assert "SKIPPING FILE" in player.overlays.get(4, "")
+    assert "FICHIER IGNORÉ" in player.overlays.get(4, "")
     text = (state.parent / "problem-files.log").read_text(encoding="utf-8")
     assert str(first) in text
     assert "at 2:05 (125.0s)" in text

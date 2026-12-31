@@ -913,5 +913,7 @@
   "Fiche préremplie. Vérifiez-la avant de l’enregistrer.": "Gegevens ingevuld. Controleer ze voordat je opslaat.",
   "Aucun résultat. Modifiez le titre ou retirez l’année, puis appuyez sur Entrée pour réessayer.": "Geen resultaten. Wijzig de titel of wis het jaar en druk op Enter om opnieuw te zoeken.",
   "Année (facultative)": "Jaar (optioneel)",
-  "L’aperçu fonctionne hors ligne avec les polices disponibles sur le lecteur.": "Het voorbeeld werkt offline met de lettertypen op de speler."
+  "L’aperçu fonctionne hors ligne avec les polices disponibles sur le lecteur.": "Het voorbeeld werkt offline met de lettertypen op de speler.",
+  "Langue des fiches TMDB": "Taal van TMDB-gegevens",
+  "Pour les prochaines recherches manuelles et automatiques sur ce lecteur. Les fiches existantes restent inchangées.": "Geldt voor toekomstige handmatige en automatische zoekopdrachten op deze speler. Bestaande gegevens blijven ongewijzigd."
 }

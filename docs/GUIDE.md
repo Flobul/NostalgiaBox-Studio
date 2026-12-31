@@ -1,5 +1,7 @@
 # NostalgiaBox Studio · Guide d’utilisation
 
+**Français** · [English](GUIDE.en.md) · [Deutsch](GUIDE.de.md) · [Español](GUIDE.es.md) · [Italiano](GUIDE.it.md) · [Nederlands](GUIDE.nl.md) · [Português](GUIDE.pt.md)
+
 Avec Studio, une chaîne peut lire un dossier entier, une sélection d’épisodes ou un mélange de plusieurs collections. Vous pouvez choisir une émission avec la télécommande, préparer la semaine depuis votre téléphone et contrôler l’image sans être devant le téléviseur.
 
 [Installer Studio](INSTALLATION.md) · [Migrer et sauvegarder](MIGRATION.md) · [Configurer le stockage et les mises à jour](MAINTENANCE.md) · [Commande vocale et pilotage externe](INTEGRATIONS.md)
@@ -30,6 +32,17 @@ Les images de ce guide ont été produites avec le panneau HTTPS et le moteur de
 **Où enregistrer ?** Les chaînes, horaires et réglages partagent un brouillon. La liste des pages modifiées reste visible en naviguant. **Enregistrer le brouillon** applique l’ensemble, **Recharger le brouillon** abandonne les changements de toutes ces pages après confirmation. Les options TV ont leurs propres boutons, les touches sont enregistrées une par une et les commandes de zapping sont immédiates. Aucune opération de maintenance ne part lors de l’enregistrement du brouillon.
 
 Pour changer de langue, utilisez le sélecteur du bandeau avant la connexion ou, en Administration, sur **Direct** ou **Système → Accès**. Pour changer de clé, déconnectez-vous.
+
+### Langue des menus TV
+
+La langue du téléviseur se règle séparément. Sur le lecteur, ouvrez `sudo systemctl edit nostalgiabox.service` et ajoutez ces lignes dans la zone modifiable :
+
+```ini
+[Service]
+Environment=NBX_UI_LOCALE=de
+```
+
+Remplacez `de` par le code voulu : `fr`, `en`, `de`, `es`, `it`, `nl` ou `pt`. Le français est utilisé par défaut. Enregistrez puis, une fois la lecture terminée, lancez `sudo systemctl restart nostalgiabox.service`. Cette commande interrompt la lecture. Les noms de vos chaînes et les fichiers ne sont pas traduits.
 
 **Sur mobile**, ouvrez le sélecteur à gauche de la recherche pour changer de catégorie. Terminez par **Déconnexion** sur un appareil partagé.
 
@@ -302,7 +315,7 @@ Les extraits reconnus, les sources hors ligne et les fiches déjà enregistrées
 
 **Sources sans clé.** Pour un film, [Wikidata](https://www.wikidata.org/) fournit des données structurées en français (CC0), dont une description souvent courte, sans affiche. Pour un épisode, [TVmaze](https://www.tvmaze.com/) fournit selon disponibilité le titre, le résumé parfois en anglais, la date, la durée, le genre et une affiche de série. Les textes TVmaze sont convertis en texte brut et peuvent être raccourcis ; données et adaptations sont sous [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). La référence de la fiche indique la source. Une année connue doit correspondre. Sinon, seul un titre unique parmi les correspondances exactes est accepté. Pour une série, indiquez aussi la saison et le numéro, par exemple `Sherlock (2010)/Saison 1/02 - Le Banquier aveugle.mp4` ou `Sherlock.S01E02.mp4`.
 
-**TMDB est facultatif.** Si une clé est présente, Studio essaie d’abord TMDB en français. En haut du **Catalogue**, ouvrez **TMDB · ajouter une clé API**. Avec un accès administrateur, saisissez la clé API v3 ou le jeton de lecture TMDB puis choisissez **Enregistrer la clé**. La valeur reste sur le lecteur et ne s’affiche plus. L’enregistrement ne vérifie pas la clé en ligne. **Retirer la clé** conserve les fiches. Si la clé est gérée par le système, elle est prioritaire et seul l’administrateur système peut la changer.
+**TMDB est facultatif.** Si une clé est présente, Studio essaie d’abord TMDB. Dans le catalogue, **Langue des fiches TMDB** définit la langue des prochaines recherches manuelles et automatiques pour tous les utilisateurs du lecteur. Le français est utilisé par défaut. Les fiches existantes ne sont pas réécrites. Pour changer la langue d’une fiche existante, relancez une recherche manuelle et vérifiez le résultat avant de l’enregistrer. Certaines traductions peuvent manquer chez le fournisseur. Les classifications d’âge restent françaises. En haut du **Catalogue**, ouvrez **TMDB · ajouter une clé API**. Avec un accès administrateur, saisissez la clé API v3 ou le jeton de lecture TMDB puis choisissez **Enregistrer la clé**. La valeur reste sur le lecteur et ne s’affiche plus. L’enregistrement ne vérifie pas la clé en ligne. **Retirer la clé** conserve les fiches. Si la clé est gérée par le système, elle est prioritaire et seul l’administrateur système peut la changer.
 
 Dans la fiche, **Titre de recherche TMDB** et **Année (facultative)** reprennent les valeurs de la fiche sans les modifier. Choisissez **Film** ou **Série**. Pour un épisode, vérifiez son numéro dans la fiche (par exemple `S01E03`) et utilisez l’année de première diffusion de la série. Cliquez sur **Rechercher sur TMDB** ou appuyez sur **Entrée** dans un champ de recherche. Sans résultat, le titre est sélectionné : corrigez-le ou effacez l’année, puis appuyez de nouveau sur **Entrée**.
 

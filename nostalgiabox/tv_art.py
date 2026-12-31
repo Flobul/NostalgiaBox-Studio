@@ -9,6 +9,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+from .tv_i18n import tr
 from .tv_osd import HEIGHT, WIDTH, Item, Page, clean
 
 _INK = "#0C1628"
@@ -132,10 +133,10 @@ def _dial(number, size):
     return tile
 
 
-def _live(draw, x, y, english):
+def _live(draw, x, y, locale):
     draw.rounded_rectangle((x, y, x + 124, y + 32), 7, _MINT)
     draw.ellipse((x + 10, y + 11, x + 20, y + 21), _INK)
-    _label(draw, x + 28, y + 15, "ON AIR" if english else "EN COURS", 16, _INK, 94)
+    _label(draw, x + 28, y + 15, tr("on_air", locale), 16, _INK, 94)
 
 
 @lru_cache(maxsize=2)
@@ -145,7 +146,7 @@ def _mask(size):
     return mask
 
 
-def _card(image, draw, item: Item, bounds, focus, root, english):
+def _card(image, draw, item: Item, bounds, focus, root, locale):
     x, y, width = bounds
     size = (width - 10, 144)
     draw.rounded_rectangle((x, y, x + width - 1, y + 225), 13, _GOLD if focus else _CARD)
@@ -159,7 +160,7 @@ def _card(image, draw, item: Item, bounds, focus, root, english):
         draw.rounded_rectangle((x + 15, y + 14, x + 88, y + 53), 7, _INK)
         _label(draw, x + 26, y + 31, f"{item.number:02d}", 38, _PAPER, 58, True)
     if item.live:
-        _live(draw, x + width - 141, y + 15, english)
+        _live(draw, x + width - 141, y + 15, locale)
     if item.progress is not None:
         draw.rectangle((x + 12, y + 141, x + width - 13, y + 147), "#314862")
         if item.progress:
@@ -169,7 +170,7 @@ def _card(image, draw, item: Item, bounds, focus, root, english):
     _label(draw, x + 16, y + 206, item.detail, 22, "#373323" if focus else _DIM, width - 32)
 
 
-def _row(draw, item: Item, i, focus, episodes, english):
+def _row(draw, item: Item, i, focus, episodes, locale):
     top = 125 + i * 81
     center = top + 35
     fg, sub = (_INK, "#373323") if focus else (_PAPER, _DIM)
@@ -182,7 +183,7 @@ def _row(draw, item: Item, i, focus, episodes, english):
     if item.detail:
         _label(draw, detail_x, center, item.detail, 23 if episodes else 26, sub, end - detail_x)
     if item.live:
-        _live(draw, 1072, center - 16, english)
+        _live(draw, 1072, center - 16, locale)
 
 
 def render_page(page: Page, root: Path | None = None):
@@ -209,11 +210,11 @@ def render_page(page: Page, root: Path | None = None):
         d.rounded_rectangle((x, 63, x + width - 1, 70), 4, _MINT if active else "#314862")
     for i, item in enumerate(page.items):
         if page.kind == "art_guide":
-            _card(image, d, item, page.card(i), item is page.selected, root, page.english)
+            _card(image, d, item, page.card(i), item is page.selected, root, page.locale)
         else:
-            _row(d, item, i, item is page.selected, page.kind == "episode_browser", page.english)
+            _row(d, item, i, item is page.selected, page.kind == "episode_browser", page.locale)
     if not page.items:
-        _label(d, 459, 348, "No episodes" if page.english else "Aucun épisode", 43, _PAPER, 440)
+        _label(d, 410, 348, tr("no_episodes", page.locale), 43, _PAPER, 600)
     selected = page.selected
     if page.kind == "art_guide" and selected:
         _label(d, 65, 605, page.caption, 24, _GOLD, 1050 if selected.progress is not None else 1146)
@@ -224,7 +225,7 @@ def render_page(page: Page, root: Path | None = None):
         if selected.following:
             _label(d, 65, 664, page.up_next, 20, _MINT, 1146)
         _label(d, 65, 696, page.keys, 19, _DIM, 855)
-        hint = "Arrows: navigate" if page.english else "Flèches : naviguer"
+        hint = tr("arrows", page.locale)
         _label(d, 998, 696, hint, 19, _DIM, 218)
         return image
     d.line((64, 627, 1216, 627), "#314862", 2)
@@ -236,8 +237,8 @@ def render_page(page: Page, root: Path | None = None):
         _label(d, 65, 699, page.keys, 17, _DIM, 1146)
         return image
     _label(d, 65, 662, page.keys, 23, _PAPER, 855)
-    hint = "Left / right: page" if page.english else "Gauche / droite : page"
-    _label(d, 934, 662, hint, 21, _MINT, 284)
+    hint = tr("pages", page.locale)
+    _label(d, 930, 662, hint, 20, _MINT, 286)
     return image
 
 

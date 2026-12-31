@@ -1,5 +1,7 @@
 # Google Home et Jeedom
 
+**Français** · [English](INTEGRATIONS.en.md) · [Deutsch](INTEGRATIONS.de.md) · [Español](INTEGRATIONS.es.md) · [Italiano](INTEGRATIONS.it.md) · [Nederlands](INTEGRATIONS.nl.md) · [Português](INTEGRATIONS.pt.md)
+
 [Guide](GUIDE.md) · [Installation](INSTALLATION.md) · [Maintenance](MAINTENANCE.md)
 
 Les deux intégrations sont indépendantes. Le panneau web, les dossiers locaux et la télécommande fonctionnent sans elles. Un ordre vocal ou Jeedom commande le **lecteur**, pas l’alimentation secteur de l’écran.

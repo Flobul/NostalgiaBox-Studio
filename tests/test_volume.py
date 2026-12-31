@@ -163,7 +163,7 @@ def test_tv_mode_sends_one_cec_command_per_press_and_leaves_pi_at_100(tmp_path):
     assert app.muted is False
     assert app.powered_off is False
     # The message overlay shows the latest press only.
-    assert "TV VOL -" in player.overlays.get(4, "")
+    assert "VOL TV -" in player.overlays.get(4, "")
 
 
 def test_tv_mode_does_not_change_pi_volume_when_cec_send_fails(tmp_path):
@@ -175,7 +175,7 @@ def test_tv_mode_does_not_change_pi_volume_when_cec_send_fails(tmp_path):
     assert app.volume == 100
     assert player.volume == 100
     assert app.powered_off is False
-    assert "NO TV VOLUME" in player.overlays.get(4, "")
+    assert "VOLUME TV INDISPONIBLE" in player.overlays.get(4, "")
 
 
 def test_tv_requested_without_cec_falls_back_to_pi(tmp_path):
@@ -200,8 +200,8 @@ def test_auto_uses_the_pi_when_cec_finds_no_tv(tmp_path):
     assert app.volume == 85
     assert player.volume == 85
     text = player.overlays.get(4, "")
-    assert "NO TV VOLUME" not in text
-    assert "TV VOL" not in text
+    assert "VOLUME TV INDISPONIBLE" not in text
+    assert "VOL TV" not in text
 
 
 def test_auto_waits_quietly_and_switches_when_a_tv_answers(tmp_path):

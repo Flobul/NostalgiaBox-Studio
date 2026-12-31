@@ -1,5 +1,7 @@
 # Migrer sans perdre ses chaînes ni sa télécommande
 
+**Français** · [English](MIGRATION.en.md) · [Deutsch](MIGRATION.de.md) · [Español](MIGRATION.es.md) · [Italiano](MIGRATION.it.md) · [Nederlands](MIGRATION.nl.md) · [Português](MIGRATION.pt.md)
+
 [Installation](INSTALLATION.md) · [Guide illustré](GUIDE.md) · [Maintenance](MAINTENANCE.md)
 
 **Ne lancez pas l’installation neuve sur un lecteur existant.** Elle refuse les chemins et comptes déjà présents. Le mode `--stage` ne déploie rien. En cas de doute, préparer une autre carte SD, un disque de test ou une VM et garder l’ancien système prêt à redémarrer est la méthode la plus simple.

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import math
-import os
 from dataclasses import replace
 
 from . import tv_osd as osd
 from .actions import Action
+from .tv_i18n import tr, tv_locale
 
 _OPEN = {Action.GUIDE: "art_guide", Action.LIVE_GUIDE: "live_guide", Action.BROWSE: "episode_browser"}
 _NAV = {Action.NAV_UP, Action.NAV_DOWN, Action.NAV_LEFT, Action.NAV_RIGHT}
@@ -77,7 +77,7 @@ class Menu:
 
     def _open(self, kind):
         # TV locale is independent of the audio track and browser preferences.
-        self.english = os.environ.get("NBX_UI_LOCALE") == "en"
+        self.locale = tv_locale()
         self.tv._hide()
         self._lineup = self.app.lineup
         self._channels = tuple(self._lineup)
@@ -143,7 +143,7 @@ class Menu:
         ch = self._channel
         self.close()
         if item.path not in ch.episodes or not self.local.play_path(ch.number, item.path):
-            error = ("PLAYBACK", "Episode unavailable") if self.english else ("LECTURE", "Épisode indisponible")
+            error = (tr("playback", self.locale), tr("episode_missing", self.locale))
             self.tv._show("episode_browser", error)
 
     def _state(self):
@@ -170,18 +170,15 @@ class Menu:
         cursor = min(cursor, max(0, len(source) - 1))
         start = cursor - cursor % osd.PAGE_SIZE
         visible = source[start:start + osd.PAGE_SIZE]
+        heading = tr(kind, self.locale)
         if episodes:
-            heading = ("Episodes" if self.english else "Épisodes") + f" · {self._channel.name}"
+            heading += f" · {self._channel.name}"
             items = tuple(self._episode(i, path) for i, path in enumerate(visible, start + 1))
         else:
             grid = kind == "art_guide"
-            if grid:
-                heading = "TV Guide" if self.english else "Guide TV"
-            else:
-                heading = "On air" if self.english else "À l’antenne"
             items = tuple(self._station(ch, grid) for ch in visible)
         browse = not episodes and self.tv._enabled("episode_browser")
-        self._present(osd.Page(kind, heading, items, cursor, len(source), browse, self.english))
+        self._present(osd.Page(kind, heading, items, cursor, len(source), browse, locale=self.locale))
 
     def _present(self, page):
         if page != self.page:
@@ -189,6 +186,8 @@ class Menu:
             self.page = page
 
     def label(self, path):
+        if path is None:
+            return osd.title(None)
         media = getattr(self.local.studio, 'media', None)
         return media.label(path) if media else osd.title(path)
 
@@ -224,9 +223,7 @@ class Menu:
                 if next_path:
                     following = ' · '.join(filter(None,(media.label(next_path),media.detail(next_path).get('overview'))))
         progress = self._progress(ch, path) if grid and live and path and not interlude else None
-        detail = "Interlude" if interlude else self.label(path)
-        if self.english and not path and not interlude:
-            detail = "No program"
+        detail = tr("interlude", self.locale) if interlude else self.label(path)
         return osd.Item(ch.number, ch.name, detail, None if interlude else path, live,
                         ch.config.path, poster, summary, following, progress)
 

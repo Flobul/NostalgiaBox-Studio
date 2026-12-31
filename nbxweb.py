@@ -25,7 +25,7 @@ from pathlib import Path
 # The service starts with -I; only load companion modules from its installed directory.
 if __name__ == '__main__':
     sys.path.append(str(Path(__file__).resolve().parent))
-from nbx_metadata import Metadata
+from nbx_metadata import Metadata, tmdb_language, TMDB_LANGUAGES
 
 
 def support(os_id, major, arch, today):
@@ -251,8 +251,8 @@ def auto_resolver(public=None):
         return ''.join(c for c in unicodedata.normalize('NFKD',s.casefold()) if c.isalnum())
 
     @lru_cache(maxsize=64)
-    def search(kind,title,year,period):
-        code, result = lookup(dict(op='search',kind=kind,title=title,year=year),automatic=True)
+    def search(kind,title,year,period,language):
+        code, result = lookup(dict(op='search',kind=kind,title=title,year=year),automatic=True,language=language)
         if code != 200:
             raise OSError()
         return result
@@ -272,14 +272,15 @@ def auto_resolver(public=None):
             kind = 'tv' if episode else 'movie'
             period = int(time.monotonic()//3600)
             try:
-                rows = search(kind,title,year,period)
+                language = tmdb_language()
+                rows = search(kind,title,year,period,language)
                 matches = [r for r in rows['results'] if normalize(r['title']) == normalize(title)
                            and (not year or r['date'][:4]==year)]
                 if len(matches)>1 or rows.get('more'):
                     return 409, {}
                 if len(matches)==1:
                     item = dict(op='details',kind=kind,id=matches[0]['id'],episode=episode)
-                    code, card = lookup(item,automatic=True,
+                    code, card = lookup(item,automatic=True,language=language,
                         main_api=(lambda p:series(p,period)) if episode else None,
                         poster=lambda p:artwork(p,period))
                     if code==200:
@@ -298,8 +299,9 @@ def auto_resolver(public=None):
     return resolve
 
 
-def lookup(body, *, automatic=False, main_api=None, poster=None):
+def lookup(body, *, automatic=False, main_api=None, poster=None, language=None):
     from urllib.parse import urlencode
+    tag = TMDB_LANGUAGES[language or tmdb_language()]
     kind = body.get('kind')
     if kind not in ('movie','tv'):
         return 400, {}
@@ -309,7 +311,7 @@ def lookup(body, *, automatic=False, main_api=None, poster=None):
                 or len(query)>160 or not query.isprintable() or re.search(r'[/\\:@]|\.\.|\.[A-Za-z0-9]{2,5}$',query)
                 or type(year) is not str or not re.fullmatch(r'(?:[12][0-9]{3})?',year)):
             return 400, {}
-        args = dict(query=query.strip(),language='fr-FR',include_adult='false')
+        args = dict(query=query.strip(),language=tag,include_adult='false')
         if year:
             args['primary_release_year' if kind=='movie' else 'first_air_date_year'] = year
         path = 'search/'+kind+'?'+urlencode(args)
@@ -318,7 +320,7 @@ def lookup(body, *, automatic=False, main_api=None, poster=None):
         if (set(body)-{'op','id','episode','kind'} or type(kid) is not int or not 0<kid<2**31
                 or type(ep) is not str or (ep and (kind!='tv' or not re.fullmatch(r'S[0-9]{1,3}E[0-9]{1,4}',ep)))):
             return 400, {}
-        path = f'{kind}/{kid}?language=fr-FR&append_to_response=credits,'+('content_ratings' if kind=='tv' else 'release_dates')
+        path = f'{kind}/{kid}?language={tag}&append_to_response=credits,'+('content_ratings' if kind=='tv' else 'release_dates')
     else:
         return 400, {}
     if not _tmdb_token() or not _release_slot.acquire(blocking=False):
@@ -339,7 +341,7 @@ def lookup(body, *, automatic=False, main_api=None, poster=None):
         show = main
         if ep:
             s,n=map(int,ep[1:].split('E'))
-            show = _tmdb_api(f'tv/{kid}/season/{s}/episode/{n}?language=fr-FR&append_to_response=credits')
+            show = _tmdb_api(f'tv/{kid}/season/{s}/episode/{n}?language={tag}&append_to_response=credits')
         actors = show.get('credits',{}).get('cast') or main.get('credits',{}).get('cast',[])
         cert = ''
         for country in (main.get('content_ratings') or main.get('release_dates') or {}).get('results',[]):

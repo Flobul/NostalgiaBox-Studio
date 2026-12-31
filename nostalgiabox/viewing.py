@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 import math
 import time
 from .local_tv import read_json
+from .tv_i18n import tr
 
 
 class Viewing:
@@ -97,7 +98,7 @@ class Viewing:
         else:
             self.grace = key
         if remaining and not a.standby and self.warned!=self.day and remaining<=self.v['warning']*60:
-            a.overlay.show_message(f'TEMPS RESTANT : {math.ceil(remaining/60)} MIN',duration=5)
+            a.overlay.show_message(tr('remaining', minutes=math.ceil(remaining / 60)), duration=5)
             self.warned=self.day
         if now>=self.due:
             self.due=now+15

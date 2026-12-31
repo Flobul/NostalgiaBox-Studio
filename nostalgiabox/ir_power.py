@@ -6,6 +6,7 @@ import math
 import socket
 
 from . import tv_osd as osd
+from .tv_i18n import tr
 
 log = logging.getLogger(__name__)
 PROMPT = 23
@@ -50,7 +51,7 @@ class IRPower:
 
     def _show(self, text):
         if text != self.shown:
-            ass = osd.banner(("ÉTEINDRE ?", text), ("ANNULER", "Autre touche ou attente"))
+            ass = osd.banner((tr("power_question"), text), (tr("cancel"), tr("power_cancel")))
             if self.app.player.show_power_prompt(PROMPT, ass, osd.WIDTH, osd.HEIGHT) is not True:
                 log.warning('IR shutdown cancelled: TV prompt unavailable')
                 self.app.player.clear_overlay(PROMPT)
@@ -71,9 +72,9 @@ class IRPower:
         elif self.armed and self.app.player.power_display_ready() is not True:
             self.cancel()
         elif self.armed:
-            self._show(f"Appui bref POWER · {math.ceil(self.deadline-now)} s")
+            self._show(tr("power_press", seconds=math.ceil(self.deadline - now)))
         elif now - first.when >= self.HOLD:
-            self._show("Relâchez POWER")
+            self._show(tr("power_release"))
 
     def edge(self, event):
         now = self.app._clock()
@@ -119,10 +120,10 @@ class IRPower:
             self.app._toggle_standby()  # remembers the position and stops mpv first
         if (self.app.standby and self.app.player.wait_stopped() is True
                 and self.local.save() is not False and self.request()):
-            self.app.overlay.show_message("ARRÊT…", duration=5)
+            self.app.overlay.show_message(tr("power_down"), duration=5)
         else:
             log.error("shutdown not confirmed (stop, save or system request failed)")
-            self.app.overlay.show_message("ARRÊT NON CONFIRMÉ", duration=6)
+            self.app.overlay.show_message(tr("power_failed"), duration=6)
 
     @staticmethod
     def request():

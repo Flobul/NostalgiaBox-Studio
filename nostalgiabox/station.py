@@ -9,6 +9,7 @@ from .branding import Branding
 from .local_tv import atomic, read_json
 from .programming import Programming
 from .viewing import Viewing
+from .tv_i18n import tr
 from .rotation import MODES, sample
 
 CONTROL = ('pause', 'skip_forward', 'skip_back', 'restart_episode', 'next_episode', 'previous_episode', 'audio_plus', 'audio_minus')
@@ -178,7 +179,7 @@ class Station(Viewing, Branding, Programming):
         done = min(30,int(30*pos/max(total,pos,1))) if total else 0
         bar = '█'*done + '░'*(30-done)
         length = f'{total//60}:{total%60:02}' if total else '—'
-        p.set_overlay(81, r'{\an2\pos(640,650)\fs30\bord3}PAUSE   '
+        p.set_overlay(81, r'{\an2\pos(640,650)\fs30\bord3}' + tr('pause') + '   '
                       +f'{pos//60}:{pos%60:02}   {bar}   {length}',1280,720)
 
     def sync_audio(self, force=False):
@@ -199,7 +200,7 @@ class Station(Viewing, Branding, Programming):
             self.rev += 1
             self.v['delay'] = d
             self.sync_audio()
-            a.overlay.show_message(f'AUDIO  {d:+} ms')
+            a.overlay.show_message(tr('audio') + f'  {d:+} ms')
             return 200
         if action in ('next_episode','previous_episode'):
             if action=='next_episode':

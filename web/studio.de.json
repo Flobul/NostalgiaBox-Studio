@@ -913,5 +913,7 @@
   "Fiche préremplie. Vérifiez-la avant de l’enregistrer.": "Details eingetragen. Prüfen Sie sie vor dem Speichern.",
   "Aucun résultat. Modifiez le titre ou retirez l’année, puis appuyez sur Entrée pour réessayer.": "Keine Ergebnisse. Ändern Sie den Titel oder löschen Sie die Jahreszahl und drücken Sie die Eingabetaste, um erneut zu suchen.",
   "Année (facultative)": "Jahr (optional)",
-  "L’aperçu fonctionne hors ligne avec les polices disponibles sur le lecteur.": "Die Vorschau funktioniert offline mit den auf dem Player verfügbaren Schriftarten."
+  "L’aperçu fonctionne hors ligne avec les polices disponibles sur le lecteur.": "Die Vorschau funktioniert offline mit den auf dem Player verfügbaren Schriftarten.",
+  "Langue des fiches TMDB": "Sprache der TMDB-Metadaten",
+  "Pour les prochaines recherches manuelles et automatiques sur ce lecteur. Les fiches existantes restent inchangées.": "Gilt für künftige manuelle und automatische Suchanfragen auf diesem Gerät. Vorhandene Einträge bleiben unverändert."
 }

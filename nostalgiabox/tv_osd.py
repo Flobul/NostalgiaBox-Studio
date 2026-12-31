@@ -8,6 +8,8 @@ from pathlib import Path
 from threading import Thread
 from time import monotonic
 
+from .tv_i18n import tr, tv_locale
+
 
 log = logging.getLogger(__name__)
 WIDTH, HEIGHT = 1280, 720
@@ -24,8 +26,8 @@ def clean(text: str) -> str:
 
 def title(path: Path | None) -> str:
     if path is None:
-        return "Pas de programme"
-    return clean(path.stem.replace("_", " ")) or "Sans titre"
+        return tr("no_program")
+    return clean(path.stem.replace("_", " ")) or tr("untitled")
 
 
 def _box(x, y, w, h, color):
@@ -76,6 +78,13 @@ class Page:
     total: int
     browse: bool = False
     english: bool = False
+    locale: str | None = None
+
+    def __post_init__(self):
+        # Keep the original seventh positional argument and english= keyword.
+        lang = tv_locale(self.locale) if self.locale is not None else ("en" if self.english else "fr")
+        object.__setattr__(self, "locale", lang)
+        object.__setattr__(self, "english", lang == "en")
 
     def _columns_at(self, index):
         start = index - index % PAGE_SIZE
@@ -136,19 +145,14 @@ class Page:
 
     @property
     def up_next(self):
-        return ("Up next · " if self.english else "À suivre · ") + self.selected.following
+        return tr("up_next", self.locale) + " · " + self.selected.following
 
     @property
     def keys(self):
-        if self.english:
-            hint = "OK: Play" if self.kind == "episode_browser" else "OK: Watch"
-            if self.browse:
-                hint += "   •   Browse: Episodes"
-            return hint + "   •   Back"
-        hint = "OK : Lire" if self.kind == "episode_browser" else "OK : Regarder"
+        hint = tr("play" if self.kind == "episode_browser" else "watch", self.locale)
         if self.browse:
-            hint += "   •   Parcourir : Épisodes"
-        return hint + "   •   Retour"
+            hint += "   •   " + tr("browse", self.locale)
+        return hint + "   •   " + tr("back", self.locale)
 
 
 def ass_page(page: Page) -> str:
@@ -171,7 +175,7 @@ def ass_page(page: Page) -> str:
     for x, width, active in page.page_marks():
         parts.append(_box(x, 63, width, 8, "B8F957" if active else "624831"))
     if not page.items:
-        parts.append(_text(420, 325, 46, "No episodes" if page.english else "Aucun épisode", 20))
+        parts.append(_text(420, 325, 46, tr("no_episodes", page.locale), 20))
     for i, item in enumerate(page.items):
         focus = item is page.selected
         bg, fg = ("B8F957", "28170B") if focus else ("492E1A", "F1F6FF")
