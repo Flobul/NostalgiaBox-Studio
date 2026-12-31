@@ -43,7 +43,7 @@ install -m 644 deploy/config.yaml deploy/studio.env "$etc/"
 install -m 644 nbxweb.py nbx_metadata.py nbx_public.py "$web/"
 install -d -m 755 "$web/integrations/jeedom"
 install -m 644 integrations/jeedom/NostalgiaBox.php "$web/integrations/jeedom/"
-install -m 644 web/{template.html,studio.css,maintenance.js,controls.js,tv-samples.js,station.js,navigation.js,locale.js,studio.en.json,maintenance.en.json} "$web/web/"
+install -m 644 web/{template.html,studio.css,maintenance.js,controls.js,tv-samples.js,station.js,navigation.js,locale.js} web/{studio,maintenance}.{en,de,es,it,nl,pt}.json "$web/web/"
 if [[ -z $bundle ]]; then
 install -d -m 755 "$app/nostalgiabox/input" "$app/nostalgiabox/assets/fonts"
 install -m 644 README.md LICENSE pyproject.toml "$app/"

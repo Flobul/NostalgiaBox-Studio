@@ -6,6 +6,7 @@ Transformez vos vidéos en chaînes de télévision. Pilotez le lecteur depuis l
 
 ![Guide illustré de six chaînes de démonstration](docs/images/mosaique.png)
 
+- Studio propose sept langues hors ligne : français, anglais, allemand, espagnol, italien, néerlandais et portugais. Le choix reste propre à chaque navigateur.
 - Première installation : utilisez `scripts/install-studio.sh` dans cette copie, pas l’installateur historique. L’exemple démarre sur la chaîne 2, dossier `Videos`.
 - Déjà installé ? Consultez la migration avant toute opération. Les mises à jour Git demandent un clone propre ; le mode copie fonctionne sans dépôt distant.
 - Le panneau écoute en HTTPS sur la boucle locale par défaut. Les montages USB/SMB/NFS et les mises à jour Git/APT nécessitent l’agent facultatif et des profils approuvés sur la machine. La capture fonctionne sans cet agent.

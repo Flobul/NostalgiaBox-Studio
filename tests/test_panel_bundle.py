@@ -21,6 +21,34 @@ def test_bundle_is_reproducible_complete_and_parses():
         for script in re.findall(rb'<script>(.*?)</script>',bundle,re.S):
             subprocess.run(['node','--check'],input=script,check=True)
 
+def test_all_interface_languages_ship_in_the_offline_panel():
+    import json
+    import nbxweb
+    from pathlib import Path
+    web = Path(__file__).resolve().parents[1] / 'web'
+    page = nbxweb.panel().decode()
+    options = page.split('id="uiLocale"', 1)[1].split('</select>', 1)[0]
+    codes = re.findall(r'<option value="(\w+)"', options)
+    assert sorted(codes) == ['de', 'en', 'es', 'fr', 'it', 'nl', 'pt']
+    messages, _ = json.JSONDecoder().raw_decode(page.split('const messages=', 1)[1])
+    assert set(messages) == set(codes)
+    for code in codes:
+        if code == 'fr':
+            continue
+        for part in ('studio', 'maintenance'):
+            def load(lang):
+                return json.loads((web / f'{part}.{lang}.json').read_text(encoding='utf-8'))
+            local, ref = load(code), load('en')
+            assert local.keys() == ref.keys()
+            for k, text in local.items():
+                assert messages[code][k] == text and text.strip()
+                assert sorted(re.findall(r'{\w+}', text)) == sorted(re.findall(r'{\w+}', k))
+                assert text.count('\n') == ref[k].count('\n')
+                assert re.findall(r'^\s+|\s+$', text) == re.findall(r'^\s+|\s+$', ref[k]), (code, k)
+        assert messages[code]['fr-FR'].startswith(code+'-')
+        assert messages[code]['Clé d’accès'] != 'Clé d’accès'
+
+
 def test_csp_never_blocks_a_local_script():
     import nbxweb, hashlib,base64
     page=nbxweb.panel()

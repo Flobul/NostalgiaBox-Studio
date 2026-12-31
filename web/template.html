@@ -244,7 +244,7 @@
         <div id="brand" tabindex="-1"><span class="stripes" aria-hidden="true"></span>NostalgiaBox <i>Studio</i></div>
         <div class="studioTools">
           <span id="playerStatus" class="kicker" data-i18n>Accès local</span>
-          <select id="uiLocale" aria-label="Langue de l’interface" autocomplete="off"><option value="fr" lang="fr">Français</option><option value="en" lang="en">English</option></select>
+          <select id="uiLocale" aria-label="Langue de l’interface" autocomplete="off"><option value="fr" lang="fr">Français</option><option value="en" lang="en">English</option><option value="de" lang="de">Deutsch</option><option value="es" lang="es">Español</option><option value="it" lang="it">Italiano</option><option value="nl" lang="nl">Nederlands</option><option value="pt" lang="pt">Português</option></select>
           <button type="button" id="logout" hidden data-i18n>Déconnexion</button>
         </div>
       </div>
@@ -743,8 +743,9 @@ function num(k,min,max,step=1,info=''){
  return label(settingLabel(k),el,info||t('De {min} à {max}',{min,max}))
 }
 function slider(k,min,max,step=.01){
- const value=E('output');value.htmlFor=k;const ctrl=input('range',k,draft.options[k],v=>{value.textContent=v.replace('.',locale==='fr'?',':'.');update(k,Number(v))},{min,max,step});
- value.textContent=String(draft.options[k]).replace('.',locale==='fr'?',':'.');return put(E('label','field'),put(E('span','labelText',settingLabel(k)),value),ctrl)
+ const format=v=>Number(v).toLocaleString(locale,{useGrouping:false,maximumFractionDigits:6});
+ const value=E('output');value.htmlFor=k;const ctrl=input('range',k,draft.options[k],v=>{value.textContent=format(v);update(k,Number(v))},{min,max,step});
+ value.textContent=format(draft.options[k]);return put(E('label','field'),put(E('span','labelText',settingLabel(k)),value),ctrl)
 }
 function color(k){return label(settingLabel(k),input('color',k,draft.options[k],v=>update(k,v)))}
 const colors=['brightness','contrast','saturation','gamma','hue'];

@@ -1,6 +1,7 @@
 const messages=__NBX_MESSAGES__;
 const localeSelect=document.getElementById('uiLocale');
-let locale=/^en(-|$)/i.test(navigator.language)?'en':'fr';
+const browserLanguage=(navigator.language||'').split('-')[0].toLowerCase();
+let locale=Object.hasOwn(messages,browserLanguage)?browserLanguage:'fr';
 try{
  const saved=localStorage.getItem('nbx.ui.locale');
  if(Object.hasOwn(messages,saved))locale=saved;

@@ -840,20 +840,27 @@ def panel():
         if page.count(marker)!=1:
             raise ValueError('incomplete panel')
         page=page.replace(marker,(root/asset).read_text(encoding='utf-8'))
-    translations = {}
-    for name in ('studio.en.json', 'maintenance.en.json'):
-        messages = json.loads((root / name).read_text(encoding='utf-8'))
-        for source, target in messages.items():
-            if not isinstance(target, str) or not target.strip():
-                raise ValueError(f'empty translation: {source}')
-            if sorted(re.findall(r'{\w+}',source)) != sorted(re.findall(r'{\w+}',target)):
-                raise ValueError(f'translation parameters: {source}')
-            if source in translations and target != translations[source]:
-                raise ValueError(f'conflicting translation: {source}')
-        translations.update(messages)
+    catalogs = {'fr': {}}
+    reference_keys = {}
+    for language in ('en', 'de', 'es', 'it', 'nl', 'pt'):
+        translations = {}
+        for part in ('studio', 'maintenance'):
+            name = f'{part}.{language}.json'
+            messages = json.loads((root / name).read_text(encoding='utf-8'))
+            if messages.keys() != reference_keys.setdefault(part, messages.keys()):
+                raise ValueError(f'incomplete translations: {name}')
+            for source, target in messages.items():
+                if not isinstance(target, str) or not target.strip():
+                    raise ValueError(f'empty translation: {source}')
+                if sorted(re.findall(r'{\w+}',source)) != sorted(re.findall(r'{\w+}',target)):
+                    raise ValueError(f'translation parameters: {source}')
+                if source in translations and target != translations[source]:
+                    raise ValueError(f'conflicting translation: {source}')
+            translations.update(messages)
+        catalogs[language] = translations
     if page.count('__NBX_MESSAGES__') != 1:
         raise ValueError('incomplete translations')
-    catalog = json.dumps({'fr': {}, 'en': translations}, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+    catalog = json.dumps(catalogs, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
     page = page.replace('__NBX_MESSAGES__', catalog.replace('<', r'\u003c'))
     if '[truncated]' in page:
         raise ValueError('truncated panel')

@@ -144,13 +144,20 @@ def check_catalogue_posters(page,ops):
     page.remove_listener('request',track);page.unroute('**/api/lookup',lookup)
 
 
+def localized(lang, source):
+    if lang == 'fr':
+        return source
+    catalog = ROOT / 'web' / f'studio.{lang}.json'
+    return json.loads(catalog.read_text(encoding='utf-8'))[source]
+
+
 def check_api_examples(page,lang,url,cert,admin,automation):
     import http.client,ssl
     from urllib.parse import urlsplit
     panel=page.locator('#integrations')
     for toggle in panel.locator('summary').all():toggle.click()
     text=panel.inner_text()
-    assert ('API locale' if lang=='fr' else 'Local API') in text
+    assert localized(lang,'API locale') in text
     assert 'Jeedom' in text and 'Home Assistant' in text and url in text
     assert admin not in text and automation not in text
     assert panel.evaluate('p=>p.scrollWidth<=p.clientWidth+1')
@@ -252,6 +259,14 @@ def run(tmp):
             page.on('console',lambda msg:errors.append(msg.text) if msg.type=='error' else None)
             seen=[]; page.on('response', lambda r: seen.append([r.url.split('/')[-1],r.status]))
             page.on('request',lambda r: errors.append('external request') if not r.url.startswith((url,'data:')) else None)
+            for tag,expected in [('de-AT','de'),('es-MX','es'),('it-CH','it'),('nl-BE','nl'),('pt-BR','pt'),('ja-JP','fr')]:
+                visitor=b.new_page(ignore_https_errors=True,locale=tag,viewport={'width':320,'height':800})
+                visitor.on('pageerror',lambda e: errors.append(str(e)))
+                visitor.goto(url)
+                assert visitor.input_value('#uiLocale')==expected
+                assert visitor.inner_text('#showCode')==localized(expected,'Afficher le code sur la TV')
+                assert visitor.evaluate('document.documentElement.scrollWidth===innerWidth'),tag
+                visitor.close()
             page.goto(url);assert not page.locator('img.frame').count()
             page.select_option('#uiLocale','en')
             assert page.locator('html').get_attribute('lang')=='en' and 'Access key' in page.inner_text('body')
@@ -550,11 +565,17 @@ def run(tmp):
                 page.select_option('#st-mode','legacy');page.click('#stSave');page.wait_for_selector('#stSaved')
                 tab('remote');assert not page.locator('#ctl-pause:visible').count()
                 widths={}
-                for lang,query in [('fr','luminosite'),('en','brightness')]:
-                    if lang=='en':
-                        page.select_option('#uiLocale','en');login()
-                        assert page.locator('#jump').get_attribute('aria-label')=='Find a channel, video or setting'
-                        assert page.locator('#tv_guide').get_attribute('aria-label')=='Picture guide'
+                for lang in ('fr','en','de','es','it','nl','pt'):
+                    query='luminosite' if lang=='fr' else localized(lang,'Luminosité').lower()
+                    if lang!='fr':
+                        page.select_option('#uiLocale',lang)
+                        page.reload()
+                        assert page.input_value('#uiLocale')==lang
+                        assert page.locator('html').get_attribute('lang')==lang
+                        assert localized(lang,'Clé d’accès') in page.inner_text('body')
+                        login()
+                        assert page.locator('#jump').get_attribute('aria-label')==localized(lang,'Rechercher une chaîne, une vidéo ou un réglage')
+                        assert page.locator('#tv_guide').get_attribute('aria-label')==localized(lang,'Guide illustré')
                     for width in [320,360,720,780,781,820,1220]:
                         page.set_viewport_size({'width':width,'height':900})
                         assert page.evaluate('document.documentElement.scrollWidth===innerWidth'),(lang,width)
@@ -616,8 +637,13 @@ def run(tmp):
                                 assert page.locator('.catalogueRow').evaluate_all("""rows=>rows.length>1&&rows.every((r,i)=>
                                     r.scrollWidth<=r.clientWidth+1&&(!i||r.getBoundingClientRect().top>=rows[i-1].getBoundingClientRect().bottom-.5))""")
                             if name=='display':
-                                hint='L’aperçu fonctionne hors ligne avec les polices disponibles sur le lecteur.' if lang=='fr' else 'The preview works offline with fonts available on the player.'
+                                hint=localized(lang,'L’aperçu fonctionne hors ligne avec les polices disponibles sur le lecteur.')
                                 assert hint in page.inner_text('#display')
+                                if width==360:
+                                    for example in ('art_guide','live_guide','episode_browser'):
+                                        page.select_option('#featureExample',example)
+                                        ready_picture()
+                                    page.select_option('#featureExample','')
                                 assert not page.locator('#ui_font optgroup, #ui_font option:disabled').count()
                             if name=='display' and lang=='fr' and width==360:snapshot('mobile')
                             if name=='display' and lang=='en' and width==1220:

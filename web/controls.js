@@ -141,15 +141,17 @@ function previewFeature(canvas,id){
   if(active&&action)previewTick=setTimeout(redraw,85);
  }else if(['art_guide','live_guide','episode_browser'].includes(id)){
   const key=id+(featureDraft.episode_browser&&id!=='episode_browser'?'_browse':'');
-  const frame=tvImage(tvSamples[locale][key],canvas);
+  // These are actual TV menus: the renderer currently supports French and English.
+  const frames=tvSamples[locale]||tvSamples[draft?.options?.language==='en'?'en':'fr'];
+  const frame=tvImage(frames[key],canvas);
   g.fillStyle='#0c1628';g.fillRect(0,0,1280,720);
   if(frame)g.drawImage(frame,0,0,1280,720);
  }else if(!id){g.restore();g.save();paintMire(g,{ui_color:'#21413e',ui_glow:false})}
  else{
   demoScene(g);
-  const sample={now_next:[['EN COURS',t('Le grand départ')],['À SUIVRE',t('Tous à bord')]],
-   bedtime:[['VEILLE','À la fin du programme'],['ANNULER','Rappuyez sur Coucher']],
-   crt_remote:[['IMAGE','Tube doux']],intermissions:[[t('INTERLUDE'),t('Jingle entre deux épisodes')]],
+  const sample={now_next:[[t('EN COURS   ').trim(),t('Le grand départ')],[t('À SUIVRE   ').trim(),t('Tous à bord')]],
+   bedtime:[[t('VEILLE'),t('À la fin du programme')],[t('Annuler').toLocaleUpperCase(locale),t('Coucher')]],
+   crt_remote:[[t('IMAGE'),t('Tube doux')]],intermissions:[[t('INTERLUDE'),t('Jingle entre deux épisodes')]],
    mixed_channels:[[t('PROGRAMMES'),t('Chaîne mixte · Horizons + Les Planètes')]],
    auto_scan:[[t('BIBLIOTHÈQUE'),t('Nouvelles vidéos · double vérification')]],
    google_home:[[t('COMMANDE VOCALE'),t('« Mets la chaîne 2 »')]]}[id];
