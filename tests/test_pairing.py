@@ -19,7 +19,8 @@ def tv(tmp_path, monkeypatch):
     for key in ('NBX_SOCKET', 'NBX_GROUP', 'NBX_CONFIG_BACKUP', 'NBX_IR_POWER'):
         monkeypatch.delenv(key, raising=False)
     names = {28: 'KEY_ENTER', 103: 'KEY_UP', 108: 'KEY_DOWN', 158: 'KEY_BACK',
-             2: 'KEY_2', 352: 'KEY_OK', 402: 'KEY_CHANNELUP', 403: 'KEY_CHANNELDOWN'}
+             50: 'KEY_M', 113: 'KEY_MUTE', 2: 'KEY_2', 352: 'KEY_OK',
+             62: 'KEY_F4', 358: 'KEY_INFO', 402: 'KEY_CHANNELUP', 403: 'KEY_CHANNELDOWN'}
     monkeypatch.setitem(sys.modules, 'evdev', SimpleNamespace(ecodes=SimpleNamespace(KEY=names)))
     device = object()
     keyboard = KeyboardBackend(name_filter='receiver')
@@ -53,6 +54,248 @@ def tv(tmp_path, monkeypatch):
 
 def exchange(tv, code, ip='192.0.2.1', name='Salon'):
     return tv.local.request('pair', {'ip': ip, 'code': code, 'name': name})
+
+
+def test_pairing_shortcut_persists_without_remapping_flirc(tv):
+    from nostalgiabox.input.bindings import Bindings
+
+    def ir(**body):
+        return tv.local.request('ir', body)
+
+    keys = {'KEY_F4': 'enter', 'KEY_M': 'mute', 'KEY_F5': 'power'}
+    assert ir(op='replace', keys=keys, revision=0)[0] == 200
+    assert ir()[1]['pairing_hold'] == 'mute'
+    assert ir(op='replace', keys=keys, pairing_hold='info', revision=1)[0] == 200
+    assert ir(op='replace', keys={}, pairing_hold='none', revision=1)[0] == 409
+    for invalid in ('power', 'volume_down', 'enter', 'quit', [], None, False):
+        assert ir(op='replace', keys={}, pairing_hold=invalid, revision=2)[0] == 400
+    for key in ('KEY_POWER', 'KEY_P', 'KEY_SLEEP', 'KEY_F5'):
+        assert ir(op='bind', key=key, action='enter', revision=2)[0] == 400
+        assert ir(op='replace', keys={key: 'info'}, revision=2)[0] == 400
+    assert ir(op='bind', key='KEY_F6', action='info', revision=2)[0] == 200
+    saved = Bindings(tv.local.folder, [tv.kb], tv.clock).request({})[1]
+    assert saved['keys'] == {**keys, 'KEY_F6': 'info'}
+    assert saved['pairing_hold'] == 'info' and saved['revision'] == 3
+    assert tv.kb._lookup('KEY_F5').action == Action.POWER
+
+
+def set_shortcut(tv, hold, **keys):
+    remote = tv.local.remote
+    assert tv.local.request('ir', {'op': 'replace', 'keys': keys, 'revision': remote.revision,
+                                   'pairing_hold': hold})[0] == 200
+
+
+def test_info_shortcut_uses_effective_mapping_and_two_real_holds(tv, monkeypatch):
+    set_shortcut(tv, 'info', KEY_F4='info')
+    shown = []
+    monkeypatch.setattr(tv.app, '_show_info', lambda: shown.append(True))
+    tv.press(50)  # Mute no longer waits for release.
+    assert tv.player.muted
+    tv.press(50, value=0, after=3.1)
+    tv.press(62)
+    tv.press(62, value=2, after=.2)
+    assert not shown and not tv.screen()
+    tv.press(62, value=0, after=.1)
+    assert shown == [True]
+    tv.press(62)
+    tv.press(62, value=2, after=3.1)
+    assert not tv.screen()
+    tv.press(62, value=0, after=.1)
+    assert 'OK ou Info 3 s' in tv.screen() and 'Muet 3 s' not in tv.screen()
+    tv.press(108)
+    tv.app.handle_event(InputEvent(Action.INFO))
+    tv.press(62, value=2, after=4)
+    tv.press(62, value=0)
+    assert not tv.local.pairing.code
+    hold_button(tv, 62)
+    assert exchange(tv, tv.local.pairing.code)[1]['role'] == 'admin'
+    assert shown == [True] and tv.player.muted
+
+
+def test_disabled_shortcut_keeps_explicit_ok_and_normal_actions(tv, monkeypatch):
+    set_shortcut(tv, 'none', KEY_F4='enter')
+    shown = []
+    monkeypatch.setattr(tv.app, '_show_info', lambda: shown.append(True))
+    hold_button(tv)
+    hold_button(tv, 358)
+    assert tv.player.muted and shown == [True] and not tv.screen()
+    tv.press(62)
+    assert 'Valider : OK' in tv.screen() and '3 s' not in tv.screen()
+    tv.press(62, value=2, after=4)
+    assert not tv.local.pairing.code
+    tv.press(62)
+    assert exchange(tv, tv.local.pairing.code)[1]['role'] == 'remote'
+
+
+@pytest.mark.parametrize('fault', ['change', 'menu', 'learn', 'duplicate', 'other_key'])
+def test_info_hold_invalidated_before_release(tv, fault):
+    set_shortcut(tv, 'info')
+    if fault == 'menu':
+        tv.local.features['art_guide'] = True
+        assert tv.local.request('tv', {'action': 'guide'})[0] == 200
+    tv.press(358)
+    if fault == 'change':
+        set_shortcut(tv, 'none')
+        set_shortcut(tv, 'info')
+    elif fault == 'learn':
+        assert tv.local.request('ir', {'op': 'learn'})[0] == 200
+    elif fault == 'duplicate':
+        tv.press(358, after=.05)
+    elif fault == 'other_key':
+        tv.press(62)
+    tv.press(358, value=0, after=3.2)
+    assert not tv.screen()
+
+
+def hold_button(tv, code=50, **start):
+    tv.press(code, **start)
+    tv.press(code, value=0, after=3.1, source=start.get('source', tv.device))
+
+
+@pytest.mark.parametrize('key', [50, 113])
+def test_hold_mute_twice_pairs_without_ok_or_changing_sound(tv, key, monkeypatch):
+    monkeypatch.setattr(tv.app, '_toggle_mute', lambda: pytest.fail('unexpected mute'))
+    tv.press(key)
+    tv.press(key, value=2, after=3)
+    assert not tv.screen()
+    tv.press(key, value=0, after=.1)
+    assert 'Télécommande' in tv.screen() and 'Administration' in tv.screen()
+    tv.press(108)  # P− on the six-button FLIRC layout
+    tv.press(key, value=2, after=3)
+    tv.press(key, value=0)
+    assert not re.search(r'\b[0-9]{6}\b', tv.screen())
+    hold_button(tv, key)
+    code = re.search(r'\b[0-9]{6}\b', tv.screen()).group()
+    assert exchange(tv, code)[1]['role'] == 'admin'
+    assert exchange(tv, code)[0] == 401
+
+
+def test_mute_taps_or_held_repeats_are_not_a_pairing_gesture(tv):
+    for muted in (True, False):
+        tv.press(50, after=.3)
+        tv.press(50, value=2, after=.1)
+        tv.press(50, value=0, after=.1)
+        assert tv.player.muted is muted and not tv.screen()
+    tv.press(50)
+    tv.press(50, value=2, after=4)
+    tv.press(50, value=0, after=8)  # missing UP for too long
+    assert not tv.screen() and not tv.player.muted
+
+
+def test_short_mute_cancels_and_a_hold_across_timeout_cannot_reopen(tv):
+    hold_button(tv)
+    tv.press(50)
+    tv.press(50, value=0, after=.2)
+    assert not tv.screen() and not tv.player.muted
+    hold_button(tv)
+    assert 'Administration' in tv.screen()
+    hold_button(tv, after=59)
+    assert not tv.screen() and not tv.player.muted
+
+
+@pytest.mark.parametrize('fault', ['bounce', 'duplicate', 'alias', 'receiver', 'stale', 'unplug', 'standby'])
+def test_ambiguous_mute_edges_never_confirm(tv, fault):
+    tv.press()
+    other = object()
+    tv.kb._devices.append(other)
+    tv.press(50)
+    if fault in ('bounce', 'duplicate'):
+        tv.press(50, after=.04 if fault == 'bounce' else .5)
+    elif fault == 'unplug':
+        tv.kb._devices.remove(tv.device)
+    elif fault == 'standby':
+        tv.local.request('command', {'action': 'standby'})
+        tv.local.request('command', {'action': 'standby'})
+    if fault == 'stale':
+        tv.clock.advance(4)
+        tv.kb._handle_key_event(SimpleNamespace(code=50, value=0, timestamp=lambda: 0), tv.device)
+        tv.app.step()
+    else:
+        tv.press(113 if fault == 'alias' else 50, value=0, after=3.2,
+                 source=other if fault == 'receiver' else tv.device)
+    assert not re.search(r'\b[0-9]{6}\b', tv.screen())
+    if fault in ('unplug', 'standby'):
+        assert not tv.screen()
+
+
+def test_mute_needs_a_new_physical_hold_after_the_prompt_on_the_same_receiver(tv):
+    def web_mute():
+        assert tv.local.request('command', {'action': 'mute'})[0] == 200
+        tv.clock.advance(4)
+        assert tv.local.request('command', {'action': 'mute'})[0] == 200
+        assert tv.local.request('command', {'action': 'mute', 'held': 3})[0] == 400
+        assert tv.local.request('tv', {'action': 'enter'})[0] != 200
+
+    web_mute()
+    hold_button(tv, source=object())
+    assert not tv.screen()
+    hold_button(tv)
+    hold_button(tv, after=.05)  # DOWN too early, even though UP is after the prompt
+    other = object()
+    tv.kb._devices.append(other)
+    hold_button(tv, source=other)
+    web_mute()
+    assert 'Administration' in tv.screen() and not tv.local.pairing.code
+    hold_button(tv)
+    code = tv.local.pairing.code
+    assert code
+    tv.press(50)  # Like any other key, immediately hides a displayed code.
+    assert not tv.screen() and exchange(tv, code)[0] == 401
+    tv.press(50, value=0, after=3.1)
+    assert not tv.screen()
+
+
+def test_mute_does_not_open_from_standby_guide_digit_entry_or_transition(tv):
+    tv.local.request('command', {'action': 'standby'})
+    hold_button(tv)
+    assert tv.app.standby and not tv.screen()
+    tv.local.request('command', {'action': 'standby'})
+    tv.local.features['art_guide'] = True
+    assert tv.local.request('tv', {'action': 'guide'})[0] == 200
+    hold_button(tv)
+    assert tv.local.tv.page and not tv.screen()
+    tv.press(158)
+    tv.press(2)
+    hold_button(tv)  # digit entry expires before release
+    assert not tv.screen()
+    tv.app._switch_deadline = tv.clock() + 2
+    hold_button(tv)
+    assert not tv.screen()
+
+
+def test_revoke_with_mute_still_requires_explicit_second_selection_and_hold(tv):
+    grant = exchange(tv, tv.issue(True))[1]
+    hold_button(tv)
+    tv.press(103)
+    hold_button(tv)
+    assert '> Annuler' in tv.screen()
+    hold_button(tv)
+    assert not tv.screen() and auth(tv, grant)[0] == 200
+    hold_button(tv)
+    tv.press(103)
+    hold_button(tv)
+    tv.press(108)
+    tv.press(50, value=2, after=3.1)
+    assert tv.local.request('command', {'action': 'mute'})[0] == 200
+    assert auth(tv, grant)[0] == 200
+    hold_button(tv)
+    assert not tv.screen() and auth(tv, grant)[0] == 401
+
+
+def test_pairing_instructions_cover_both_gestures_and_free_label_in_both_languages(tv):
+    import nbxweb
+    page = nbxweb.panel().decode()
+    catalog, _ = json.JSONDecoder().raw_decode(page.split('const messages=', 1)[1])
+    form = page.split('<form id="pairForm"', 1)[1].split('</form>', 1)[0]
+    strings = re.findall(r'data-i18n>([^<>]+)<', form)
+    fr = ' '.join(strings)
+    en = ' '.join(catalog['en'][s] for s in strings)
+    assert all(t in fr for t in ('OK', 'Muet', 'Info', '3 secondes', 'relâchez', 'même télécommande',
+                                 'libellé libre', 'pas un identifiant'))
+    assert all(t in en for t in ('OK', 'Mute', 'Info', '3 seconds', 'release', 'same remote',
+                                 'label you choose', 'not a login'))
+    tv.press()
+    assert 'OK ou Muet 3 s' in tv.screen() and 'relâcher' in tv.screen()
 
 
 def test_only_live_receiver_opens_menu_and_confirms_role(tv, caplog):
@@ -418,12 +661,40 @@ def test_browser_pair_reload_revoke_and_logout(tv, https):
             assert remote.is_hidden('#menusTab') and remote.is_hidden('#remotePlus')
             admin = visitor(True, 'en-US')
             admin.reload()
+            admin.click('[data-shortcut="infra"]')
+            assert admin.locator('#irAction option[value=enter]').inner_text() == 'OK / Confirm'
+            assert admin.input_value('#irPairHold') == 'mute'
+            admin.select_option('#irPairHold', 'info')
+            admin.click('#irPairSave')
+            admin.wait_for_selector('#irPairSave:disabled')
+            admin.reload()
+            admin.click('[data-shortcut="infra"]')
+            assert admin.input_value('#irPairHold') == 'info'
+            assert 'KEY_INFO' in admin.inner_text('#irPairing')
+            assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            admin.fill('#irKey', 'KEY_F4')
+            admin.select_option('#irAction', 'enter')
+            admin.click('#irSave')
+            admin.locator('.irLine').filter(has_text='KEY_F4').wait_for()
+            with admin.expect_download() as download:
+                admin.click('#irExport')
+            backup = download.value.path()
+            assert json.loads(backup.read_bytes()) == {
+                'format': 'nbx-ir-2', 'keys': {'KEY_F4': 'enter'}, 'pairing_hold': 'info'}
+            admin.on('dialog', lambda d: d.accept())
+            admin.select_option('#irPairHold', 'none')
+            admin.click('#irPairSave')
+            admin.wait_for_selector('#irPairSave:disabled')
+            assert tv.local.remote.pairing_hold == 'none'
+            admin.set_input_files('#irFile', backup)
+            admin.wait_for_selector('#irPairHold option[value=info]:checked', state='attached')
+            assert tv.local.remote.pairing_hold == 'info'
+            assert tv.local.remote.mapping == {'KEY_F4': 'enter'}
             admin.click('[data-shortcut="access"]')
             admin.wait_for_selector('#sessionsList button')
             assert 'Last active' in admin.inner_text('#sessionsList')
             assert '<b>Salon</b>' in admin.inner_text('#sessionsList')
             assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth')
-            admin.on('dialog', lambda d: d.accept())
             admin.locator('#sessionsList button').click()
             admin.locator('#sessionsList button').wait_for(state='detached')
             admin.locator('#sessionsList strong').wait_for()

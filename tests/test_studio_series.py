@@ -36,6 +36,8 @@ def test_release_validation_and_bounds(monkeypatch):
     calls=[]
     def respond(host, path, **kwargs):
         calls.append((host,path))
+        if '/branches?' in path:
+            return []
         return [{'tag_name':'draft','draft':True},{'tag_name':'v1','prerelease':True,'body':'x'*9000}]
     monkeypatch.setattr(nbxweb,'_public_json',respond)
     for value in [False,'https://github.com.evil/a/b','file:///etc/passwd','../b',
@@ -43,9 +45,54 @@ def test_release_validation_and_bounds(monkeypatch):
         assert nbxweb.releases({'repo':value})[0] == 400
     assert not calls
     status,payload=nbxweb.releases({'repo':'https://github.com/owner/project.git'})
-    assert status==200 and calls==[('api.github.com','/repos/owner/project/releases?per_page=20')]
+    assert status==200 and calls==[
+        ('api.github.com','/repos/owner/project/branches?per_page=100'),
+        ('api.github.com','/repos/owner/project/releases?per_page=20')]
+    assert payload['branches'] == []
     assert len(payload['items'])==1 and payload['items'][0]['pre']
     assert len(payload['items'][0]['notes']) <= 3000
+
+
+def test_github_branch_without_releases(monkeypatch):
+    calls = []
+    def respond(host, path, **kwargs):
+        assert host == 'api.github.com'
+        calls.append(path)
+        if '/branches?' in path:
+            return [{'name': 'fix/été+1'}] + [{'name': str(i)} for i in range(120)]
+        if '/commits?' in path:
+            return [{'commit': {'committer': {'date': '2026-09-10T11:10:00Z'}}}]
+        return []
+    monkeypatch.setattr(nbxweb, '_public_json', respond)
+    repo = {'repo': 'a/b'}
+    for branch in [None, False, [], '', '../x', 'bad\nref', 'a' * 256]:
+        assert nbxweb.releases(dict(repo, branch=branch))[0] == 400
+    assert not calls
+    status, data = nbxweb.releases(repo)
+    assert status == 200 and data['items'] == [] and len(data['branches']) == 100
+    assert len(calls) == 2
+    status, commit = nbxweb.releases(dict(repo, branch=data['branches'][0]))
+    assert status == 200 and commit == {'state': 'ready', 'date': '2026-09-10'}
+    assert calls[2:] == ['/repos/a/b/commits?sha=fix%2F%C3%A9t%C3%A9%2B1&per_page=1']
+
+
+@pytest.mark.parametrize('status, state', [(404, 'missing'), (403, 'limited'), (429, 'limited'), (500, 'unavailable')])
+def test_github_errors_stop_lookup(monkeypatch, status, state):
+    calls = []
+    class Connection:
+        def __init__(self, host, timeout):
+            assert host == 'api.github.com' and timeout < 4
+        def request(self, method, path, headers):
+            calls.append((method, path))
+        def getresponse(self):
+            self.status = status
+            return self
+        def close(self):
+            pass
+    monkeypatch.setattr(nbxweb.http.client, 'HTTPSConnection', Connection)
+    repo = 'Flobul/NostalgiaBoxStudio'
+    assert nbxweb.releases({'repo': repo}) == (200, {'state': state})
+    assert calls == [('GET', '/repos/' + repo + '/branches?per_page=100')]
 
 
 def test_clean_names_without_losing_source():
@@ -65,6 +112,9 @@ def test_library_correct_rescan_restart_and_isolation(tmp_path,monkeypatch):
     previous=edit(a)
     first=a.local.studio.view()['library']['Film'][0]
     assert first['meta']['title']=='Un film'
+    status,card=request({'op':'get','id':first['id']})
+    assert status==200 and card['fields']['title']=='Un film' and card['fields']['year']=='1998'
+    assert not card['fields'].get('overview') and not card['image']
     ref={'id':first['id'],'revision':first['meta']['revision'],'op':'save','fields':{'title':'Mon titre','genre':'Polar'}}
     for bad in ({'path':'/etc/passwd'},{'title':False},{'title':'\0'},{'year':'12345'}):
         assert request(dict(ref,fields=bad))[0]==400

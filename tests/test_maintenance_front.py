@@ -46,7 +46,7 @@ class Node {
   set textContent(t) {this.children=[t];}
 }
 const updates = new Node('div'), storage = new Node('div');
-global.document = {createElement: tag => new Node(tag), getElementById: id => ({updatesContent:updates,storageContent:storage})[id]};
+global.document = {createElement: tag => new Node(tag), getElementById: id => ({updatesContent:updates,storageContent:storage})[id] || updates.all().find(n=>n.id===id)};
 global.window = global;
 let confirmed = false;
 const questions = [];
@@ -71,6 +71,66 @@ const empty = {git:[],mounts:[],apt:false,job:null,busy:false};
 ''', str(SCRIPT), str(CATALOG)], capture_output=True, text=True, timeout=8)
         self.assertEqual(0, result.returncode, result.stderr)
 
+    def test_approved_studio_profile_first(self):
+        self.run_js(r'''
+const profiles = ['landonbtw/NostalgiaBox','Flobul/NostalgiaBoxStudio'].map((repo,i)=>({
+  id:'p'+i, path:'/opt/player', branch:'main', repo:'https://github.com/'+repo+'.git'}));
+const stop = initMaintenance({notice, t:english, api:async route=>route==='information' ? {installation:'git'} : {...empty,git:profiles}});
+await flush();
+const field = ()=>updates.all().find(n=>n.id==='nbxGit_repo');
+assert.equal(field().value,profiles[1].repo);
+assert.deepEqual(field().children.map(n=>n.value),[profiles[1].repo,profiles[0].repo]);
+field().value=profiles[0].repo; await field().events.change();
+assert.equal(field().value,profiles[0].repo);
+assert.match(updates.textContent,/lose the Studio web interface/);
+stop();
+''')
+
+    def test_public_github_lookup(self):
+        self.run_js(r'''
+const studio = 'Flobul/NostalgiaBoxStudio', original = 'landonbtw/NostalgiaBox';
+const stop = initMaintenance({notice, t:english, api:async (route, body)=>{
+  if(route==='information') return {installation:'copy'};
+  if(route==='maintenance') return empty;
+  assert.equal(route,'releases');
+  clicks.push(body);
+  if(body.repo===studio) return {state:'missing'};
+  if(body.repo==='limited/repo') return {state:'limited'};
+  if(body.branch) return {state:'ready',date:body.branch==='main'?'2026-09-10':'2026-08-03'};
+  return {state:'ready',items:[],branches:['fix/ui','main']};
+}});
+await flush();
+const get = id=>updates.all().find(n=>n.id===id);
+const lookup = ()=>button(updates,/GitHub/).events.click();
+const choose = async (id, value)=>{const field=get(id); field.value=value; await field.events.change();};
+assert.deepEqual(clicks,[]);
+assert.equal(get('publicSource').value,studio);
+assert.deepEqual(get('publicSource').children.map(n=>n.value),[studio,original,'']);
+await lookup();
+assert.match(updates.textContent,/404/);
+await choose('publicSource',original);
+assert.match(updates.textContent,/lose the Studio web interface/);
+assert.doesNotMatch(updates.textContent,/404/);
+await lookup(); await flush();
+assert.match(updates.textContent,/No releases/);
+assert.match(updates.textContent,/Latest commit.*2026-09-10/);
+await choose('publicBranch','fix/ui'); await flush();
+assert.match(updates.textContent,/Latest commit.*2026-08-03/);
+assert.deepEqual(clicks,[{repo:studio},{repo:original},{repo:original,branch:'main'},{repo:original,branch:'fix/ui'}]);
+await choose('publicSource','');
+assert.doesNotMatch(updates.textContent,/Latest commit|lose the Studio/);
+const field=get('publicRepo');
+field.value='https://github.com/Landonbtw/NostalgiaBox.git'; field.events.input();
+assert.match(updates.textContent,/lose the Studio web interface/);
+field.value='limited/repo'; field.events.input();
+await lookup();
+assert.match(updates.textContent,/rate limit/);
+field.value='other/project'; field.events.input();
+await lookup(); await flush();
+assert.deepEqual(clicks.at(-1),{repo:'other/project',branch:'main'});
+stop();
+''')
+
     def test_english_overview_and_offline(self):
         self.run_js(r'''
 let agent = {...empty, apt_local:{state:'unavailable'}};
@@ -83,12 +143,12 @@ await flush();
 assert.match(updates.textContent,/Updates.*Player · 1\.2.*archive.*Operating system.*APT.*unavailable/);
 assert.ok(updates.all().some(n=>n.tag==='h3' && n.textContent==='Operating system'));
 assert.match(storage.textContent,/Shares and drives.*Mounts detected by the player.*No mounts.*No managed profiles/);
-for (const root of [updates,storage]) assert.deepEqual(root.querySelectorAll().map(n=>n.textContent),root===updates?['Refresh','Look up releases']:['Refresh']);
+for (const root of [updates,storage]) assert.deepEqual(root.querySelectorAll().filter(n=>n.id!=='publicSource').map(n=>n.textContent),root===updates?['Refresh','Look up branches and releases on GitHub']:['Refresh']);
 agent = null;
 await button(storage,/Refresh/).events.click();
 for (const root of [updates,storage]) {
   assert.match(root.textContent,/Maintenance unavailable.*nbx-maint/);
-  assert.deepEqual(root.querySelectorAll().map(n=>n.textContent),root===updates?['Look up releases','Retry']:['Retry']);
+  assert.deepEqual(root.querySelectorAll().filter(n=>n.id!=='publicSource').map(n=>n.textContent),root===updates?['Look up branches and releases on GitHub','Retry']:['Retry']);
 }
 stop();
 ''')
@@ -111,7 +171,8 @@ const stop = initMaintenance({notice, t:english, api:async(route,body)=>{
 }});
 await flush();
 assert.match(updates.textContent,/Git clone detected.*Clone folder.*HTTPS repository.*Source branch/);
-assert.deepEqual(updates.all().filter(n=>n.tag==='option').map(n=>n.textContent),[profile.path,profile.repo,profile.branch]);
+assert.deepEqual(updates.all().filter(n=>n.tag==='option').map(n=>n.textContent),
+  ['Flobul/NostalgiaBoxStudio','landonbtw/NostalgiaBox','Custom repository',profile.path,profile.repo,profile.branch]);
 assert.match(updates.textContent,/Lecteur · installed: 1 · candidate: 2.*ffmpeg · not installed · candidate: unknown/);
 assert.ok(updates.textContent.includes(new Date(Date.now()).toLocaleString('en-US')));
 assert.match(updates.textContent,/2 known updates.*partial list \(1 of 2\).*Lecteur · 1 → 2/);
@@ -121,7 +182,7 @@ assert.ok(updates.textContent.includes(new Date(Date.now()+90000).toLocaleTimeSt
 assert.deepEqual(notices.pop(),['Check complete.',false]);
 await button(updates,/Apply this version/).events.click();
 assert.equal(questions.pop(),`Fast-forward Monter to Actualiser (b) in ${profile.path}?\n${profile.repo}\nThe player must be restarted.`);
-await button(updates,/Refresh indexes and simulate/).events.click();
+await button(updates,/Check for updates/).events.click();
 assert.match(updates.textContent,/Lecteur : 1 → 2.*1 package to update/);
 await button(updates,/Apply Linux updates/).events.click();
 assert.match(questions.pop(),/^Update 1 Linux package\?.*services.*restart.*power/i);
@@ -224,7 +285,7 @@ assert.match(storage.textContent,/\/media\/Archives.*ext4.*lecture seule/);
 assert.match(storage.textContent,/Aucun profil géré/);
 assert.doesNotMatch(storage.textContent + updates.textContent,/secret/);
 assert.deepEqual(storage.querySelectorAll().map(n=>n.textContent), ['Actualiser']);
-assert.deepEqual(updates.querySelectorAll().map(n=>n.textContent), ['Actualiser','Consulter les versions']);
+assert.deepEqual(updates.querySelectorAll().filter(n=>n.id!=='publicSource').map(n=>n.textContent), ['Actualiser','Consulter les branches et releases GitHub']);
 stop();
 ''')
 
@@ -265,7 +326,7 @@ await flush();
 for (const root of [storage,updates]) {
   assert.match(root.textContent,/Maintenance indisponible.*nbx-maint/);
   assert.doesNotMatch(root.textContent,/secret|Aucun profil/);
-  assert.deepEqual(root.querySelectorAll().map(n=>n.textContent), root===updates?['Consulter les versions','Réessayer']:['Réessayer']);
+  assert.deepEqual(root.querySelectorAll().filter(n=>n.id!=='publicSource').map(n=>n.textContent), root===updates?['Consulter les branches et releases GitHub','Réessayer']:['Réessayer']);
 }
 assert.match(storage.textContent,/\/media\/Films.*SMB.*lecture seule/);
 agent = {...empty,mounts:[null]}; // Incompatible maintenance response
@@ -347,6 +408,7 @@ apt_local = {state:'ready',packages, index_mtime:1700000000, count:2, truncated:
              updates:[{name:'liba:i386',installed:'1:2',candidate:'1:3'}]};
 await timer.fn();
 assert.equal(timer,null);
+assert.ok(updates.all().some(n=>n.tag==='details' && !n.open && n.textContent.includes('Détails techniques') && n.textContent.includes('mpv')));
 assert.match(updates.textContent,/mpv.*installée : 9.*proposée : 10.*ffmpeg.*non installé.*proposée : 8/);
 assert.match(updates.textContent,/Index locaux.*2023/);
 assert.match(updates.textContent,/2 mises à jour connues.*1 sur 2.*liba:i386.*1:2 → 1:3/);
@@ -383,7 +445,7 @@ assert.doesNotMatch(updates.textContent,/Linux désactiv|à jour disponible/);
 assert.ok(!button(updates,/simuler|Appliquer/));
 apt=true;
 await button(updates,/Actualiser/).events.click();
-assert.ok(button(updates,/Actualiser les index et simuler/));
+assert.ok(button(updates,/Rechercher les mises à jour/));
 assert.ok(!button(updates,/Appliquer/));
 assert.deepEqual(clicks,[{action:'status'},{action:'status'}]);
 stop();
@@ -440,7 +502,7 @@ async function api(route, body) {
 }
   const stop = initMaintenance({api,notice});
   await flush();
-  assert.equal(updates.all().filter(n=>n.tag==='select').length,3);
+  assert.equal(updates.all().filter(n=>n.tag==='select' && n.id?.startsWith('nbxGit_')).length,3);
   await button(updates,/Vérifier/).events.click(); await flush();
   assert.deepEqual(clicks,[{action:'git_preview',id:'studio'}]);
   await button(updates,/Appliquer/).events.click(); await flush();

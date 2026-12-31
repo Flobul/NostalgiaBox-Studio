@@ -212,14 +212,9 @@ def render_page(page: Page, root: Path | None = None):
     return image
 
 
-def fit_display(image, mpv):
+def fit_display(image, size):
     """Bitmap overlays take physical OSD pixels (not the ASS canvas size)."""
-    try:
-        dims = mpv.osd_dimensions
-        w, h = int(dims["w"]), int(dims["h"])
-    except (AttributeError, KeyError, TypeError, ValueError):
-        w = int(getattr(mpv, "osd_width", None) or WIDTH)
-        h = int(getattr(mpv, "osd_height", None) or HEIGHT)
+    w, h = size
     scale = min(w / WIDTH, h / HEIGHT)
     size = (round(WIDTH * scale), round(HEIGHT * scale))
     if min(size) <= 0 or size[0] * size[1] > 3840 * 2160:

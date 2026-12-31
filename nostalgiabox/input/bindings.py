@@ -23,6 +23,7 @@ def _labels(mapping):
 
 
 _DEFAULTS = _labels(evdev_defaults())
+_PAIRING_HOLDS = ('mute', 'info', 'none')
 
 
 class Bindings:
@@ -38,15 +39,24 @@ class Bindings:
         self._yaml = _labels(keyboards[0]._overrides) if keyboards else {}
         self.devices = [b for b in keyboards if (b._name_filter or '').strip() or b._device_paths]
         self.mapping = {}
+        self.pairing_hold = 'mute'
         self.revision = 0
+        self.gesture_epoch = 0  # Invalidate queued presses on learn or reconfiguration.
         data = read_json(self.path)
         if (type(data.get('revision')) is int and type(data.get('keys')) is dict
             and all(KEY.fullmatch(k) and type(v) is str and v in ACTIONS for k,v in data['keys'].items())):
             self.mapping = data['keys']
             self.revision = data['revision']
+            hold = data.get('pairing_hold', 'mute')
+            self.pairing_hold = hold if hold in _PAIRING_HOLDS else 'none'
         self.events = {k:ACTIONS[v] for k,v in self.mapping.items()}
         for b in self.devices:
             b.bindings = self
+
+    @property
+    def hold_action(self):
+        event = ACTIONS[self.pairing_hold]
+        return event.action if event else None
 
     def capture(self, backend, key, value):
         if backend not in self.devices or not KEY.fullmatch(key):
@@ -79,10 +89,14 @@ class Bindings:
             if body == {'op':'learn'} or body == {'op':'cancel'}:
                 self.captured=None
                 self.deadline= now + 15 if body['op']=='learn' else 0
+                self.gesture_epoch += 1
             elif body:
+                hold = self.pairing_hold
                 if body.get('op') == 'replace':
                     mapping = body.get('keys')
-                    if (set(body) != {'op', 'keys', 'revision'} or type(body['revision']) is not int
+                    hold = body.get('pairing_hold', hold)
+                    if (set(body) - {'pairing_hold'} != {'op', 'keys', 'revision'}
+                            or type(body['revision']) is not int or hold not in _PAIRING_HOLDS
                             or type(mapping) is not dict or len(mapping) > 180
                             or not all(type(k) is str and KEY.fullmatch(k) and type(v) is str
                                        and v in ACTIONS for k, v in mapping.items())):
@@ -106,13 +120,23 @@ class Bindings:
                         mapping.pop(key,None)
                 if len(mapping)>180:
                     return 400,{}
-                atomic(self.path,json.dumps({'revision':self.revision+1,'keys':mapping}).encode())
+                # Preserve existing overrides, but never turn a power key into
+                # an association gesture through the editor or an import.
+                for key, action in mapping.items():
+                    if (action in ('enter', 'mute', 'info') and self.mapping.get(key) != action
+                            and 'power' in (_DEFAULTS.get(key), self._yaml.get(key), self.mapping.get(key))):
+                        return 400, {'error': 'Cette touche est réservée à la veille.'}
+                state = {'revision': self.revision + 1, 'keys': mapping, 'pairing_hold': hold}
+                atomic(self.path, json.dumps(state).encode())
+                self.pairing_hold = hold
                 self.mapping=mapping
                 self.events={k:ACTIONS[v] for k,v in mapping.items()}
                 self.revision+=1
+                self.gesture_epoch += 1
                 self.captured=None
                 self.deadline=0
             return 200,{'available':bool(self.devices),'opened':any(b._devices for b in self.devices),
               'keys':self.mapping,'revision':self.revision,'actions':list(ACTIONS),
+              'pairing_hold':self.pairing_hold,
               'defaults':_DEFAULTS.copy(),'yaml':self._yaml.copy(),
               'learning':now<self.deadline,'captured':self.captured}

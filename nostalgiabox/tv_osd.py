@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Thread
+from time import monotonic
 
 
 log = logging.getLogger(__name__)
@@ -119,37 +121,106 @@ def ass_page(page: Page) -> str:
     return "\n".join(parts)
 
 
+def _display_size(mpv):
+    # Only the player thread may read mpv properties or change overlays.
+    try:
+        dims = mpv.osd_dimensions
+        return int(dims["w"]), int(dims["h"])
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return (int(getattr(mpv, "osd_width", None) or WIDTH),
+                int(getattr(mpv, "osd_height", None) or HEIGHT))
+
+
+class _Render(Thread):
+    """One immutable menu snapshot. A stalled share must not hold up shutdown."""
+
+    def __init__(self, request, size):
+        super().__init__(name="guide-art", daemon=True)
+        self.request = request
+        self.size = size
+        self.result = None
+
+    def run(self):
+        try:
+            from .tv_art import fit_display, render_page
+
+            self.result = fit_display(render_page(*self.request), self.size)
+        except Exception:
+            log.debug("Bitmap menu unavailable, using ASS", exc_info=True)
+
+
 class MenuOverlay:
     def __init__(self, player):
         self.player = player
         self._image = None
         self._text = False
+        self._worker = None
+        self._wanted = None
+        self._disabled = False
 
     def show(self, page, root):
-        mpv = getattr(self.player, "_mpv", None)
-        if mpv is not None and not self._text:
-            try:
-                # Lazy import: no Pillow cost for headless or disabled setups.
-                from .tv_art import fit_display, render_page
+        # Coalesce navigation: at most one running job and one desired page.
+        self._wanted = (page, root)
+        self._fallback_at = monotonic() + 0.12
+        if self._image is None:
+            self._show_text(page)
+        self.tick()
 
-                frame, pos = fit_display(render_page(page, root), mpv)
-                if self._image is None:
-                    self._image = mpv.create_image_overlay()
-                self._image.update(frame, pos=pos)
+    def tick(self):
+        job = self._worker
+        if job is not None and not job.is_alive():
+            self._worker = None
+        if self._wanted is None:
+            return
+        page, _ = self._wanted
+        try:
+            mpv = getattr(self.player, "_mpv", None)
+            if self._disabled or mpv is None:
+                self._wanted = None
                 return
-            except Exception:
-                log.debug("Bitmap menu unavailable, using ASS", exc_info=True)
-                self.clear()
+            if self._worker is None:
+                # Identity, not equality: a closed and reopened page may look identical.
+                if job is not None and job.request is self._wanted:
+                    if job.result is None:
+                        raise RuntimeError("No bitmap")
+                    frame, pos = job.result
+                    if self._image is None:
+                        self._image = mpv.create_image_overlay()
+                    self._image.update(frame, pos=pos)
+                    self._wanted = None
+                    self._clear_text()
+                    return
+                next_job = _Render(self._wanted, _display_size(mpv))
+                next_job.start()
+                self._worker = next_job
+            if self._image is not None and monotonic() >= self._fallback_at:
+                self._show_text(page)
+        except Exception:
+            log.debug("Bitmap menu unavailable, using ASS", exc_info=True)
+            self._wanted = None
+            self._disabled = True
+            self._show_text(page)
+
+    def _show_text(self, page):
+        self._remove_image()
         self._text = True
         self.player.set_overlay(MENU, ass_page(page), WIDTH, HEIGHT)
 
-    def clear(self):
+    def _remove_image(self):
         if self._image is not None:
             try:
                 self._image.remove()
             except Exception:
                 log.debug("Could not remove bitmap overlay", exc_info=True)
             self._image = None
+
+    def _clear_text(self):
         if self._text:
             self.player.clear_overlay(MENU)
             self._text = False
+
+    def clear(self):
+        self._wanted = None
+        self._disabled = False
+        self._remove_image()
+        self._clear_text()

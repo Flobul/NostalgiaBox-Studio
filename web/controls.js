@@ -13,7 +13,7 @@ const featureHelp=()=>({
  google_home:t('Connexion sortante facultative. Nécessite le module voix et des clés locales.')
 });
 const featureKeys=Object.keys(featureHelp());
-const actionLabels=()=>({channel_up:t('Chaîne +'),channel_down:t('Chaîne −'),volume_up:t('Volume +'),volume_down:t('Volume −'),mute:t('Son coupé'),enter:t('Valider'),info:t('Informations'),last_channel:t('Chaîne précédente'),power:t('Veille / réveil'),quit:t('Quitter le lecteur'),guide:t('Guide illustré'),live_guide:t('En ce moment'),browse:t('Épisodes'),nav_up:t('Haut'),nav_down:t('Bas'),nav_left:t('Gauche'),nav_right:t('Droite'),back:t('Retour'),crt:t('Profil CRT'),bedtime:t('Coucher'),none:t('Désactiver')});
+const actionLabels=()=>({channel_up:t('Chaîne +'),channel_down:t('Chaîne −'),volume_up:t('Volume +'),volume_down:t('Volume −'),mute:t('Son coupé'),enter:t('OK / Valider'),info:t('Informations'),last_channel:t('Chaîne précédente'),power:t('Veille / réveil'),quit:t('Quitter le lecteur'),guide:t('Guide illustré'),live_guide:t('En ce moment'),browse:t('Épisodes'),nav_up:t('Haut'),nav_down:t('Bas'),nav_left:t('Gauche'),nav_right:t('Droite'),back:t('Retour'),crt:t('Profil CRT'),bedtime:t('Coucher'),none:t('Désactiver')});
 const actionLabel=v=>actionLabels()[v]??(t('Chiffre ')+v);
 function report(err,node){if(!err?.obsolete&&key)node.textContent=err?.message||t('Action indisponible.')}
 function startExtensions(){
@@ -238,6 +238,25 @@ function drawIR(d,feedback=''){
     refresh({op:'bind',key:code,action:choice.value,revision:d.revision});
  },'primary','irSave');
  learn.disabled=bind.disabled=!d.available;
+ const holdLabels={mute:t('Muet (par défaut)'),info:t('Info'),none:t('Désactivé')};
+ const supported=Object.hasOwn(holdLabels,d.pairing_hold);
+ const hold=pick('irPairHold',d.pairing_hold,Object.entries(holdLabels),previewHold);
+ const holdCodes=hint('');
+ const saveHold=btn(t('Enregistrer le raccourci'),()=>{
+  if(hold.value==='none'&&!confirm(t('Désactiver l’appui long ? Vérifiez que vous disposez d’une touche OK pour associer un autre navigateur.')))return;
+  refresh({op:'replace',revision:d.revision,keys:studio,pairing_hold:hold.value});
+ },'primary','irPairSave');
+ function previewHold(){
+  const assigned=codes.filter(k=>active[k]===hold.value);
+  holdCodes.textContent=hold.value==='none'?'':assigned.length?t('Codes associés : ')+assigned.join(' · '):t('Aucun code associé à cette action.');
+  saveHold.disabled=hold.disabled||hold.value===d.pairing_hold||(!assigned.length&&hold.value!=='none');
+ }
+ hold.disabled=!d.available||!supported;previewHold();
+ const pairing=sheet(t('Association sans touche OK'),
+  hint(t('Pour ajouter une touche OK, cliquez sur « Écouter une touche », appuyez sur le bouton voulu, choisissez « OK / Valider » et enregistrez la touche.')),
+  label(t('Appui long pour associer un navigateur'),hold),holdCodes,
+  hint(supported?t('Pendant la lecture, hors menus, maintenez la touche 3 secondes, puis relâchez. Choisissez le rôle et répétez le geste. Un appui bref conserve sa fonction.'):t('Le raccourci nécessite une mise à jour du lecteur.')),saveHold);
+ pairing.id='irPairing';
  const power=sheet(t('Veille et réveil'),
   note(powerKeys.length?t('Codes associés : ')+powerKeys.join(' · '):t('Aucun code associé à la veille.')),
   hint(t('Appui bref : veille ou réveil du lecteur. La box reste allumée.')));
@@ -273,7 +292,8 @@ function drawIR(d,feedback=''){
  const editor=sheet(t('Apprendre une touche'),note(!d.available?t('Précisez le récepteur dans la configuration de la box.'):d.opened?t('Récepteur ouvert · écoute uniquement sur demande.'):t('Récepteur configuré mais non ouvert. Saisie manuelle disponible.')),learn,label(t('Code Linux'),keyName),label(t('Action sur la TV'),choice),conflict,bind,status);
  const backup=btn(t('Exporter'),()=>{
   const a=E('a');a.download='nostalgiabox-ir.json';
-  a.href=URL.createObjectURL(new Blob([JSON.stringify({format:'nbx-ir-1',keys:studio},null,2)],{type:'application/json'}));
+  const doc=supported?{format:'nbx-ir-2',keys:studio,pairing_hold:d.pairing_hold}:{format:'nbx-ir-1',keys:studio};
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)],{type:'application/json'}));
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
  },'','irExport');
  const file=E('input');file.type='file';file.accept='.json';file.id='irFile';file.hidden=true;
@@ -284,18 +304,26 @@ function drawIR(d,feedback=''){
    if(f.size>32768)throw Error();
    const raw=await f.text(),doc=JSON.parse(raw),keys=doc.keys;
    if(!restore.isConnected)return;
-   if(doc.format!=='nbx-ir-1'||Object.keys(doc).length!==2||!keys||typeof keys!=='object'||Array.isArray(keys)||Object.keys(keys).length>180||
+   const legacy=doc.format==='nbx-ir-1'&&Object.keys(doc).length===2;
+   if(!legacy&&(!supported||doc.format!=='nbx-ir-2'||Object.keys(doc).length!==3||
+      typeof doc.pairing_hold!=='string'||!Object.hasOwn(holdLabels,doc.pairing_hold)))throw Error();
+   if(!keys||typeof keys!=='object'||Array.isArray(keys)||Object.keys(keys).length>180||
      Object.entries(keys).some(([k,a])=>!/^KEY_[A-Z0-9_]{1,48}$/.test(k)||!d.actions.includes(a)))throw Error();
    const next={...base,...keys},changed=[...new Set([...codes,...Object.keys(keys)])].filter(k=>next[k]!==active[k]);
    const changes=changed.slice(0,8).map(k=>k+' → '+(next[k]?title(next[k]):'—'));
-   if(confirm([t('Remplacer les personnalisations Studio ? {n} changement(s).',{n:changed.length}),...changes].join('\n')))refresh({op:'replace',revision:d.revision,keys});
+   const payload={op:'replace',revision:d.revision,keys};
+   if(!legacy){
+    payload.pairing_hold=doc.pairing_hold;
+    changes.unshift(t('Appui long : {action}',{action:holdLabels[doc.pairing_hold]}));
+   }
+   if(confirm([t('Remplacer les personnalisations Studio ? {n} changement(s).',{n:changed.length+Number(!legacy&&doc.pairing_hold!==d.pairing_hold)}),...changes].join('\n')))refresh(payload);
   }catch{status.textContent=t('Fichier de touches invalide. Aucune modification.')}
  };
- const resetAll=btn(t('Tout rétablir'),()=>{if(confirm(t('Retirer les personnalisations Studio et revenir aux réglages de base et YAML ?')))refresh({op:'replace',revision:d.revision,keys:{}})},'flat','irReset');
- restore.disabled=backup.disabled=!d.available;resetAll.disabled=!d.available||!Object.keys(studio).length;
+ const resetAll=btn(t('Tout rétablir'),()=>{if(confirm(t('Retirer les personnalisations Studio et revenir aux réglages de base et YAML ?')))refresh({op:'replace',revision:d.revision,keys:{},...(supported?{pairing_hold:'mute'}:{})})},'flat','irReset');
+ restore.disabled=backup.disabled=!d.available;resetAll.disabled=!d.available||(!Object.keys(studio).length&&(!supported||d.pairing_hold==='mute'));
  editor.append(file,block('buttons',backup,restore,resetAll),hint(t('La sauvegarde contient uniquement vos personnalisations Studio.')));
  root.replaceChildren(heading(t('Télécommande infrarouge'),t('Le lecteur reconnaît ces codes. Utilisez « Écouter une touche » pour identifier un bouton de la télécommande.')),
-  block('split',block('stack',editor,power),sheet(t('Affectations'),
+  block('split',block('stack',editor,pairing,power),sheet(t('Affectations'),
    note(d.defaults?summary:t('Fonctions de base indisponibles avec cette version du lecteur.')),
    hint(t('Priorité : Studio, puis YAML, puis réglages par défaut. Rétablir retire la personnalisation Studio. Désactiver neutralise la touche.')),
    label(t('Rechercher un code, une action ou une source'),search),list,empty)));

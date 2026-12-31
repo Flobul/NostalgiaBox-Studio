@@ -6,7 +6,7 @@ import importlib.util
 import secrets
 
 
-def test_isolated_https_panel(tmp_path):
+def test_isolated_https_panel(tmp_path, monkeypatch):
     assert importlib.util.find_spec("nbxweb") is not None, "panel must be installed"
     import nbxweb
 
@@ -113,6 +113,36 @@ def test_isolated_https_panel(tmp_path):
                     req(uri, role, verb, None if verb == "GET" else "{}")[0] == expected
                 ), path
             assert calls[-1] == (path, {})
+        monkeypatch.delenv('CREDENTIALS_DIRECTORY', raising=False)
+        private = tmp_path / 'private'
+        private.mkdir(mode=0o700)
+        monkeypatch.setenv('STATE_DIRECTORY', str(private))
+        value = secrets.token_hex(16)
+        payload = json.dumps({'op':'save','key':value})
+        url = '/api/tmdb'
+        before = len(calls)
+        for role, expected in ((None,401),(j,403)):
+            assert req(url,role,'POST',payload)[0] == expected
+        assert req(url,a,'POST',payload,Origin='https://untrusted.invalid')[0] == 403
+        assert req(url,a,'POST','{"op":"save","key":"bad"}')[0] == 400
+        assert not list(private.iterdir())
+        code, result, _ = req(url,a,'POST',payload)
+        assert code == 200 and json.loads(result) == {'lookup':True,'tmdb_managed':False}
+        assert len(calls) == before
+        path = private / 'tmdb'
+        assert path.stat().st_mode & 0o777 == 0o600 and nbxweb._tmdb_token() == value
+        page = req('/api/studio',a)[1]
+        assert value.encode() not in page and json.loads(page)['lookup']
+        assert req(url,a,'POST','{"op":"clear"}')[0] == 400
+        old = tmp_path / 'legacy'
+        old.mkdir(); (old/'tmdb').write_text(secrets.token_urlsafe(42))
+        monkeypatch.setenv('CREDENTIALS_DIRECTORY',str(old))
+        assert req(url,a,'POST',payload)[0] == 409 and nbxweb._tmdb_token() != value
+        monkeypatch.delenv('CREDENTIALS_DIRECTORY')
+        code, result, _ = req(url,a,'POST','{"op":"clear","confirm":true}')
+        assert code == 200 and not json.loads(result)['lookup'] and not path.exists()
+        monkeypatch.delenv('STATE_DIRECTORY')
+        assert req(url,a,'POST',payload)[0] == 503
         assert req("/api/update", a, "POST", '{"ok":"' + "a" * 17000 + '"}')[0] == 200
         assert req("/api/update", a, "POST", '{"ok":"' + "a" * 170000 + '"}')[0] == 413
         assert req("/api/update", a, "POST", '{"a": NaN}')[0] == 400
@@ -121,6 +151,57 @@ def test_isolated_https_panel(tmp_path):
         srv.shutdown()
         srv.server_close()
         run.join(2)
+
+
+
+
+def test_web_waits_only_for_the_configured_address(monkeypatch):
+    import errno
+    from unittest.mock import Mock, call
+    import pytest
+    import nbxweb
+
+    address = ('192.0.2.2', 8443)
+    missing = OSError(errno.EADDRNOTAVAIL, 'address not ready')
+    busy = OSError(errno.EADDRINUSE, 'port busy')
+    bind = Mock(side_effect=[missing, missing, object(), busy])
+    pause = Mock()
+    monkeypatch.setattr(nbxweb, 'Server', bind)
+    monkeypatch.setattr(nbxweb.time, 'sleep', pause)
+    assert nbxweb.listen(address) is not None
+    assert bind.call_args_list == [call(address, nbxweb.Handler)] * 3
+    assert pause.call_args_list == [call(1), call(1)]
+    with pytest.raises(OSError) as exc:
+        nbxweb.listen(address)
+    assert exc.value is busy and pause.call_count == 2
+    bind.side_effect = missing
+    with pytest.raises(OSError) as exc:
+        nbxweb.listen(address, retries=1)
+    assert exc.value is missing and pause.call_count == 3
+
+
+def test_tmdb_credentials_only_sent_to_provider(monkeypatch):
+    import secrets
+    import nbxweb
+    from unittest.mock import patch
+
+    monkeypatch.delenv('CREDENTIALS_DIRECTORY', raising=False)
+    with patch.object(nbxweb.http.client, 'HTTPSConnection') as https:
+        connection = https.return_value
+        response = connection.getresponse.return_value
+        response.status = 200
+        response.read.return_value = b'{}'
+        for value in (secrets.token_hex(16), secrets.token_urlsafe(55)):
+            monkeypatch.setattr(nbxweb, '_tmdb_token', lambda: value)
+            assert nbxweb._tmdb_api('movie/1?language=fr-FR') == {}
+            https.assert_called_with('api.themoviedb.org', timeout=3)
+            request = connection.request.call_args
+            if len(value)==32:
+                assert request.args[1] == '/3/movie/1?language=fr-FR&api_key='+value
+                assert not request.kwargs.get('headers')
+            else:
+                assert value not in request.args[1]
+                assert request.kwargs['headers']['Authorization'] == 'Bearer '+value
 
 
 def test_automation_denial_reads_bounded_body_before_tls_close():

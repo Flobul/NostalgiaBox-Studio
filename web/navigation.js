@@ -268,6 +268,37 @@ function mediaFilters(videos,refresh){
  return {node:block('split',label(t('Genre'),genre),label(t('Année'),year)),
   test:ep=>(!year.value||ep.meta?.year===year.value)&&(!genre.value||ep.meta?.genre?.split(',').some(g=>g.trim()===genre.value))};
 }
+function tmdbSettings(){
+ const box=E('details','sheet'),summary=E('summary'),status=hint('');
+ box.id='tmdbSettings';status.setAttribute('role','status');box.append(summary);
+ const field=input('password','tmdbKey','',value=>{save.disabled=!value.trim()},
+   {autocomplete:'new-password',maxLength:1024,spellcheck:false,autocapitalize:'none'});
+ const save=btn(t('Enregistrer la clé'),()=>change(false),'primary','tmdbSave');
+ const clear=btn(t('Retirer la clé'),()=>change(true),'flat','tmdbClear');
+ const controls=block('stack',label(t('Clé API v3 ou jeton de lecture TMDB'),field),
+   hint(t('La clé reste sur le lecteur. Les recherches se font à votre demande, depuis une fiche.')),
+   block('buttons',save,clear));
+ box.append(controls,status);
+ function render(){
+  summary.textContent=data.lookup?t('TMDB · clé configurée'):t('TMDB · ajouter une clé API');
+  field.value='';save.disabled=true;clear.hidden=!data.lookup;controls.hidden=!!data.tmdb_managed;
+  if(data.tmdb_managed)status.textContent=t('Cette clé est gérée par le système.');
+ }
+ async function change(remove){
+  if(remove&&!confirm(t('Retirer la clé TMDB ? Les fiches seront conservées.')))return;
+  const payload=remove?{op:'clear',confirm:true}:{op:'save',key:field.value.trim()};
+  field.value='';save.disabled=true;controls.inert=true;status.textContent=t('Chargement');
+  try{
+   const result=await api('tmdb',payload);
+   if(!data)return;
+   data.lookup=result.lookup;data.tmdb_managed=result.tmdb_managed;
+   render();status.textContent=data.lookup?t('Clé enregistrée. Ouvrez une fiche pour lancer une recherche.'):t('Clé retirée.');
+  }catch(e){if(!e.obsolete)status.textContent=e.status===503?t('Stockage de la clé indisponible sur ce lecteur.'):e.message}
+  finally{controls.inert=false}
+ }
+ box.addEventListener('toggle',()=>{if(!box.open){field.value='';save.disabled=true}});
+ render();return box;
+}
 function drawCatalogue(){
  const list=block('list'),counter=hint(''),notice=hint('');let limit=50;
  const source=Object.keys(data.cached_library||{}).length?data.cached_library:data.library;
@@ -323,7 +354,7 @@ function drawCatalogue(){
   catch(e){if(!e.obsolete)notice.textContent=e.message}finally{purge.disabled=false}
  },'flat');
  render();$('catalogue').replaceChildren(heading(t('Catalogue'),data.scan_error||source!==data.library?t('Source indisponible. Le dernier catalogue connu est affiché.'):t('Vidéos indexées, y compris les dossiers sans chaîne.')),
-  sheet(t('Vidéos'),block('split',label(t('Rechercher une vidéo'),search),label(t('Afficher'),stateFilter)),filters.node,
+  tmdbSettings(),sheet(t('Vidéos'),block('split',label(t('Rechercher une vidéo'),search),label(t('Afficher'),stateFilter)),filters.node,
    block('bar',counter,notice),list,block('buttons',btn(t('Analyser les dossiers'),()=>openView('analysis')),btn(t('Modifier les chaînes'),()=>openView('programmes')),purge)));
 }
 let mediaThumbQueue=Promise.resolve();
@@ -356,6 +387,7 @@ async function editMedia(ep,folder,apply){
    try{await action();status.textContent=''}catch(e){if(!e.obsolete){status.textContent=e.message;status.scrollIntoView({block:'nearest'})}}
    finally{form.inert=false;close.disabled=false;busy=false}
   }
+  form.append(hint(t('Studio déduit le titre, l’année et le numéro d’épisode du nom du fichier quand il le peut. Aucune recherche en ligne automatique.')));
   if(data.lookup){
    const provider=pick('mediaKind',fields.episode.value?'tv':'movie',[['movie',t('Film')],['tv',t('Série')]],()=>results.replaceChildren());
    const find=btn(t('Rechercher sur TMDB'),()=>transact(async()=>{
@@ -371,7 +403,7 @@ async function editMedia(ep,folder,apply){
     })));
    }));
    form.append(block('buttons',provider,find),results,hint('This product uses the TMDB API but is not endorsed or certified by TMDB.'));
-  }else form.append(hint(t('Recherche en ligne désactivée. Les fiches restent modifiables localement.')));
+  }else form.append(hint(t('TMDB non configuré. Ajoutez une clé API en haut du catalogue ou remplissez la fiche à la main.')));
   const upload=E('input');upload.type='file';upload.accept='image/jpeg';
   upload.onchange=()=>transact(async()=>{
    const file=upload.files[0];upload.value='';if(!file)return;

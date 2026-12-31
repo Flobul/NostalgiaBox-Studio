@@ -1,6 +1,7 @@
 """NostalgiaBox LAN panel. Separate, unprivileged process; no shell or files API."""
 
 import base64
+import errno
 import http.client
 import platform
 import shutil
@@ -16,6 +17,7 @@ import ssl
 import subprocess
 import sys
 import threading
+import tempfile
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -57,14 +59,20 @@ def system_info():
                 manager=package,support=coverage,end=end,checked=date.today().isoformat())
 
 
+class _GitHubLimited(Exception):
+    pass
+
+
 def _public_json(host, path):
     # No redirection, proxy, SSH keys, cookies or HTTP authentication.
-    conn = http.client.HTTPSConnection(host, timeout=4)
+    conn = http.client.HTTPSConnection(host, timeout=3)
     try:
         conn.request('GET',path,headers={'User-Agent':'NostalgiaBox-Studio','Accept':'application/vnd.github+json'})
         res = conn.getresponse()
         if res.status == 404:
             return None
+        if res.status in (403, 429):
+            raise _GitHubLimited()
         if res.status != 200:
             raise ValueError()
         raw = res.read(2097153)
@@ -78,9 +86,18 @@ def _public_json(host, path):
 _release_slot = threading.BoundedSemaphore(2)
 
 
+def _github_branch(value):
+    return (isinstance(value, str) and 0 < len(value) <= 255 and '..' not in value
+            and not re.search(r'[\x00-\x20\x7f~^:?*\[\\\ud800-\udfff]', value))
+
+
 def releases(body):
+    from urllib.parse import quote
+
     repo = body.get('repo')
-    if set(body) != {'repo'} or type(repo) is not str:
+    if set(body) - {'repo', 'branch'} or type(repo) is not str:
+        return 400, {}
+    if 'branch' in body and not _github_branch(body['branch']):
         return 400, {}
     repo = repo.strip().removeprefix('https://github.com/').removesuffix('/').removesuffix('.git')
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}', repo):
@@ -88,37 +105,113 @@ def releases(body):
     if not _release_slot.acquire(blocking=False):
         return 503, {}
     try:
-        data = _public_json('api.github.com','/repos/'+repo+'/releases?per_page=20')
+        base = '/repos/' + repo
+        # A separate, single-commit lookup keeps branch changes independent of
+        # the overview and its HTTP timeout. Never fetch every branch head.
+        if 'branch' in body:
+            query = '/commits?sha=' + quote(body['branch'], safe='') + '&per_page=1'
+            commits = _public_json('api.github.com', base + query)
+            if not isinstance(commits, list) or not commits:
+                return 200, {'state': 'unavailable'}
+            stamp = commits[0]['commit']['committer']['date']
+            return 200, {'state': 'ready', 'date': date.fromisoformat(stamp[:10]).isoformat()}
+
+        rows = _public_json('api.github.com', base + '/branches?per_page=100')
+        if rows is None:
+            return 200, {'state': 'missing'}
+        if not isinstance(rows, list):
+            raise ValueError()
+        branches = [row['name'] for row in rows[:100] if _github_branch(row.get('name'))]
+        data = _public_json('api.github.com', base + '/releases?per_page=20')
         if data is None:
-            return 200, {'state':'missing'}
+            return 200, {'state': 'missing'}
         if not isinstance(data,list):
             raise ValueError()
         items = [dict(tag=str(row['tag_name'])[:128],date=str(row.get('published_at') or '')[:10],
                       pre=bool(row.get('prerelease')),notes=str(row.get('body') or '')[:3000])
                  for row in data[:20] if not row.get('draft')]
-        return 200, {'state':'ready','items':items}
+        return 200, {'state':'ready','items':items,'branches':branches}
+    except _GitHubLimited:
+        return 200, {'state': 'limited'}
     except (http.client.HTTPException, OSError, ValueError, TypeError, RecursionError, KeyError, AttributeError):
         return 200, {'state':'unavailable'}
     finally:
         _release_slot.release()
 
 
-def _tmdb_token():
-    root = os.getenv('CREDENTIALS_DIRECTORY')
-    if root:
-        try:
-            token = (Path(root)/'tmdb').read_text('ascii').strip()
-            if re.fullmatch('[A-Za-z0-9._-]{20,1024}',token):
-                return token
-        except (OSError,ValueError):
-            pass
+_tmdb_lock = threading.Lock()
+
+
+def _tmdb_read(root):
+    if not root:
+        return None
+    try:
+        path = Path(root) / 'tmdb'
+        if path.is_symlink():
+            return None
+        with path.open('r', encoding='ascii') as stream:
+            value = stream.read(1026).strip()
+        if re.fullmatch(r'[A-Za-z0-9._-]{20,1024}', value):
+            return value
+    except (OSError, ValueError):
+        pass
     return None
+
+
+def _tmdb_token():
+    return _tmdb_read(os.getenv('CREDENTIALS_DIRECTORY')) or _tmdb_read(os.getenv('STATE_DIRECTORY'))
+
+
+def _tmdb_status():
+    managed = bool(_tmdb_read(os.getenv('CREDENTIALS_DIRECTORY')))
+    return dict(lookup=managed or bool(_tmdb_read(os.getenv('STATE_DIRECTORY'))), tmdb_managed=managed)
+
+
+def configure_tmdb(body):
+    # Authenticated Studio administrators only. Never return the value or send it to the player.
+    clear = body.get('op') == 'clear' and body.get('confirm') is True and set(body) == {'op', 'confirm'}
+    value = body.get('key')
+    if not clear and not (body.get('op') == 'save' and set(body) == {'op', 'key'}
+                          and isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9._-]{20,1024}', value)):
+        return 400, {}
+    with _tmdb_lock:
+        if _tmdb_read(os.getenv('CREDENTIALS_DIRECTORY')):
+            return 409, {}
+        root = os.getenv('STATE_DIRECTORY', '')
+        if not os.path.isabs(root) or ':' in root:
+            return 503, {}
+        directory = Path(root)
+        st = directory.stat()
+        if directory.is_symlink() or st.st_uid != os.geteuid() or st.st_mode & 0o077:
+            return 503, {}
+        path = directory / 'tmdb'
+        if clear:
+            path.unlink(missing_ok=True)
+        else:
+            with tempfile.NamedTemporaryFile(dir=directory, delete=False) as f:
+                temp = Path(f.name)
+                try:
+                    f.write(value.encode('ascii'))
+                    f.flush()
+                    os.fsync(f.fileno())
+                    os.replace(temp, path)
+                finally:
+                    temp.unlink(missing_ok=True)
+        return 200, _tmdb_status()
 
 
 def _tmdb_api(path):
     conn = http.client.HTTPSConnection('api.themoviedb.org',timeout=3)
     try:
-        conn.request('GET','/3/'+path,headers={'Authorization':'Bearer '+_tmdb_token()})
+        token = _tmdb_token()
+        if not token:
+            raise ValueError()
+        headers = {}
+        if re.fullmatch(r'[0-9a-fA-F]{32}', token):
+            path += ('&' if '?' in path else '?') + 'api_key=' + token
+        else:
+            headers['Authorization'] = 'Bearer ' + token
+        conn.request('GET', '/3/' + path, headers=headers)
         response = conn.getresponse()
         if response.status!=200:
             raise ValueError()
@@ -456,6 +549,7 @@ class Handler(BaseHTTPRequestHandler):
             ("POST", "/api/tv"): "tv",
             ("POST", "/api/ir"): "ir",
             ("POST", "/api/media"): "media",
+            ("POST", "/api/tmdb"): "tmdb",
             ("POST", "/api/lookup"): "lookup",
             ("POST", "/api/releases"): "releases",
             ("POST", "/api/features"): "features",
@@ -525,13 +619,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400)
             route, data = "revoke", {"id": account["id"]}
         try:
+            if route == 'tmdb':
+                return self.reply(*configure_tmdb(data))
             if route == 'lookup':
                 return self.reply(*lookup(data))
             if route == 'releases':
                 return self.reply(*releases(data))
             code, body = server.rpc(route, data)
             if route == 'studio' and code == 200 and isinstance(body, dict):
-                body = dict(body, lookup=bool(_tmdb_token()))
+                body = dict(body, **_tmdb_status())
             if route == 'information' and code == 200 and isinstance(body, dict):
                 body = dict(body, system=system_info())
         except (ValueError, RecursionError, OSError):
@@ -570,6 +666,20 @@ def bridge(route, obj):
             return json.loads(f.readline(4194305))
 
 
+def listen(address, retries=600):
+    """Allow late DHCP without broadening the bind address or restarting the service."""
+    while True:
+        try:
+            return Server(address, Handler)
+        except OSError as exc:
+            if exc.errno != errno.EADDRNOTAVAIL or retries <= 0:
+                raise
+            if retries == 600:
+                print('Waiting for the configured network address', file=sys.stderr, flush=True)
+            retries -= 1
+            time.sleep(1)
+
+
 def create(address, cert, key, admin, automation, page, rpc, networks):
     if (
         not all(re.fullmatch(r"[A-Za-z0-9_-]{40,96}", x) for x in (admin, automation))
@@ -580,7 +690,7 @@ def create(address, cert, key, admin, automation, page, rpc, networks):
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.load_cert_chain(cert, key)
     hashes = script_hashes(page)
-    server = Server(address, Handler)
+    server = listen(address)
     server.networks = [ipaddress.ip_network(n) for n in networks]
     server.capacity = threading.BoundedSemaphore(10)
     server.host = "%s:%d" % server.server_address

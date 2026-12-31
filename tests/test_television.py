@@ -430,12 +430,58 @@ class TVTest(unittest.TestCase):
         self.local.features = {"art_guide": True, "live_guide": True, "episode_browser": True}
         return overlay
 
+    def finish_render(self):
+        # Only the test waits. Run the player's normal tick to publish the result.
+        worker = self.tv._menu.display._worker
+        self.assertIsNotNone(worker)
+        worker.join(timeout=3)
+        self.assertFalse(worker.is_alive())
+        self.step(0)
+
+    @unittest.skipIf(Image is None, "Optional Pillow not installed")
+    def test_slow_tile_does_not_block_guide_or_resurrect_closed_menu(self):
+        import threading
+        from nostalgiabox import tv_art
+
+        overlay = self.image_mpv()
+        started, release, finished = (threading.Event() for _ in range(3))
+        callers = []
+        def stalled(page, root):
+            callers.append(threading.current_thread())
+            started.set()
+            release.wait(2)
+            finished.set()
+            return Image.new("RGBA", (1280, 720))
+
+        with patch.object(tv_art, "render_page", stalled):
+            try:
+                self.assertTrue(self.key("GUIDE"))
+                self.assertTrue(started.wait(1))
+                self.assertFalse(finished.is_set(), "Guide waited for the artwork")
+                self.assertIn("Guide TV", self.screen())
+                for _ in range(9):
+                    self.key("NAV_RIGHT")
+                    self.step(0)
+                self.assertEqual(self.tv.page.selected.number, 3)
+                self.assertTrue(self.key("BACK"))
+                self.assertIsNone(self.tv.page)
+                self.assertFalse(self.osd)
+            finally:
+                release.set()
+            self.assertTrue(finished.wait(1))
+            self.assertEqual(len(callers), 1)
+            callers[0].join(1)
+            self.step(0)
+            overlay.update.assert_not_called()
+            self.assertFalse(self.osd)
+
     @unittest.skipIf(Image is None, "Optional Pillow not installed")
     def test_bitmap_single_overlay_real_pixels_scaled_and_removed(self):
         overlay = self.image_mpv(960, 720)
         folder = self.ch.config.path
         Image.new("RGB", (640, 480), "#66affe").save(folder / "tile.png")
         self.key("GUIDE")
+        self.finish_render()
         overlay.update.assert_called_once()
         (frame,), kwargs = overlay.update.call_args
         self.assertEqual(frame.mode, "RGBA")
@@ -446,9 +492,12 @@ class TVTest(unittest.TestCase):
         self.step(16)
         overlay.update.assert_called_once()
         self.key("NAV_RIGHT")
+        self.finish_render()
         self.assertNotEqual(frame.tobytes(), overlay.update.call_args.args[0].tobytes())
         self.key("LIVE_GUIDE")
+        self.finish_render()
         self.key("BROWSE")
+        self.finish_render()
         self.assertEqual(overlay.update.call_count, 4)
         self.player._mpv.create_image_overlay.assert_called_once()
         self.local.features.clear()
@@ -495,6 +544,7 @@ class TVTest(unittest.TestCase):
         overlay = self.image_mpv()
         overlay.update.side_effect = RuntimeError("bitmap unavailable")
         self.key("GUIDE")
+        self.finish_render()
         overlay.remove.assert_called_once()
         self.assertIn("Guide TV", self.screen())
         self.key("NAV_RIGHT")
@@ -510,6 +560,7 @@ class TVTest(unittest.TestCase):
         self.ch.name = "Zèbre{\\fs999}\n{\\pos(8,9)}"
         with patch.dict(sys.modules, {"nostalgiabox.tv_art": None, "PIL": None}):
             self.key("GUIDE")
+            self.finish_render()
         self.assertIn("Zèbre", self.screen())
         self.assertNotIn("\\fs999", self.screen())
         self.assertNotIn("\\pos(8,9)", self.screen())
@@ -534,6 +585,7 @@ class TVTest(unittest.TestCase):
         self.player._mpv.osd_dimensions = {"w": 1920, "h": 1080}
         Image.new("RGBA", (32, 32), "#FFBF00A0").save(self.ch.config.path / "tile.png")
         self.key("GUIDE")
+        self.finish_render()
         frame = overlay.update.call_args.args[0]
         self.assertEqual(frame.size, (1920, 1080))
         self.assertEqual(frame.getchannel("A").getextrema(), (255, 255))
@@ -592,4 +644,5 @@ class TVTest(unittest.TestCase):
             art._font.cache_clear()
             art._dial.cache_clear()
             self.key("GUIDE")
+            self.finish_render()
             overlay.update.assert_called_once()

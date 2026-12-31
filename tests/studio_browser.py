@@ -25,10 +25,12 @@ class Maintenance(socketserver.BaseRequestHandler):
 
 
 def run(tmp):
+    (tmp/'credentials').mkdir(mode=0o700)
+    os.environ['STATE_DIRECTORY']=str(tmp/'credentials')
     media=tmp/'media'
     sock=tmp/'r';maint=tmp/'m'
     os.environ.update(NBX_STATE=str(tmp/'state'),NBX_MEDIA_ROOT=str(media),NBX_SOCKET=str(sock),NBX_MAINT_SOCKET=str(maint),NBX_DISPLAY='headless')
-    for key in ('NBX_GROUP','NBX_CONFIG_BACKUP','SINRICPRO_APP_KEY','SINRICPRO_DEVICE_ID','SINRICPRO_APP_SECRET'):
+    for key in ('CREDENTIALS_DIRECTORY','NBX_GROUP','NBX_CONFIG_BACKUP','SINRICPRO_APP_KEY','SINRICPRO_DEVICE_ID','SINRICPRO_APP_SECRET'):
         os.environ.pop(key,None)
     config=yaml.safe_load((ROOT/'deploy/config.yaml').read_text());config.update(media_root=str(media),channels=[])
     colors=['#247475','#d67159','#676cb2','#a35738','#24669a','#688857','#9f5d6e']
@@ -212,6 +214,14 @@ def run(tmp):
                             page.click('#tv_'+btn)
                         assert resp.value.status==200
                 tab('infra');page.wait_for_selector('#irLearn')
+                assert page.locator('#irAction option[value=enter]').text_content()=='OK / Valider'
+                assert page.input_value('#irPairHold')=='mute'
+                for gesture in ('info','none','mute'):
+                    page.select_option('#irPairHold',gesture)
+                    with page.expect_response('**/api/ir') as saved:
+                        page.click('#irPairSave')
+                    assert saved.value.status==200 and app.local.remote.pairing_hold==gesture
+                    page.wait_for_function("v=>document.querySelector('#irPairSave')?.disabled && document.querySelector('#irPairHold')?.value===v",arg=gesture)
                 def ir_row(key):
                     return page.locator('.irLine').filter(has=page.get_by_text(key,exact=True))
                 assert ir_row('KEY_POWER').count()==1, 'Affectations de base absentes'
@@ -266,6 +276,10 @@ def run(tmp):
                         assert sum(route=='information' for route,_ in seen) > requests_before, 'Diagnostic non actualisé à la réouverture'
                         assert 'Lecteur · ' in page.inner_text('#updatesContent')
                         assert 'Système d’exploitation' in page.inner_text('#updatesContent')
+                        assert page.input_value('#publicSource')=='Flobul/NostalgiaBoxStudio'
+                        page.select_option('#publicSource','landonbtw/NostalgiaBox')
+                        assert 'vous perdrez l’interface web Studio' in page.inner_text('#updatesContent')
+                        page.select_option('#publicSource','Flobul/NostalgiaBoxStudio')
                         if nbxweb.system_info()['manager']=='APT':
                             assert 'APT' in page.inner_text('#updatesContent')
                         else:
@@ -308,10 +322,26 @@ def run(tmp):
                                 if lang=='fr' and width==360:
                                     page.fill('#catalogueQuery','Carnet de route')
                                     assert page.locator('.catalogueRow').count()==1
-                                    page.click('.mediaEdit');page.fill('#media-title','Essai local')
+                                    page.click('.mediaEdit');page.wait_for_selector('#media-title')
+                                    assert page.input_value('#media-title')=='Carnet de route'
+                                    assert 'TMDB non configuré' in page.inner_text('#mediaDialog')
+                                    assert not page.locator('#mediaKind').count()
+                                    assert not any(route=='lookup' for route,_ in seen)
+                                    page.fill('#media-title','Essai local')
                                     page.fill('#media-genre','Exploration');page.fill('#media-year','1999')
                                     assert page.locator('#mediaDialog').evaluate('d=>d.scrollWidth<=d.clientWidth+1')
                                     page.click('#mediaSave');page.wait_for_selector('#mediaDialog',state='detached')
+                                    page.click('#tmdbSettings summary')
+                                    assert page.get_attribute('#tmdbKey','type') == 'password'
+                                    probe=secrets.token_hex(16)
+                                    page.fill('#tmdbKey',probe);page.click('#tmdbSave')
+                                    page.wait_for_selector('#tmdbClear:visible')
+                                    assert page.input_value('#tmdbKey')=='' and probe not in page.content()
+                                    assert not page.evaluate('s=>JSON.stringify([localStorage,sessionStorage]).includes(s)',probe)
+                                    page.click('.mediaEdit');page.wait_for_selector('#mediaKind')
+                                    page.keyboard.press('Escape');page.wait_for_selector('#mediaDialog',state='detached')
+                                    page.click('#tmdbClear');page.wait_for_selector('#tmdbClear',state='hidden')
+                                    assert not any(route=='lookup' for route,_ in seen)
                                     page.fill('#catalogueQuery','Exploration');assert 'Essai local' in page.inner_text('#catalogue')
                                     page.click('.mediaEdit');assert page.input_value('#media-year')=='1999'
                                     page.keyboard.press('Escape');page.wait_for_selector('#mediaDialog',state='detached')

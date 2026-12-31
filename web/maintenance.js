@@ -85,37 +85,113 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
     }
   }
 
-  let repo='landonbtw/NostalgiaBox', response, requestId=0;
-  function publicReleases(panel){
-    const field=el('input');field.id='publicRepo';field.value=repo;field.maxLength=170;
-    const list=el('div','stack');
-    function draw(){
-      list.replaceChildren();if(!response)return;
-      if(response.state!=='ready'){
-        list.append(hint(response.state==='missing'?t('Dépôt privé ou introuvable.'):t('Consultation indisponible. Réessayez plus tard.')));return;
-      }
-      if(!response.items.length) list.append(text(t('Ce dépôt ne publie aucune version.')));
-      for(const row of response.items){
-        const summary=[row.tag,row.date,row.pre?t('Préversion'):t('Stable')].filter(Boolean).join(' · ');
-        list.append(el('details','',el('summary','',summary),el('p','releaseNotes',row.notes||t('Notes indisponibles.'))));
-      }
+  const studioRepo = 'Flobul/NostalgiaBoxStudio', originalRepo = 'landonbtw/NostalgiaBox';
+  let source = studioRepo, customRepo = '', lookup, drawLookup, drawCommit;
+  function repoName(repo) {
+    return repo.trim().replace(/^https:\/\/github\.com\//i, '').replace(/\/$/, '').replace(/\.git$/i, '').toLowerCase();
+  }
+  function originalWarning(repo) {
+    return repoName(repo) === originalRepo.toLowerCase()
+      ? [feedback(t('Attention : si vous installez la version originale de NostalgiaBox, vous perdrez l’interface web Studio.'), true)] : [];
+  }
+
+  function publicReleases(panel) {
+    const sources = el('select');
+    sources.id = 'publicSource';
+    for (const value of [studioRepo, originalRepo, '']) {
+      const option = el('option', '', value || t('Dépôt personnalisé'));
+      option.value = value;
+      sources.append(option);
     }
-    field.addEventListener('input',()=>{repo=field.value;requestId++;response=null;draw()});
-    const go=button(t('Consulter les versions'),async()=>{
-      const target=repo.trim();
-      if(!/^(?:https:\/\/github\.com\/)?[a-zA-Z0-9][a-zA-Z0-9-]{0,38}\/[\w.-]{1,104}\/?$/.test(target)){
-        list.replaceChildren(hint(t('Saisissez un dépôt GitHub : propriétaire/projet.')));return;
+    sources.value = source;
+    const field = el('input');
+    field.id = 'publicRepo'; field.value = customRepo; field.maxLength = 170;
+    const custom = el('div'), warning = el('div'), list = el('div', 'stack');
+    const commit = el('div');
+    commit.setAttribute('aria-live', 'polite');
+    const target = () => source || customRepo.trim();
+    const loading = () => hint(t('Consultation de GitHub…'));
+    const limited = () => hint(t('Accès refusé ou quota GitHub atteint. Réessayez plus tard.'));
+
+    // Maintenance polling may replace the panel while a public read is pending.
+    drawCommit = () => {
+      const result = lookup.commits.get(lookup.branch);
+      commit.replaceChildren(!result ? loading() : result.date
+        ? text(t('Dernier commit : {date}', {date: result.date}))
+        : result.state === 'limited' ? limited() : hint(t('Date du dernier commit indisponible.')));
+    };
+    async function selectBranch(branch) {
+      const current = lookup;
+      current.branch = branch;
+      drawCommit();
+      if (current.commits.has(branch)) return;
+      current.commits.set(branch, null);
+      try {
+        current.commits.set(branch, await api('releases', {repo: current.repo, branch}));
+      } catch { current.commits.set(branch, {state: 'unavailable'}); }
+      if (!stopped && lookup === current && current.branch === branch) drawCommit();
+    }
+    const go = button(t('Consulter les branches et releases GitHub'), async () => {
+      const repo = target();
+      if (!/^(?:https:\/\/github\.com\/)?[a-zA-Z0-9][a-zA-Z0-9-]{0,38}\/[\w.-]{1,104}\/?$/.test(repo)) {
+        list.replaceChildren(hint(t('Saisissez un dépôt GitHub : propriétaire/projet.'))); return;
       }
-      const n=++requestId;go.disabled=true;list.replaceChildren(hint(t('Consultation de GitHub…')));
-      try{
-        const result=await api('releases',{repo:target});if(!stopped&&n===requestId)response=result;
-      }catch{if(n===requestId)response={state:'unavailable'}}
-      finally{go.disabled=false;if(!stopped&&n===requestId)draw()}
+      const current = lookup = {repo, state: 'loading', commits: new Map()};
+      drawLookup();
+      try {
+        const result = await api('releases', {repo});
+        if (stopped || lookup !== current) return;
+        current.state = result.state;
+        current.items = result.items;
+        current.branches = result.branches || [];
+        current.branch = ['main', 'master'].find(name => current.branches.includes(name)) || current.branches[0];
+      } catch { current.state = 'unavailable'; }
+      if (stopped || lookup !== current) return;
+      drawLookup();
+      if (current.state === 'ready' && current.branch) await selectBranch(current.branch);
     });
-    field.addEventListener('keydown',e=>{if(e.key==='Enter')go.click()});
-    panel.append(el('label','field',t('Dépôt public GitHub'),field),go,
-      hint(t('Les 20 dernières publications sont consultables sans installation. Compatibilité avec Studio non vérifiée.')),list);
-    draw();
+    drawLookup = () => {
+      warning.replaceChildren(...originalWarning(target()));
+      go.disabled = lookup?.state === 'loading' || !!snapshot?.state?.busy;
+      list.replaceChildren();
+      if (!lookup) return;
+      if (lookup.state === 'loading') { list.append(loading()); return; }
+      if (lookup.state === 'limited') { list.append(limited()); return; }
+      if (lookup.state !== 'ready') {
+        list.append(hint(lookup.state === 'missing' ? t('Dépôt privé ou introuvable (GitHub 404).')
+          : t('Consultation indisponible. Réessayez plus tard.'))); return;
+      }
+      if (lookup.branch) {
+        const branches = el('select');
+        branches.id = 'publicBranch';
+        for (const name of lookup.branches) {
+          const option = el('option', '', name);
+          option.value = name;
+          branches.append(option);
+        }
+        branches.value = lookup.branch;
+        branches.disabled = !!snapshot?.state?.busy;
+        branches.addEventListener('change', () => selectBranch(branches.value));
+        list.append(el('label', 'field', t('Branche GitHub'), branches), commit);
+        if (lookup.branches.length === 100) list.append(hint(t('Liste limitée à 100 branches.')));
+        drawCommit();
+      } else list.append(hint(t('Aucune branche publiée sur ce dépôt.')));
+      if (!lookup.items.length) list.append(text(t('Aucune release publiée sur ce dépôt.')));
+      for (const row of lookup.items) {
+        const summary = [row.tag, row.date, row.pre ? t('Préversion') : t('Stable')].filter(Boolean).join(' · ');
+        list.append(el('details', '', el('summary', '', summary), el('p', 'releaseNotes', row.notes || t('Notes indisponibles.'))));
+      }
+    };
+    function showSource() {
+      custom.replaceChildren(...(source ? [] : [el('label', 'field', t('Propriétaire/projet'), field)]));
+      drawLookup();
+    }
+    sources.addEventListener('change', () => { source = sources.value; lookup = null; showSource(); });
+    field.addEventListener('input', () => { customRepo = field.value; lookup = null; drawLookup(); });
+    field.addEventListener('keydown', e => { if (e.key === 'Enter') go.click(); });
+    panel.append(el('label', 'field', t('Dépôt GitHub public'), sources), custom, warning, go,
+      hint(t('Consultation uniquement. Les releases concernent tout le dépôt. Aucune installation ni vérification de la version locale.')), list);
+    showSource();
   }
 
   function gitPanel(reader, profiles, job) {
@@ -134,6 +210,9 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
       if (profiles && !copy) panel.append(hint(t('Aucun profil Git autorisé dans Studio.')));
       return panel;
     }
+    // Display order only: never add public repositories to the approved set.
+    const priority = p => repoName(p.repo) === studioRepo.toLowerCase() ? 0 : 1;
+    profiles = [...profiles].sort((a,b) => priority(a) - priority(b));
     const chosen = profiles.find(p => p.id === selected) || profiles[0];
     selected = chosen.id;
     panel.append(hint(copy ? t('Ces profils Git concernent les clones approuvés, pas cette copie.') :
@@ -159,7 +238,7 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
       fields.append(el('label', 'field', label, select));
       choices = choices.filter(p => p[field] === chosen[field]);
     }
-    panel.append(fields, hint(t('La vérification récupère les révisions sans modifier les fichiers du lecteur.')),
+    panel.append(fields, ...originalWarning(chosen.repo), hint(t('La vérification récupère les révisions sans modifier les fichiers du lecteur.')),
       button(t('Vérifier la version'), () => refresh({action: 'git_preview', id: chosen.id})));
     if (job?.action === 'git_preview' && job.state === 'done' && job.profile === chosen.id) {
       preview(panel, job, chosen);
@@ -167,7 +246,7 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
     return panel;
   }
 
-  function aptInfo(panel, local) {
+  function aptInfo(panel, local, details) {
     if (!local) return; // Compatible with earlier versions of the web service.
     if (local.state === 'loading') {
       panel.append(hint(t('Lecture des index locaux…')));
@@ -179,7 +258,7 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
     }
     for (const pkg of local.packages) {
       const current = pkg.installed ? t('installée : {version}', {version: pkg.installed}) : t('non installé');
-      panel.append(text(t('{name} · {current} · proposée : {candidate}', {
+      details.append(text(t('{name} · {current} · proposée : {candidate}', {
         name: pkg.name, current, candidate: pkg.candidate || t('inconnue')
       })));
     }
@@ -187,7 +266,7 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
       panel.append(hint(t('Index locaux indisponibles. Impossible de déterminer les mises à jour.')));
       return;
     }
-    panel.append(hint(Number.isFinite(local.index_mtime)
+    details.append(hint(Number.isFinite(local.index_mtime)
       ? t('Index locaux · date indicative du plus récent : {date}. Lecture seule, sans actualisation des dépôts.', {
           date: new Date(local.index_mtime * 1000).toLocaleString(t('fr-FR'))
         })
@@ -203,29 +282,31 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
       const summary = local.truncated ? t('{title} · liste partielle ({shown} sur {count})', {
         title, shown: local.updates.length, count: local.count
       }) : title;
-      panel.append(el('details', '', el('summary', '', summary), list));
+      panel.append(text(title));
+      details.append(el('details', '', el('summary', '', summary), list));
     }
   }
 
   function aptPanel(active, job, local, system) {
     const panel = sheet(t('Système d’exploitation'));
+    const details=el('details','',el('summary','',t('Détails techniques')));
     if(system){
+      panel.append(text(system.name));
       const labels={standard:t('Support standard'),lts:t('Support prolongé (LTS)'),soon:t('Fin de support proche'),ended:t('Support terminé')};
-      panel.append(text([system.name,system.arch,system.manager].filter(Boolean).join(' · ')),
-        hint([labels[system.support]||t('Support inconnu'),system.end].filter(Boolean).join(' · ')),
+      details.append(hint([system.arch,system.manager,labels[system.support]||t('Support inconnu'),system.end].filter(Boolean).join(' · ')),
         hint(t('Diagnostic local du {date}',{date:system.checked})));
       if(system.manager!=='APT'){
-        panel.append(text(t('Recherche de mises à jour indisponible pour ce système.')));return panel;
+        panel.append(text(t('Recherche de mises à jour indisponible pour ce système.')),details);return panel;
       }
     }
-    aptInfo(panel, local);
+    aptInfo(panel, local, details);
     if (active !== true) {
-      panel.append(text(t('APT : actualisation des index, simulation et installation verrouillées dans Studio.')),
+      details.append(text(t('APT : actualisation des index, simulation et installation verrouillées dans Studio.')),
         hint(t('Sur la box, l’administrateur définit "apt": true dans /etc/nbx-maint/policy.json puis redémarre nbx-maint après les tâches en cours.')));
+      panel.append(hint(t('Consultation uniquement.')),details);
       return panel;
     }
-    panel.append(text(t('Actualisez les index APT pour connaître les versions proposées. L’installation exige une confirmation distincte, sans suppression de paquets.')),
-      button(t('Actualiser les index et simuler'), () => refresh({action: 'apt_preview'})));
+    panel.append(button(t('Rechercher les mises à jour'), () => refresh({action: 'apt_preview'})),details);
     if (job?.action === 'apt_preview' && job.state === 'done') preview(panel, job);
     return panel;
   }

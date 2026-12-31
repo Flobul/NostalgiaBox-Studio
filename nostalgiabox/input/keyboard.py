@@ -66,6 +66,16 @@ class PhysicalPress(InputEvent):
 
     device: object = None
     when: float = 0
+    gesture_epoch: int = 0
+
+
+@dataclass(frozen=True)
+class HoldRelease:
+    """Private completion of one scoped DOWN; inert outside Studio pairing."""
+
+    press: PhysicalPress
+    when: float
+    action = None
 
 
 class KeyboardBackend(InputBackend):
@@ -92,6 +102,7 @@ class KeyboardBackend(InputBackend):
         self.bindings = None
         self._devices: List = []
         self.power_device = None
+        self._hold_down = None
         self._exclusive = []
 
     def _lookup(self, key_name: str) -> Optional[InputEvent]:
@@ -219,6 +230,7 @@ class KeyboardBackend(InputBackend):
                     for event in dev.read():
                         if event.type == ecodes.EV_SYN:
                             if event.code == ecodes.SYN_DROPPED:
+                                self._hold_down = None
                                 self._cancel_power(dev)
                                 dropped.add(fd)
                             elif event.code == ecodes.SYN_REPORT:
@@ -248,6 +260,19 @@ class KeyboardBackend(InputBackend):
 
         key_name = _code_to_name(ecodes.KEY, event.code)
         physical = dev is not None and dev is self.power_device
+        # Invalidate before learning/debounce: even a suppressed second DOWN
+        # makes a subsequent UP ambiguous. Kernel repeats are not new edges.
+        if self._hold_down and event.value in (_KEY_DOWN, _KEY_UP):
+            code, device, press = self._hold_down
+            self._hold_down = None
+            if event.code == code and dev is device:
+                if event.value == _KEY_DOWN:
+                    self._hold_down = (code, dev, None)  # wait for UP to resync
+                else:
+                    lag = time.time() - event.timestamp() if hasattr(event, 'timestamp') else 0
+                    if press is not None and -0.05 <= lag <= 1:
+                        self.emit(HoldRelease(press, self.bindings.clock() - lag))
+                    return
         if key_name is None:
             if physical and event.value == _KEY_DOWN:
                 self._cancel_power(dev)
@@ -258,6 +283,7 @@ class KeyboardBackend(InputBackend):
             if physical and event.value == _KEY_DOWN:
                 self._cancel_power(dev)
             return
+        epoch = self.bindings.gesture_epoch if self.bindings else 0
         input_event = self._lookup(key_name)
         if physical and input_event and input_event.action == Action.POWER:
             if event.value in (_KEY_DOWN, _KEY_UP):
@@ -283,13 +309,18 @@ class KeyboardBackend(InputBackend):
             lag = time.time() - event.timestamp() if hasattr(event, 'timestamp') else 0
             if -0.05 <= lag <= 1:
                 input_event = PhysicalPress(input_event.action, input_event.value, dev,
-                                            self.bindings.clock() - lag)
+                                            self.bindings.clock() - lag, epoch)
+                if input_event.action == self.bindings.hold_action:
+                    if self._hold_down:
+                        return
+                    self._hold_down = (event.code, dev, input_event)
         self.emit(input_event)
 
     def _close(self) -> None:
         # tick() checks the device identity; a reopened fd is a different
         # InputDevice. Do not enqueue an extra key ahead of the next press.
         self.power_device = None
+        self._hold_down = None
         devices, self._devices = self._devices, []
         for dev in devices:
             try:

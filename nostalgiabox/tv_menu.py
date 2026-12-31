@@ -145,11 +145,13 @@ class Menu:
 
     def tick(self, now):
         if not self._active():
+            self.display.tick()  # Collect any late result without showing it.
             return
         if now >= self._until:
             self.close()
         elif now >= self._refresh or self._state() != self._last:
             self._draw(self.page.kind, self.page.cursor, now, interactive=False)
+        self.display.tick()
 
     def _draw(self, kind, cursor, now, interactive=True):
         if interactive:

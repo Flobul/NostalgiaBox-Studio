@@ -12,10 +12,11 @@ import stat
 from time import time
 
 from . import tv_osd as osd
-from .actions import Action
-from .input.keyboard import PhysicalPress
+from .actions import Action, InputEvent
+from .input.keyboard import HoldRelease, PhysicalPress
 
 SLOT = 24
+PAIRING_HOLD = 3
 ROLES = ('remote', 'admin')
 LABELS = ('Télécommande', 'Administration', 'Révoquer tous les navigateurs')
 CONFIRM = ('Annuler', 'Révoquer tous les navigateurs')
@@ -118,6 +119,7 @@ class Pairing:
         self.local = local
         self.app = local.app
         self.device = None
+        self._hold_down = None
         self.code = None
         self.cursor = 0
         self.deadline = 0
@@ -130,6 +132,7 @@ class Pairing:
         return self.device is not None
 
     def cancel(self):
+        self._hold_down = None
         if self.active:
             self.device = self.code = None
             # Never sample a possibly stale compositor frame. On an uncertain
@@ -144,6 +147,7 @@ class Pairing:
 
     def tick(self, now):
         if self.active and (now >= self.deadline or self.app.standby
+                            or self.epoch != self.local.remote.gesture_epoch
                             or not self._connected(self.device)
                             or self.app.player.power_display_ready() is not True):
             self.cancel()
@@ -151,21 +155,48 @@ class Pairing:
     def handle(self, event):
         now = self.app._clock()
         self.tick(now)
-        if (not isinstance(event, PhysicalPress) or not self._connected(event.device)
-                or not -0.05 <= now - event.when <= 1):
+        # Both edges must belong to this prompt. Any other input, cancellation
+        # or screen change invalidates the pending DOWN before its release.
+        down, self._hold_down = self._hold_down, None
+        remote = self.local.remote
+        if isinstance(event, HoldRelease):
+            if (down is None or event.press is not down or not self._connected(down.device)
+                    or down.gesture_epoch != remote.gesture_epoch or down.action != remote.hold_action
+                    or not -0.05 <= now - event.when <= 1):
+                return self.active
+            held = event.when - down.when
+            if not 0 <= held <= 10:
+                return self.active
+            if held < PAIRING_HOLD:
+                if self.active:
+                    self.cancel()
+                else:
+                    self.app.handle_event(InputEvent(down.action))
+                return True
+            event, action = down, Action.ENTER
+        elif (not isinstance(event, PhysicalPress) or not self._connected(event.device)
+              or not -0.05 <= now - event.when <= 1):
             return self.active
-        action = event.action
+        elif event.gesture_epoch != remote.gesture_epoch:
+            return True
+        else:
+            action = event.action
+        if self.active and (event.device is not self.device or event.when < self.ready):
+            return True
+        if not self.active and (self.app._digit_buffer or self.local.tv.page
+                                or self.app._switch_deadline is not None or self.app.standby):
+            return False
+        if action == remote.hold_action and not self.code:
+            self._hold_down = event
+            return True
         if not self.active:
-            # Outside guides and channel entry, OK otherwise has no effect.
-            if (action != Action.ENTER or self.app._digit_buffer or self.local.tv.page
-                    or self.app._switch_deadline is not None or self.app.standby):
+            if action != Action.ENTER:
                 return False
             self.device = event.device
+            self.epoch = remote.gesture_epoch
             self.options = LABELS
             self.cursor = 0
             self.deadline = now + 60
-        elif event.device is not self.device or event.when < self.ready:
-            return True
         elif self.code or action in (Action.BACK, Action.LAST_CHANNEL):
             self.cancel()
             return True
@@ -200,13 +231,18 @@ class Pairing:
         if self.code:
             parts += [osd._text(207, 249, 36, LABELS[self.cursor], 36),
                       osd._text(430, 317, 112, self.code, 6, 'B8F957'),
-                      osd._text(207, 493, 30, 'Code unique · 2 minutes · Retour : annuler', 50)]
+                      osd._text(207, 493, 30, 'Code unique · 2 min · Retour ou Muet : annuler', 50)]
         else:
             for i, label in enumerate(self.options):
                 selected = i == self.cursor
                 parts.append(osd._text(207, 254 + 72*i, 38, ('> ' if selected else '  ') + label,
                                        38, 'B8F957' if selected else 'F1F6FF'))
-            parts.append(osd._text(207, 503, 28, '↑ ↓ ou P+ P− : choisir · OK : valider · Retour', 52))
+            shortcut = {'mute': 'Muet', 'info': 'Info'}.get(self.local.remote.pairing_hold)
+            validate = 'Valider : OK'
+            if shortcut:
+                validate += f' ou {shortcut} {PAIRING_HOLD} s, puis relâcher'
+            parts += [osd._text(207, 478, 28, '↑ ↓ ou P+ P− · Retour ou Muet bref : annuler', 52),
+                      osd._text(207, 524, 28, validate, 52)]
         if self.app.player.show_private_prompt(SLOT, '\n'.join(parts), osd.WIDTH, osd.HEIGHT) is not True:
             self.cancel()
 

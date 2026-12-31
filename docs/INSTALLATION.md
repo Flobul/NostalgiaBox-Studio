@@ -113,6 +113,10 @@ NBX_PORT=8443
 
 `NBX_BIND` est l’adresse de la box, `NBX_ALLOW` contient les adresses sources autorisées, séparées par une virgule sans espaces. Conservez les autres lignes. Le pont contrôle l’adresse du pair, le nom d’hôte et l’origine : utilisez l’IPv4 exacte et le port, pas `0.0.0.0`, un alias DNS ou une redirection de port. L’ancienne URL sur la boucle locale ne fonctionnera plus après cette bascule. Conservez un accès d’administration local ou SSH.
 
+Si le Wi-Fi obtient son adresse après le démarrage du service, Studio attend jusqu’à dix minutes que l’adresse configurée soit disponible, sans écouter sur d’autres interfaces. Un port déjà utilisé reste une erreur immédiate.
+
+**Clé TMDB facultative.** Installez aussi la nouvelle unité `nbxweb.service` lors d’une mise à niveau : `StateDirectory=nbxweb-studio` réserve `/var/lib/nbxweb-studio` au service (0700). La clé saisie dans le catalogue est enregistrée dans `tmdb` (0600), hors des fichiers médias et du code. Un identifiant systemd `LoadCredential=tmdb:…` déjà configuré reste prioritaire. Ne joignez pas ce répertoire aux diagnostics.
+
 Installez un certificat et une clé correspondant à l’adresse choisie. Pour un certificat auto-signé, dans un **shell root sur la box**, après sauvegarde de la paire existante et du fichier d’environnement, adaptez l’IP puis préparez une paire distincte :
 
 ```sh

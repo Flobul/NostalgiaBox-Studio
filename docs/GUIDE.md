@@ -37,7 +37,7 @@ Pour changer de langue, utilisez le sélecteur du bandeau sur **Menus** ou **Con
 
 ### Associer un navigateur sans saisir de clé
 
-Pendant la lecture, fermez les menus de la TV et attendez la fin de la saisie de chaîne. Appuyez sur **OK** sur la télécommande physique, choisissez **Télécommande** ou **Administration** avec les flèches, puis confirmez par **OK**. Dans Studio, en HTTPS, indiquez un nom de navigateur et saisissez le code à six chiffres affiché sur la TV. Choisissez **Associer**. Le code est utilisable une seule fois pendant deux minutes. Une commande envoyée par le panneau web ne peut pas ouvrir cet écran.
+Pendant la lecture, fermez les menus de la TV et attendez la fin de la saisie de chaîne. Sur la télécommande physique, appuyez sur **OK** ou maintenez la touche d’association (**Muet** par défaut) trois secondes, puis relâchez. Choisissez **Télécommande** ou **Administration** avec les flèches ou **P+ / P−**. Pour valider, répétez le geste sur la même télécommande. Un appui bref sur la touche d’association annule le choix. Dans Studio, en HTTPS, donnez un nom au navigateur (par exemple « Tablette du salon ») et saisissez le code à six chiffres affiché sur la TV. Ce nom sert uniquement à reconnaître et révoquer un accès, pas à se connecter. Choisissez **Associer**. Le code est utilisable une seule fois pendant deux minutes. Une commande envoyée par le panneau web ne peut pas ouvrir cet écran.
 
 Le navigateur conserve son accès pendant 90 jours au maximum. Sur un appareil partagé, fermez la session après usage. Pour retirer un accès, ouvrez **Système → Accès → Navigateurs associés**. En cas de perte d’accès, vous pouvez révoquer tous les navigateurs depuis le même menu physique, puis en associer un nouveau. Les clés existantes et l’administration SSH sont indépendantes de cette association.
 
@@ -118,7 +118,7 @@ Toutes sont **désactivées au départ**. Cochez une fonction pour voir son effe
 
 ## 07 · Afficher un guide illustré
 
-Dans **Zapper**, appuyez sur **Guide**, ou utilisez la touche attribuée sur la télécommande. Le menu apparaît sur le téléviseur. Les flèches parcourent la mosaïque, **OK** ouvre la chaîne. Pour consulter ses épisodes sans zapper, placez-vous sur sa tuile puis appuyez sur **Épisodes**. Le menu se ferme après environ une minute sans interaction.
+Dans **Zapper**, appuyez sur **Guide**, ou utilisez la touche attribuée sur la télécommande. Le menu apparaît sur le téléviseur. Une version texte reste utilisable pendant le chargement des illustrations. Les flèches parcourent la mosaïque, **OK** ouvre la chaîne. Pour consulter ses épisodes sans zapper, placez-vous sur sa tuile puis appuyez sur **Épisodes**. Le menu se ferme après environ une minute sans interaction.
 
 ![Mosaïque TV avec les illustrations des six chaînes de démonstration](images/mosaique.png)
 
@@ -169,6 +169,10 @@ Le guide est construit à partir de vos vidéos. Ce n’est pas un guide des cha
 ## 10 · Enregistrer les touches de la télécommande IR
 
 L’apprentissage concerne les codes de touches Linux d’un **récepteur dédié** configuré sur la box, par exemple un FLIRC. Il ne reprogramme pas le récepteur et n’enregistre pas les signaux infrarouges bruts. Si deux boutons émettent le même code, attribuez-leur d’abord deux codes distincts dans le récepteur.
+
+**OK / Valider.** Dans **Touches IR**, cliquez sur **Écouter une touche**, appuyez sur un bouton libre, choisissez **OK / Valider** et cliquez sur **Enregistrer la touche**. Ne choisissez pas la touche de veille.
+
+**Association sans touche OK.** Choisissez **Muet** (par défaut), **Info** ou **Désactivé**, puis **Enregistrer le raccourci**. Hors des menus, maintenez la touche trois secondes et relâchez pour ouvrir l’association, puis recommencez pour valider le rôle. L’appui bref conserve sa fonction pendant la lecture. Avant de désactiver le raccourci, vérifiez qu’une touche OK fonctionne.
 
 **Affectations** affiche une ligne par code reconnu, même sans personnalisation. Le filtre `keyboard_name_filter` sélectionne le récepteur ; il ne décrit pas ses boutons physiques. Une affectation **Studio** est prioritaire sur `input.key_overrides` (**YAML**), puis sur l’action **Par défaut**. Pour identifier un bouton sans le modifier, utilisez **Écouter une touche** et ne cliquez pas sur **Enregistrer la touche**.
 
@@ -228,7 +232,11 @@ Pour un résultat immédiat, lancez **Médiathèque → Analyse → Actualiser l
 
 Dans **Médiathèque → Catalogue**, chaque vidéo occupe une ligne. Le titre, l’année et le numéro d’épisode sont déduits du nom si possible. Les extraits et les différentes résolutions restent accessibles. Filtrez par année, genre ou état de la fiche. Dans **Fiche → Fichier**, vous pouvez vérifier le nom complet avant d’apporter une correction. Une correction est locale : elle ne renomme pas la vidéo et ne change pas la grille horaire.
 
-Une fiche peut recevoir une affiche JPEG (64 Kio maximum). Vider le cache des affiches préserve les fiches et les fichiers vidéo. En cas de source indisponible, le dernier catalogue connu sert à la consultation, pas à la lecture. La recherche en ligne n’est proposée que si le service a été configuré ; elle demande confirmation. Vous pouvez toujours renseigner les champs manuellement sur une box dont la base locale est disponible.
+Une fiche peut recevoir une affiche JPEG (64 Kio maximum). Vider le cache des affiches préserve les fiches et les fichiers vidéo. En cas de source indisponible, le dernier catalogue connu sert à la consultation, pas à la lecture. Studio n’interroge ni TVDB ni IMDb.
+
+En haut du **Catalogue**, ouvrez **TMDB · ajouter une clé API**. Avec un accès administrateur, saisissez la clé API v3 ou le jeton de lecture TMDB puis choisissez **Enregistrer la clé**. La valeur reste sur le lecteur et ne s’affiche plus. L’enregistrement ne vérifie pas la clé en ligne. **Retirer la clé** conserve les fiches. Si la clé est gérée par le système, elle est prioritaire et seul l’administrateur système peut la changer.
+
+Dans une fiche, choisissez **Rechercher sur TMDB**, vérifiez les critères à envoyer, puis sélectionnez un résultat. Contrôlez les champs et cliquez sur **Enregistrer la fiche**. Ouvrir la fiche ou actualiser les dossiers ne lance aucune recherche en ligne. Vous pouvez toujours renseigner les champs manuellement sur une box dont la base locale est disponible.
 
 ## 14 · Monter un NAS ou retrouver le disque USB
 
@@ -249,11 +257,13 @@ L’agent n’installe pas de partage serveur et ne formate pas les supports. En
 
 **Système → Mises à jour → Lecteur.** La version et le mode d’installation concernent le lecteur en cours. Une copie sans dépôt Git se met à niveau par déploiement d’une nouvelle archive, en préservant la configuration et les données. Un clone présent ailleurs ne met pas à jour cette copie.
 
-**Consulter les versions.** Saisissez `propriétaire/projet` dans **Dépôt public GitHub** et lancez la consultation. Dépliez une version pour lire ses notes. La liste distingue les versions stables et les préversions. Un dépôt sans publication ne signifie pas que votre lecteur est à jour. Cette consultation ne vérifie pas la compatibilité avec Studio, n’installe rien et n’autorise pas un nouveau dépôt pour les mises à jour.
+**Consulter les branches et releases GitHub.** Le dépôt proposé est `Flobul/NostalgiaBoxStudio`. Si GitHub le signale privé ou introuvable, Studio ne bascule pas automatiquement sur un autre projet. Choisissez un dépôt puis lancez la consultation. Sélectionnez une branche pour voir la date de son dernier commit, même sans release. Les releases sont communes au dépôt. Cette consultation n’installe rien et n’autorise pas un nouveau profil de mise à jour.
+
+**Attention : installer le projet d’origine `landonbtw/NostalgiaBox` à la place de Studio supprime l’interface web.** Le consulter ne modifie pas le lecteur.
 
 **Profils Git.** Sélectionnez **Dossier du clone**, **Dépôt HTTPS** et **Branche source** parmi les combinaisons approuvées. Pour votre fork, ajoutez le profil dans `/etc/nbx-maint/policy.json` comme expliqué dans [Maintenance](MAINTENANCE.md). **Vérifier la version** compare les révisions sans remplacer les fichiers du lecteur. Contrôlez les identifiants et le nombre de commits. **Appliquer cette version** exige une confirmation. Un clone modifié ou un historique divergent est refusé. Après succès, redémarrez localement le lecteur pour charger la nouvelle version. Le panneau et les composants privilégiés restent séparés.
 
-**Système · APT.** Sous Debian avec `python3-apt`, même quand l’installation est verrouillée, la page administrateur montre les versions de mpv et FFmpeg et les mises à jour connues des index locaux (liste limitée aux 100 premiers paquets). La date est indicative : l’ouverture de la page ne contacte aucun dépôt. Un index absent n’équivaut pas à zéro mise à jour. Si autorisé, **Actualiser les index et simuler** renouvelle réellement les index puis affiche les paquets proposés. Seul **Appliquer les mises à jour Linux**, après confirmation, lance l’installation. Les scripts des paquets peuvent redémarrer des services. Ne coupez pas le courant. La box ne redémarre pas automatiquement sur ordre de Studio.
+**Système d’exploitation.** Le nombre de mises à jour connues provient des données locales. **Détails techniques** regroupe leur date, les versions et la liste des paquets. En mode **Consultation uniquement**, Studio ne peut rien installer. Sinon, cliquez sur **Rechercher les mises à jour** pour obtenir une proposition sans rien installer. Vérifiez le résultat puis confirmez **Appliquer les mises à jour Linux**. Des services peuvent redémarrer : laissez le lecteur allumé. Studio ne redémarre pas la machine automatiquement.
 
 Un seul travail à la fois. Un aperçu est valable au maximum dix minutes, pour une seule confirmation. Si la connexion tombe, utilisez **Actualiser** pour vérifier ce qui a réellement abouti avant de recommencer. Même sans l’agent, **Image de la TV** fonctionne avec la clé administrateur.
 

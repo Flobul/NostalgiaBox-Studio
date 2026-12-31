@@ -20,6 +20,7 @@ def test_stage_offline_empty_library(tmp_path,monkeypatch):
         text=(units/(unit+'.service')).read_text()
         assert 'After=multi-user.target' not in text and 'NoNewPrivileges=yes' in text and 'User=root' not in text
     assert 'After=network-online.target' in (units/'nbxweb.service').read_text()
+    assert 'StateDirectory=nbxweb-studio\nStateDirectoryMode=0700' in (units/'nbxweb.service').read_text()
     media=root/'srv/nostalgiabox/media'
     assert (media/'Videos').is_dir()
     path=env/'config.yaml'
