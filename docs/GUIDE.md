@@ -37,9 +37,11 @@ Pour changer de langue, utilisez le sélecteur du bandeau avant la connexion ou,
 
 ### Associer un navigateur sans saisir de clé
 
-**Sans touche OK** : laissez la TV allumée et mettez le **lecteur** en veille. Maintenez **Muet** trois secondes, puis relâchez. Choisissez le rôle avec **P+ / P−** et recommencez l’appui long pour afficher le code. Si vous avez choisi **Info** comme raccourci, utilisez cette touche à la place de Muet. Si le raccourci est désactivé, utilisez OK.
+**Sans télécommande.** Laissez le téléviseur allumé, sur l’entrée du lecteur, en lecture ou en veille. Fermez les menus de la TV. Sur la page de connexion HTTPS, choisissez **Administration** (tous les réglages) ou **Télécommande** (pilotage seul), puis **Afficher le code sur la TV**. Les six chiffres sont visibles **5 secondes**, uniquement sur le téléviseur. Saisissez-les sur le même appareil avec un nom de navigateur puis cliquez sur **Associer**. Vous avez **2 minutes** et au plus cinq essais. Une nouvelle demande remplace le code précédent ; trois affichages par minute au maximum. Ne partagez jamais ce code. Si vous n’avez pas fait la demande, ne saisissez rien.
 
-Pendant la lecture, fermez les menus de la TV et attendez la fin de la saisie de chaîne. Sur la télécommande physique, appuyez sur **OK**. Choisissez **Télécommande** ou **Administration** avec les flèches ou **P+ / P−**. Sur la même télécommande, validez avec **OK** ou maintenez la touche indiquée trois secondes puis relâchez. Un appui bref sur cette dernière annule le choix. Dans Studio, en HTTPS, donnez un nom au navigateur (par exemple « Tablette du salon ») et saisissez le code à six chiffres affiché sur la TV. Ce nom sert uniquement à reconnaître et révoquer un accès, pas à se connecter. Choisissez **Associer**. Le code est utilisable une seule fois pendant deux minutes. Une commande envoyée par le panneau web ne peut pas ouvrir cet écran.
+**Autre méthode, sans touche OK** : laissez la TV allumée et mettez le **lecteur** en veille. Maintenez **Muet** trois secondes, puis relâchez. Choisissez le rôle avec **P+ / P−** et recommencez l’appui long pour afficher le code. Si vous avez choisi **Info** comme raccourci, utilisez cette touche à la place de Muet. Si le raccourci est désactivé, utilisez OK.
+
+Pendant la lecture, fermez les menus de la TV et attendez la fin de la saisie de chaîne. Sur la télécommande physique, appuyez sur **OK**. Choisissez **Télécommande** ou **Administration** avec les flèches ou **P+ / P−**. Sur la même télécommande, validez avec **OK** ou maintenez la touche indiquée trois secondes puis relâchez. Un appui bref sur cette dernière annule le choix. Dans Studio, en HTTPS, donnez un nom au navigateur (par exemple « Tablette du salon ») et saisissez le code à six chiffres affiché sur la TV. Ce nom sert uniquement à reconnaître et révoquer un accès, pas à se connecter. Choisissez **Associer**. Le code est utilisable une seule fois pendant deux minutes. Seule la télécommande physique permet d’ouvrir le menu de révocation sur le téléviseur.
 
 Le navigateur conserve son accès pendant 90 jours au maximum. Sur un appareil partagé, fermez la session après usage. Pour retirer un accès, ouvrez **Système → Accès → Navigateurs associés**. En cas de perte d’accès, vous pouvez révoquer tous les navigateurs depuis le même menu physique, puis en associer un nouveau. Les clés existantes et l’administration SSH sont indépendantes de cette association.
 
@@ -208,6 +210,8 @@ Le guide est construit à partir de vos vidéos. Ce n’est pas un guide des cha
 
 L’apprentissage concerne les codes de touches Linux d’un **récepteur dédié** configuré sur la box, par exemple un FLIRC. Il ne reprogramme pas le récepteur et n’enregistre pas les signaux infrarouges bruts. Si deux boutons émettent le même code, attribuez-leur d’abord deux codes distincts dans le récepteur.
 
+**Aucun code reçu ?** Testez une touche connue, puis relancez l’écoute pour le nouveau bouton. Si seul ce dernier reste silencieux, programmez-le dans le logiciel FLIRC sur une touche clavier libre avant de recommencer. Pour obtenir OK directement avec les réglages par défaut, sélectionnez **Entrée** dans FLIRC puis appuyez sur ce bouton. N’effacez pas le reste des associations. Si aucun bouton ne répond, vérifiez que le récepteur est ouvert. Une touche reçue (`KEY_…` ou `BTN_…`) sans action apparaît provisoirement dans la liste ; elle n’est mémorisée qu’après enregistrement.
+
 **OK / Valider.** Dans **Lecteur → Télécommande**, cliquez sur **Écouter une touche**, appuyez sur un bouton libre, choisissez **OK / Valider** et cliquez sur **Enregistrer la touche**. Ne choisissez pas la touche de veille.
 
 **Guide TV et association.** Activez **Guide illustré** dans **Lecteur → Affichage TV**. Dans **Lecteur → Télécommande**, choisissez **Muet** (par défaut), **Info** ou **Désactivé**, puis **Enregistrer le raccourci**. Pendant la lecture, hors menus, maintenez la touche trois secondes puis relâchez pour ouvrir le Guide. Un appui bref sur Muet coupe ou rétablit le son. En veille, le même appui long ouvre l’association. Sur l’écran de choix du rôle, il valide le choix. Si le récepteur émet plusieurs clics au lieu d’un maintien, affectez un bouton libre à **OK / Valider**.
@@ -237,6 +241,20 @@ Dans **Lecteur → Image**, choisissez **Sans CRT · couleurs d’origine**, **T
 La courbure et les coins dessinent le tube ; le vignettage assombrit les bords. Réglez séparément les lignes de balayage, les phosphores RVB, le halo, le flou, le grain et le décalage des couleurs. Ajustez ensuite luminosité, contraste, saturation, gamma et teinte. Pour un appareil peu puissant, commencez sans effet et montez progressivement. Désactiver le tube garde les valeurs.
 
 En haut de **Lecteur → Affichage TV**, l’écran réagit à la police, à la couleur du texte et des points de volume éteints, et au halo. Cliquez sur **Bandeau**, **Volume et message** ou **Zapper** pour tester les durées ; zéro seconde garde le bandeau ou le volume affiché. **Vue fixe** réunit le bandeau et le volume. Les guides sont générés avec le moteur TV et des programmes fictifs. L’animation des effets et les textes restent des simulations, pas des captures du téléviseur.
+
+**Polices rétro incluses.** Pour une borne d’arcade, essayez Press Start 2P ou Silkscreen. Pour les génériques, essayez Rubik Mono One (lettres épaisses), Pacifico (manuscrite), Monoton (lignes) ou Bungee Shade (relief). Ces six polices proviennent de Google Fonts. Les licences OFL figurent dans `nostalgiabox/assets/fonts/` avec celle de VT323. L’aperçu fonctionne hors ligne.
+
+**Pourquoi certains noms sont-ils grisés ?** Les fichiers supplémentaires sont à installer séparément, selon leurs conditions d’utilisation. Sources : [Arcade de Yuji Adachi](https://www.dafont.com/arcade-ya.font) (Normal, Rounded et Interlaced), [Arcade Classic de Glitch](https://www.dafont.com/arcade-classic.font), [VCR OSD Mono](https://www.dafont.com/vcr-osd-mono.font) et [Boogie Nights ShadowNF de Nick Curtis](https://www.wfonts.com/font/boogie-nights-shadow). Le lecteur reconnaît aussi les familles prévues pour [Arcade Classic de Pizzadude](https://www.dafont.com/arcade-classic-2.font), [Lazer 84](https://www.dafont.com/lazer84.font), Bayshore, [TeleVision](https://www.dafont.com/television.font), Cooper Black, [Alba](https://www.dafont.com/alba.font), [Vonique 64](https://www.dafont.com/vonique-64.font) et [Prisma](https://www.dafont.com/prisma.font). Le nom interne de la police compte : renommer un fichier ne suffit pas.
+
+1. Décompressez les fichiers autorisés sur le lecteur. Utilisez des fichiers TTF ou OTF de 4 Mio maximum chacun, pas un ZIP, un lien symbolique ou une police web.
+2. Depuis le dossier des fichiers, copiez les variantes souhaitées dans le dossier privé du lecteur. Exemple pour les trois variantes de Yuji Adachi :
+
+   ```sh
+   sudo install -d -m 700 -o nostalgiabox -g nostalgiabox /var/lib/nostalgiabox/fonts
+   sudo install -m 600 -o nostalgiabox -g nostalgiabox ARCADE_N.TTF ARCADE_R.TTF ARCADE_I.TTF /var/lib/nostalgiabox/fonts/
+   ```
+
+3. Lorsque vous pouvez interrompre la lecture, lancez `sudo systemctl restart nostalgiabox`, rechargez le Studio, choisissez la police puis appliquez le réglage. Seul un aperçu en image est envoyé au navigateur. Si le fichier sélectionné est retiré, le lecteur revient à VT323 au démarrage sans perdre vos chaînes.
 
 Dans **Lecteur → Affichage TV**, choisissez la transition **Sans effet**, **Neige** ou **Parasites numériques**, sa durée et le maintien de l’image sans effet. Dans **Image**, **Réinitialiser aussi le format et les transitions** remet les effets, les couleurs, le cadrage et les transitions à leur valeur de départ dans le brouillon. Vérifiez les deux pages avant d’enregistrer.
 
@@ -323,7 +341,7 @@ Un seul travail à la fois. Un aperçu est valable au maximum dix minutes, pour 
 
 **Voix.** Le pont Google Home passe par Sinric Pro, un service externe facultatif. Configurez d’abord l’appareil TV, le module et les trois clés locales selon [Intégrations](INTEGRATIONS.md). Dans **Système → Intégrations**, cochez ensuite l’option, appliquez et confirmez la connexion. Associez le compte dans Google Home. Pour tester, demandez un volume précis puis observez **Zapper**. Le lecteur prend aussi en charge la veille, le réveil, la sourdine et les chaînes numérotées. La disponibilité des formulations dépend du service.
 
-**Pilotage externe.** Le client PHP utilise une clé distincte pour lire l’état et commander la TV. Il ne peut ni modifier vos chaînes, ni prendre une capture, ni lancer une mise à jour. Voir les exemples dans [Intégrations](INTEGRATIONS.md).
+**Pilotage externe.** Ouvrez **Système → Intégrations → API locale**. L’adresse de votre lecteur et les exemples HTTP, Jeedom (bloc PHP de scénario) et Home Assistant (commande REST et `secrets.yaml`) y figurent. Utilisez la clé de pilotage et non celle d’administration. Faites reconnaître le certificat HTTPS du lecteur par votre serveur domotique. Commencez par `GET /api/state` avant d’envoyer `POST /api/command` : l’exemple de volume remet le son à 25 %. Les commandes `mute` et `standby` inversent l’état ; après un délai dépassé, relisez-le avant de réessayer. Ce droit ne permet ni de modifier les chaînes, ni de prendre une capture, ni de lancer une mise à jour. Voir [Intégrations](INTEGRATIONS.md).
 
 | Symptôme | Action à essayer en premier |
 | --- | --- |

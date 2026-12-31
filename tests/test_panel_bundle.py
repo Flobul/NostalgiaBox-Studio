@@ -95,10 +95,16 @@ def test_studio_opens_on_live_tv_with_shared_category_search():
     assert set(groups) == set(re.findall(r'data-family="(\w+)"', bundle))
 
 
-def test_studio_text_is_not_specific_to_a_home_automation_system():
+def test_studio_access_stays_generic_and_integrations_document_only_playback():
     import nbxweb
     bundle = nbxweb.panel().decode()
-    assert 'jeedom' not in bundle.casefold()
+    html = bundle.split('<script>')[0].casefold()
+    assert 'jeedom' not in html and 'home assistant' not in html
+    for example in ('Jeedom', 'Home Assistant', 'GET /api/state', 'POST /api/command',
+                    'Authorization: Bearer <AUTOMATION>', 'Content-Type: application/json',
+                    'NBX_ALLOW', '/etc/nostalgiabox/automation', '!secret nbx_authorization'):
+        assert example in bundle
+    assert 'verify_ssl: false' not in bundle and '?token=' not in bundle
     assert 'sinric pro' not in bundle.casefold()
     assert 'Google Home' not in bundle and 'FLIRC' not in bundle and 'NUC' not in bundle
     assert 'clé de pilotage' in bundle and 'playback key' in bundle

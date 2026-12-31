@@ -24,6 +24,97 @@ class Maintenance(socketserver.BaseRequestHandler):
         server.exchange(self.request,self.server.controller)
 
 
+def check_catalogue_posters(page,ops):
+    import base64,io
+    def poster(color):
+        buf=io.BytesIO();Image.new('RGB',(32,48),color).save(buf,'JPEG')
+        return buf.getvalue()
+    page.fill('#catalogueQuery','Les Planètes')
+    first=page.locator('.catalogueRow .mediaEdit').first
+    first.click()
+    page.set_input_files('#mediaDialog input[type=file]',{'name':'red.jpg','mimeType':'image/jpeg','buffer':poster('red')})
+    page.wait_for_selector('#mediaDialog .mediaPoster[src]')
+    page.check('#mediaDialog input[type=checkbox]')
+    page.click('#mediaSave');page.wait_for_selector('#mediaDialog',state='detached')
+    thumbs=page.locator('#catalogue .mediaThumb')
+    thumbs.nth(3).wait_for(state='visible')
+    assert thumbs.count()==4
+    # Replace the provider only. Real HTTPS, save, JPEG processing and thumbnail reads.
+    def lookup(route):
+        op=route.request.post_data_json['op'];ops.append(op)
+        route.fulfill(json={'results':[{'id':8,'title':'Orbite','date':'2000'}]} if op=='search' else
+                           {'fields':{'title':'Orbite'},'image':base64.b64encode(poster('blue')).decode()})
+    page.route('**/api/lookup',lookup)
+    gets=[]
+    def track(req):
+        if req.url.endswith('/api/media') and req.post_data_json['op']=='get':gets.append(req.post_data_json['id'])
+    page.on('request',track)
+    for change in (True,False):
+        first.click();page.wait_for_selector('#mediaKind')
+        if change:
+            page.get_by_text('Rechercher sur TMDB',exact=True).click()
+            page.get_by_text('Orbite · 2000',exact=True).click()
+            page.wait_for_selector('#mediaDialog .mediaPoster[src]')
+            page.check('#mediaDialog input[type=checkbox]')
+        else:page.fill('#media-year','2001')
+        assert page.input_value('#media-title')=='Orbite'
+        before=page.evaluate_handle("""async()=>{
+            const images=[...document.querySelectorAll('#catalogue .mediaThumb')];
+            await Promise.all(images.map(i=>i.decode()));
+            return images.map(img=>{const old={img,src:img.src,loads:0};img.onload=()=>old.loads++;return old});
+        }""")
+        edited=gets[-1];gets.clear()
+        page.click('#mediaSave');page.wait_for_selector('#mediaDialog',state='detached')
+        thumbs.first.wait_for(state='visible');thumbs.nth(3).wait_for(state='visible')
+        assert 'Orbite' in first.get_attribute('aria-label')
+        if not change:assert '2001' in page.locator('.catalogueRow').first.inner_text()
+        kept=page.evaluate("""async old=>{
+            const images=[...document.querySelectorAll('#catalogue .mediaThumb')];
+            await Promise.all(images.map(i=>i.decode()));
+            return old.map(({img,src,loads},i)=>img===images[i] && img.src===src && !loads);
+        }""",before)
+        print('catalogue: changed',change,'retained',kept,'poster reads',len(gets),flush=True)
+        assert kept==[not change,True,True,True]
+        if change:assert thumbs.first.get_attribute('src')!=thumbs.last.get_attribute('src')
+        assert gets==([edited] if change else [])
+        before.dispose()
+    page.remove_listener('request',track);page.unroute('**/api/lookup',lookup)
+
+
+def check_api_examples(page,lang,url,cert,admin,automation):
+    import http.client,ssl
+    from urllib.parse import urlsplit
+    panel=page.locator('#integrations')
+    for toggle in panel.locator('summary').all():toggle.click()
+    text=panel.inner_text()
+    assert ('API locale' if lang=='fr' else 'Local API') in text
+    assert 'Jeedom' in text and 'Home Assistant' in text and url in text
+    assert admin not in text and automation not in text
+    assert panel.evaluate('p=>p.scrollWidth<=p.clientWidth+1')
+    php=panel.locator('.apiPHP').text_content()
+    assert f"'127.0.0.1', {urlsplit(url).port}" in php and '$tv->state()' in php
+    assert "$tv->command('volume', 25)" in php
+    raw=panel.locator('.apiYAML').text_content()
+    assert 'Authorization: !secret nbx_authorization' in raw
+    command=yaml.safe_load(raw.replace('!secret nbx_authorization','placeholder'))['rest_command']['nbx_volume']
+    assert command['url']==url+'/api/command' and command['verify_ssl'] is True
+    assert command['content_type']=='application/json' and command['method']=='post'
+    assert json.loads(command['payload'])=={'action':'volume','value':25}
+    # Replay the displayed requests against the real local gateway with its test certificate.
+    client=http.client.HTTPSConnection('127.0.0.1',urlsplit(url).port,context=ssl.create_default_context(cafile=str(cert)),timeout=6)
+    headers={'Authorization':'Bearer '+automation}
+    try:
+        client.request('GET','/api/state',headers=headers)
+        response=client.getresponse();state=json.load(response)
+        assert response.status==200 and state['studio_access'] is False and not state['standby']
+        client.request('POST','/api/command',command['payload'],{**headers,'Content-Type':command['content_type']})
+        response=client.getresponse();state=json.load(response)
+        assert response.status==200 and state['volume']==25 and not state['muted']
+        client.request('GET','/api/studio',headers=headers)
+        assert client.getresponse().status==403
+    finally:client.close()
+
+
 def run(tmp):
     (tmp/'credentials').mkdir(mode=0o700)
     os.environ['STATE_DIRECTORY']=str(tmp/'credentials')
@@ -97,7 +188,10 @@ def run(tmp):
             def login():
                 page.fill('#key',a);page.click('#connect');page.wait_for_selector('#console')
             assert page.locator('#brand .stripes').is_visible()
+            assert page.inner_text('#showCode') == 'Afficher le code sur la TV'
+            page.locator('#pairForm summary').click()
             assert 'maintenez Muet 3 secondes' in page.inner_text('#pairForm')
+            page.locator('#pairForm summary').click()
             assert page.locator('#pairForm').evaluate('e=>getComputedStyle(e).paddingLeft===getComputedStyle(document.getElementById("login")).paddingLeft')
             page.fill('#key',j);page.click('#connect');page.wait_for_selector('#remote')
             assert page.is_hidden('#quick') and page.is_hidden('#jump') and page.is_hidden('#remotePlus')
@@ -192,9 +286,12 @@ def run(tmp):
                 assert canvas.bounding_box()['y'] < page.locator('#ui_font').bounding_box()['y']
                 original_font=page.input_value('#ui_font')
                 faces=set()
-                for font in ['DejaVu Sans','DejaVu Sans Mono','DejaVu Serif','VT323']:
+                fonts=['DejaVu Sans','DejaVu Sans Mono','DejaVu Serif','VT323','Press Start 2P',
+                       'Silkscreen','Rubik Mono One','Monoton','Pacifico','Bungee Shade']
+                assert set(fonts) <= set(page.locator('#ui_font option').evaluate_all('opts=>opts.map(o=>o.value)'))
+                for font in fonts:
                     page.select_option('#ui_font',font);faces.add(ready_picture())
-                assert len(faces)==4
+                assert len(faces)==len(fonts)
                 page.select_option('#ui_font',original_font)
                 for key in ['ui_color','ui_dim_color']:
                     field=page.locator('#'+key);before=field.input_value()
@@ -386,8 +483,8 @@ def run(tmp):
                     for width in [320,360,720,780,781,820,1220]:
                         page.set_viewport_size({'width':width,'height':900})
                         assert page.evaluate('document.documentElement.scrollWidth===innerWidth'),(lang,width)
-                        q=page.locator('#quick').bounding_box();j=page.locator('#jump').bounding_box()
-                        assert q['x']+q['width']<=j['x'] and abs(q['y']-j['y'])<2,(width,q,j)
+                        q=page.locator('#quick').bounding_box();jump=page.locator('#jump').bounding_box()
+                        assert q['x']+q['width']<=jump['x'] and abs(q['y']-jump['y'])<2,(width,q,jump)
                         page.fill('#jump',query);results=page.locator('#matches').bounding_box()
                         assert results['x']>=0 and results['x']+results['width']<=width+1
                         page.press('#jump','Escape')
@@ -399,6 +496,7 @@ def run(tmp):
                             tab(name);layout[name]=page.evaluate('document.documentElement.scrollWidth-innerWidth')
                             assert page.locator('#destinations [aria-current=page]').count()==1
                             assert page.evaluate('()=>{const ids=[...document.querySelectorAll("[id]")].map(e=>e.id);return new Set(ids).size===ids.length}')
+                            if name=='integrations' and width==360:check_api_examples(page,lang,url,cert,a,j)
                             if name=='catalogue':
                                 assert page.locator('.catalogueRow button.mediaEdit').count()>1
                                 if lang=='fr' and width==360:
@@ -447,6 +545,7 @@ def run(tmp):
                                     assert len(dialogs)==before and ops==['search','details']
                                     page.unroute('**/api/lookup',provider)
                                     page.keyboard.press('Escape');page.wait_for_selector('#mediaDialog',state='detached')
+                                    check_catalogue_posters(page,ops)
                                     page.click('#tmdbClear');page.wait_for_selector('#tmdbClear',state='hidden')
                                     assert sum(route=='lookup' for route,_ in seen)==len(ops)
                                     page.fill('#catalogueQuery','Exploration');assert 'Essai local' in page.inner_text('#catalogue')

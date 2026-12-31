@@ -608,6 +608,7 @@ class Handler(BaseHTTPRequestHandler):
         route = {
             ("GET", "/api/session"): "session",
             ("POST", "/api/pair"): "pair",
+            ("POST", "/api/display-code"): "display-code",
             ("GET", "/api/sessions"): "sessions",
             ("POST", "/api/revoke"): "revoke",
             ("POST", "/api/logout"): "logout",
@@ -639,8 +640,8 @@ class Handler(BaseHTTPRequestHandler):
         headers = self.headers.get_all("Authorization", [])
         marker = self.headers.get_all("X-NBX-Studio", [])
         account = None
-        if route in ("pair", "session"):
-            if headers or marker != [route] or (route == "pair" and "Origin" not in self.headers):
+        if route in ("pair", "display-code", "session"):
+            if headers or marker != [route] or (route != "session" and "Origin" not in self.headers):
                 return self.reply(403)
             if route == "session":
                 status, account = self.browser()
@@ -690,6 +691,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400)
             route, data = "revoke", {"id": account["id"]}
         try:
+            if route == 'display-code':
+                if set(data) != {'role'} or data['role'] not in ('remote', 'admin'):
+                    return self.reply(400)
+                status, _ = server.rpc(route, dict(data, ip=self.client_address[0]))
+                # Never relay any prompt content or a grant from this endpoint.
+                return self.reply(status if status in (200, 409, 429) else 503, {})
             if route == 'tmdb':
                 return self.reply(*configure_tmdb(data))
             if route == 'metadata':

@@ -49,13 +49,16 @@ install -m 644 nostalgiabox/*.py "$app/nostalgiabox/"
 install -m 644 nostalgiabox/input/*.py "$app/nostalgiabox/input/"
 install -m 644 nostalgiabox/assets/fonts/* "$app/nostalgiabox/assets/fonts/"
 fi
-if [[ -n $root ]]; then printf 'Staging sans activation : %s\n' "$root"; exit 0; fi
+if [[ -n $root ]]; then
+  install -d -m 700 "$root/var/lib/nostalgiabox" "$root/var/lib/nostalgiabox/fonts"
+  printf 'Staging sans activation : %s\n' "$root"; exit 0
+fi
 # The incoming archive needs no root access after copying. Pip and media generation run unprivileged.
 groupadd --system nbxcontrol
 useradd --system --user-group --home-dir /var/lib/nostalgiabox --no-create-home --shell /usr/sbin/nologin nostalgiabox
 useradd --system --user-group --no-create-home --shell /usr/sbin/nologin nbxweb
 for g in video render audio input; do if getent group "$g" >/dev/null; then usermod -aG "$g" nostalgiabox; fi; done
-install -d -m 700 -o nostalgiabox -g nostalgiabox /var/lib/nostalgiabox
+install -d -m 700 -o nostalgiabox -g nostalgiabox /var/lib/nostalgiabox /var/lib/nostalgiabox/fonts
 chown -R nostalgiabox:nostalgiabox "$app"
 if [[ $profile == drm ]]; then
   install -d -m 755 "$unit/nostalgiabox.service.d"

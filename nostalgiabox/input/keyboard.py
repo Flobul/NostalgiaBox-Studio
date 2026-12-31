@@ -177,7 +177,7 @@ class KeyboardBackend(InputBackend):
                         continue
                     log.warning("could not grab %s (continuing ungrabbed)", dev.name)
             if dedicated and self.power_device is None and any(
-                (key := _code_to_name(ecodes.KEY, code)) and
+                (key := _code_to_name(getattr(ecodes, 'keys', ecodes.KEY), code)) and
                 (event := self._lookup(key)) and event.action == Action.POWER
                 for code in caps[ecodes.EV_KEY]
             ):
@@ -260,7 +260,7 @@ class KeyboardBackend(InputBackend):
     def _handle_key_event(self, event, dev=None) -> None:
         from evdev import ecodes
 
-        key_name = _code_to_name(ecodes.KEY, event.code)
+        key_name = _code_to_name(getattr(ecodes, 'keys', ecodes.KEY), event.code)
         physical = dev is not None and dev is self.power_device
         # Invalidate before learning/debounce: even a suppressed second DOWN
         # makes a subsequent UP ambiguous. Kernel repeats are not new edges.
@@ -276,6 +276,8 @@ class KeyboardBackend(InputBackend):
                         self.emit(HoldRelease(press, self.bindings.clock() - lag))
                     return
         if key_name is None:
+            if self.bindings and event.value == _KEY_DOWN:
+                self.bindings.capture(self, None, event.value)
             if physical and event.value == _KEY_DOWN:
                 self._cancel_power(dev)
             return

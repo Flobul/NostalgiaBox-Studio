@@ -166,8 +166,13 @@ def test_cache_survives_restart_and_purge_not_corrections(tmp_path,monkeypatch):
     lib=load(); key=lib.paths[file]; stream=io.BytesIO();Image.new('RGB',(32,48)).save(stream,'JPEG')
     payload=dict(op='save',id=key,revision=0,fields={'title':'Nom local'})
     assert lib.request(dict(payload,image='L2V0Yy9wYXNzd2Q='))[0]==400
-    assert lib.request(dict(payload,image=base64.b64encode(stream.getvalue()).decode()))[0]==200
+    image=base64.b64encode(stream.getvalue()).decode()
+    saved=lib.request(dict(payload,image=image))[1]['changes'][key]
+    assert saved['art'] and saved['art_id']
     lib=load(); assert lib.request({'op':'get','id':key})[1]['image'].startswith('/9j/')
+    for revision, extra in [(1,{}),(2,{'image':image})]:
+        updated=lib.request(dict(payload,revision=revision,**extra))[1]['changes'][key]
+        assert updated['art_id']==saved['art_id']
     assert lib.cover(file).parent==lib.images
     assert lib.request({'op':'purge'})[0]==400
     assert lib.request({'op':'purge','confirm':True})[0]==200

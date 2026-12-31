@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from nostalgiabox import tv_art
+from nostalgiabox import tv_art, tv_fonts
 from nostalgiabox.tv_osd import Page, Item
 
 
@@ -67,16 +67,15 @@ def build(fonts):
     with TemporaryDirectory() as folder:
         tiles = [demo_tile(Path(folder), i) for i in range(6)]
         assets = {lang: dict(examples(lang == 'en', tiles)) for lang in ('fr', 'en')}
-    for name in ('VT323', 'DejaVu Sans', 'DejaVu Sans Mono', 'DejaVu Serif'):
-        face = tv_art._PIXEL_FONT if name == 'VT323' else fonts / (name.replace(' ', '')+'-Bold.ttf')
-        image = Image.new('RGBA', (1280,720))
-        draw = ImageDraw.Draw(image)
-        for text, x, y, size, anchor in [('CH 05',1063,43,88,'rt'), ('Horizons',1063,147,40,'rt'),
-                                         ('Volume',271,567,48,'lt'), ('05',640,43,60,'mt')]:
-            font = ImageFont.truetype(str(face), size)
-            draw.text((x,y), text, fill='white', font=font, anchor=anchor,
-                      stroke_width=1 if name == 'VT323' else 0)
-        assets[name] = encoded(image)
+    for name in tv_fonts.STANDARD + tv_fonts.RETRO:
+        if name == 'VT323':
+            path = tv_art._PIXEL_FONT
+        elif name in tv_fonts.RETRO:
+            path = tv_fonts.ASSETS / (name.replace(' ', '') + '-Regular.ttf')
+        else:
+            path = fonts / (name.replace(' ', '') + '-Bold.ttf')
+        mask = tv_fonts.sample_mask(path, standard=name in tv_fonts.STANDARD, stroke=int(name == 'VT323'))
+        assets[name] = encoded(mask.convert('RGBA'))
     return assets
 
 

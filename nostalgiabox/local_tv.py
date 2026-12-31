@@ -456,6 +456,8 @@ class LocalTV(Extensions):
         if isinstance(body, dict):
             if self.studio and route in ("sessions", "revoke", "authenticate"):
                 return self.pairing.sessions.request(route, body)
+            if self.studio and route == "display-code":
+                return self.pairing.display_code(body)
             if self.studio and route == "pair":
                 return self.pairing.exchange(body)
             if self.pairing.active and route == "tv":

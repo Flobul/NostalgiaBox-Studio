@@ -12,6 +12,15 @@ def test_stage_offline_empty_library(tmp_path,monkeypatch):
     assert p.exists()
     root=tmp_path/'stage'
     subprocess.run(['bash',str(p),'--stage',str(root)],check=True)
+    fonts=root/'opt/nostalgiabox/nostalgiabox/assets/fonts'
+    from PIL import ImageFont
+    for name in ('Press Start 2P','Silkscreen','Rubik Mono One','Monoton','Pacifico','Bungee Shade'):
+        prefix=name.replace(' ','')
+        assert ImageFont.truetype(str(fonts/(prefix+'-Regular.ttf')),32).getname()[0]==name
+        assert 'SIL OPEN FONT LICENSE Version 1.1' in (fonts/(prefix+'-OFL.txt')).read_text()
+    private=root/'var/lib/nostalgiabox/fonts'
+    assert private.is_dir() and not list(private.iterdir())
+    assert private.stat().st_mode & 0o777 == 0o700
     env=root/'etc/nostalgiabox'
     assert not (env/'admin').exists() and (root/'usr/local/lib/nbxweb/web/maintenance.js').exists()
     subprocess.run([sys.executable,'-I','-c',f'import sys;sys.path.insert(0,{str(root/"usr/local/lib/nbxweb")!r}); import nbxweb,nbx_public,nbx_metadata;assert b"feature_" in nbxweb.panel()'],check=True)

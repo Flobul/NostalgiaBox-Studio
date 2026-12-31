@@ -107,17 +107,18 @@ function displayDemo(g,canvas,elapsed,action){
  }
  const channel=action!=='message'&&elapsed>=delay&&(!o.channel_bug_seconds||elapsed-delay<o.channel_bug_seconds);
  const volume=(!action||action==='message')&&(!o.osd_duration||elapsed<o.osd_duration);
- const mask=tvImage(tvSamples[o.ui_font],canvas);
+ const sample=data?.font_samples?.[o.ui_font],source=sample||tvSamples[o.ui_font];
+ const mask=source&&tvImage(source,canvas);
  if(mask){
   const flat=E('canvas');flat.width=1280;flat.height=720;
   const a=flat.getContext('2d');a.drawImage(mask,0,0);a.globalCompositeOperation='source-in';a.fillStyle=o.ui_color;a.fillRect(0,0,1280,720);
-  const glyph=(x,y,w,h)=>{
+  const glyph=(x,y,w,h,top=y)=>{
    g.shadowColor=o.ui_glow?o.ui_color:'#000';g.shadowBlur=o.ui_glow?8:2;
-   g.drawImage(flat,x,y,w,h,x,y,w,h);g.shadowBlur=0;
+   g.drawImage(flat,x,y,w,h,x,top,w,h);g.shadowBlur=0;
   };
-  if(channel)glyph(701,0,579,250);
+  if(channel)glyph(0,0,1280,250);
   if(volume)glyph(0,510,700,110);
-  if(action==='message'&&volume)glyph(570,0,130,150);
+  if(action==='message'&&volume)glyph(500,300,280,150,0);
  }
  if(volume){
   for(let i=0;i<20;i++){
@@ -286,17 +287,26 @@ function drawIR(d,feedback=''){
        const stateIR=await api('ir',body);if(token!==learner||view!=='infra')return;
        if(stateIR.learning){learnTimer=setTimeout(()=>listen({}),450);return}
        if(stateIR.captured){
-        const code=stateIR.captured;selectKey(code);$('irFilter').value='';search.value=code;search.dispatchEvent(new Event('input'));
+        const code=stateIR.captured;selectKey(code);
+        list.querySelector('[data-pending]')?.remove();
+        if(!Object.hasOwn(active,code)){
+         choice.value='enter';diagnose();
+         const row=block('irLine',E('code','',code),put(E('span','',t('Sans affectation')),E('small','',t('Touche détectée · non enregistrée'))),btn(t('Modifier'),()=>{keyName.value=code;diagnose();choice.focus()}));
+         row.dataset.pending='yes';list.prepend(row);
+        }
+        $('irFilter').value='';search.value=code;search.dispatchEvent(new Event('input'));
         done(t('Touche reçue. ')+(Object.hasOwn(active,code)?title(active[code])+' · '+source(code)+'.':t('Aucune action attribuée.'))+t(' Seul l’enregistrement modifie la touche.'));
        }
-       else done(t('Délai expiré. Vérifiez le récepteur puis réessayez.'));
+       else done(stateIR.unrecognized?t('Signal reçu sans code identifiable. Affectez une touche clavier distincte dans le logiciel du récepteur.'):
+        !stateIR.opened?t('Récepteur non ouvert. Vérifiez le branchement et la configuration, puis relancez l’écoute.'):
+        t('Aucun code reçu. Testez une touche connue. Si elle fonctionne, associez d’abord le nouveau bouton à une touche libre dans le logiciel du récepteur, puis relancez l’écoute.'));
      }catch(e){if(token===learner&&!e.obsolete)done(e.message)}
    }
    await listen({op:'learn'});
  },'','irLearn');
  function done(s){learn.dataset.listening='no';learn.textContent=t('Écouter une touche');status.textContent=s}
  const bind=btn(t('Enregistrer la touche'),()=>{
-    const code=keyName.value.trim().toUpperCase();if(!/^KEY_[A-Z0-9_]{1,48}$/.test(code)){status.textContent=t('Code attendu : KEY_…');return}
+    const code=keyName.value.trim().toUpperCase();if(!/^(?:KEY|BTN)_[A-Z0-9_]{1,48}$/.test(code)){status.textContent=t('Code attendu : KEY_… ou BTN_…');return}
     if(Object.hasOwn(active,code)&&!confirm(t('Remplacer « {action} » pour {code} ?',{action:title(active[code]),code})))return;
     refresh({op:'bind',key:code,action:choice.value,revision:d.revision});
  },'primary','irSave');
@@ -371,7 +381,7 @@ function drawIR(d,feedback=''){
    if(!legacy&&(!supported||doc.format!=='nbx-ir-2'||Object.keys(doc).length!==3||
       typeof doc.pairing_hold!=='string'||!Object.hasOwn(holdLabels,doc.pairing_hold)))throw Error();
    if(!keys||typeof keys!=='object'||Array.isArray(keys)||Object.keys(keys).length>180||
-     Object.entries(keys).some(([k,a])=>!/^KEY_[A-Z0-9_]{1,48}$/.test(k)||!d.actions.includes(a)))throw Error();
+     Object.entries(keys).some(([k,a])=>!/^(?:KEY|BTN)_[A-Z0-9_]{1,48}$/.test(k)||!d.actions.includes(a)))throw Error();
    const next={...base,...keys},changed=[...new Set([...codes,...Object.keys(keys)])].filter(k=>next[k]!==active[k]);
    const changes=changed.slice(0,8).map(k=>k+' → '+(next[k]?title(next[k]):'—'));
    const payload={op:'replace',revision:d.revision,keys};
@@ -384,7 +394,7 @@ function drawIR(d,feedback=''){
  };
  const resetAll=btn(t('Tout rétablir'),()=>{if(confirm(t('Retirer les personnalisations Studio et revenir aux réglages de base et YAML ?')))refresh({op:'replace',revision:d.revision,keys:{},...(supported?{pairing_hold:'mute'}:{})})},'flat','irReset');
  restore.disabled=backup.disabled=!d.available;resetAll.disabled=!d.available||(!Object.keys(studio).length&&(!supported||d.pairing_hold==='mute'));
- editor.append(file,block('buttons',backup,restore,resetAll),hint(t('La sauvegarde contient uniquement vos personnalisations Studio.')));
+ editor.append(hint(t('Pour ajouter OK, associez le bouton à Entrée dans le logiciel du récepteur. Studio reconnaît déjà KEY_ENTER par défaut.')),file,block('buttons',backup,restore,resetAll),hint(t('La sauvegarde contient uniquement vos personnalisations Studio.')));
  root.replaceChildren(heading(t('Télécommande infrarouge'),t('Le lecteur reconnaît ces codes. Utilisez « Écouter une touche » pour identifier un bouton de la télécommande.')),
   block('split',block('stack',editor,pairing,power),sheet(t('Affectations'),
    note(d.defaults?summary:t('Fonctions de base indisponibles avec cette version du lecteur.')),

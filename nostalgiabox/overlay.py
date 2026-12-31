@@ -21,6 +21,7 @@ from typing import Callable, Dict, Optional
 
 from .config import Config, UiConfig
 from .player import Player
+from .tv_fonts import OPTIONAL, RETRO
 
 # Virtual canvas the overlays are laid out on. This maps to the WHOLE display
 # (a 16:9 TV), so mpv scales it to whatever the screen is.
@@ -137,7 +138,8 @@ def _hex_to_ass(hex_color: str, alpha: int = 0) -> str:
 def _style(ui: UiConfig, *, size: int, alpha: int = 0) -> str:
     """Common ASS override tags: retro font, green fill, and a soft CRT glow."""
     color = _hex_to_ass(ui.color, alpha)
-    tags = rf"\fn{ui.font}\b1\fs{size}\c{color}\1a&H{alpha:02X}&"
+    bold = 0 if ui.font in RETRO or ui.font in OPTIONAL else 1  # Synthetic bold obscures fine stripes and pixels.
+    tags = rf"\fn{ui.font}\b{bold}\fs{size}\c{color}\1a&H{alpha:02X}&"
     if ui.glow:
         # A blurred green border reads as phosphor bloom; a faint dark edge keeps
         # it legible over bright video.

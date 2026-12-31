@@ -738,7 +738,20 @@ def test_browser_pair_reload_revoke_and_logout(tv, https):
             page.wait_for_selector('#pairCode:enabled')
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             page.fill('#pairName', '<b>Salon</b>' if not admin else 'Bureau')
-            page.fill('#pairCode', tv.issue(admin))
+            if admin:
+                assert page.inner_text('#showCode') == 'Show code on TV'
+                assert page.input_value('#pairRole') == 'admin'
+                with page.expect_response('**/api/display-code') as prompted:
+                    page.click('#showCode')
+                assert prompted.value.status == 200 and prompted.value.json() == {}
+                code = tv.local.pairing.code
+                assert code in tv.screen() and code not in page.content()
+                tv.clock.advance(6); tv.app.step()
+                assert not tv.screen()
+            else:
+                assert page.inner_text('#showCode') == 'Afficher le code sur la TV'
+                code = tv.issue(False)
+            page.fill('#pairCode', code)
             page.click('#pairSubmit')
             page.wait_for_selector('#console')
             assert page.input_value('#pairCode') == ''
@@ -763,7 +776,13 @@ def test_browser_pair_reload_revoke_and_logout(tv, https):
             assert admin.input_value('#irPairHold') == 'info'
             assert 'KEY_INFO' in admin.inner_text('#irPairing')
             assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth')
-            admin.fill('#irKey', 'KEY_F4')
+            with admin.expect_response(lambda res: res.url.endswith('/api/ir') and res.request.post_data_json=={'op':'learn'}):
+                admin.click('#irLearn')
+            tv.press(62)
+            playwright.expect(admin.locator('#irKey')).to_have_value('KEY_F4')
+            assert admin.locator('.irLine:visible').filter(has_text='KEY_F4').count() == 1
+            assert 'No matching code' not in admin.inner_text('#infraContent')
+            assert 'KEY_F4' not in tv.local.remote.mapping
             admin.select_option('#irAction', 'enter')
             admin.click('#irSave')
             admin.locator('.irLine').filter(has_text='KEY_F4').wait_for()
@@ -857,3 +876,113 @@ def test_no_echo_if_browser_label_contains_code(tv):
     assert exchange(tv, code, name='Salon ' + code)[0] == 400
     assert code not in json.dumps(tv.local.request('sessions', {}))
     assert exchange(tv, code)[0] == 401
+
+
+def test_display_pairing_request_private_five_seconds(tv, https, caplog):
+    tv.kb._devices.clear()
+    tv.local.request('command', {'action': 'standby'})
+    req = https.req
+    hdr = {'X-NBX-Studio': 'display-code'}
+    show = lambda **headers: req('display-code', {'role': 'admin'}, **{**hdr, **headers})
+    assert show(Origin=None)[0] == 403
+    assert show(Origin='https://invalid.example')[0] == 403
+    assert show(bearer=https.automation)[0] == 403
+    assert req('display-code', {'role':'admin'})[0] == 403
+    assert req('display-code', {'role':'admin', 'ip':'127.0.0.1'}, **hdr)[0] == 400
+    assert req('display-code', {'role':'root'}, **hdr)[0] == 400
+    assert not tv.screen()
+    status, payload, headers = show()
+    assert (status, payload) == (200, {}) and not headers.get('Set-Cookie')
+    code = re.search(r'\b[0-9]{6}\b', tv.screen()).group()
+    assert 'Administration' in tv.screen() and code not in caplog.text
+    assert tv.local.request('capture', {})[0] == 409
+    assert show()[0] == 429
+    assert exchange(tv, code)[0] == 401  # different client
+    tv.clock.advance(4.99); tv.app.step()
+    assert code in tv.screen()
+    tv.clock.advance(.01); tv.app.step()
+    assert tv.app.standby and not tv.screen() and not tv.local.pairing.active
+    tv.clock.advance(114)
+    data = {'name':'Salon','code':code}
+    assert req('pair', data)[0] == 200
+    assert req('pair', data)[0] == 401
+
+
+def test_display_code_respects_physical_menu_and_expires(tv, monkeypatch):
+    show = lambda: tv.local.request('display-code', {'ip':'192.0.2.1', 'role':'remote'})
+    tv.press()
+    assert show()[0] == 409 and 'Administration' in tv.screen()
+    tv.press(158)
+    assert show() == (200, {})
+    assert 'Télécommande' in tv.screen()
+    code = tv.local.pairing.code
+    tv.clock.advance(120)
+    assert exchange(tv, code)[0] == 401 and not tv.screen()
+    monkeypatch.setattr(tv.player, 'show_private_prompt', lambda *args: False)
+    assert show()[0] == 503 and not tv.local.pairing.code
+
+
+def test_early_hold_does_not_close_admin_picker(tv):
+    tv.local.request('command', {'action': 'standby'})
+    hold_button(tv)
+    tv.press(403)
+    tv.press(50)
+    tv.press(50, value=0, after=2.95)
+    assert '> Administration' in tv.screen() and not tv.local.pairing.code
+    hold_button(tv)
+    assert tv.local.pairing.code in tv.screen()
+
+
+def test_learn_unmapped_receiver_button_and_use_as_ok(tv):
+    ecodes = sys.modules['evdev'].ecodes
+    ecodes.keys = {**ecodes.KEY, 304: ('BTN_SOUTH', 'BTN_A')}
+    remote = tv.local.remote
+    assert remote.request({'op':'learn'})[1]['learning']
+    tv.press(304)
+    status = remote.request({})[1]
+    assert status['captured'] == 'BTN_SOUTH' and not status['learning']
+    assert not tv.screen() and not remote.mapping
+    assert remote.request({'op':'bind', 'key':status['captured'], 'action':'enter', 'revision':0})[0] == 200
+    tv.press(304, value=0)
+    tv.press(304)
+    assert 'Administration' in tv.screen()
+
+
+def test_learn_flags_unidentified_input_only_during_listening(tv):
+    remote = tv.local.remote
+    tv.press(710)
+    assert not remote.request({'op':'learn'})[1].get('unrecognized')
+    tv.press(710)
+    assert remote.request({})[1].get('unrecognized') is True
+    tv.press(62)
+    assert remote.request({})[1]['captured'] == 'KEY_F4'
+    assert not remote.request({'op':'cancel'})[1]['unrecognized']
+
+
+
+def test_web_code_is_void_if_hide_fails_and_cleanup_retries(tv, monkeypatch):
+    assert tv.local.request('display-code', {'ip':'192.0.2.1', 'role':'admin'})[0] == 200
+    code = tv.local.pairing.code
+    clear = tv.player.clear_overlay
+    monkeypatch.setattr(tv.player, 'clear_overlay', lambda slot: False)
+    tv.clock.advance(5); tv.app.step()
+    assert not tv.local.pairing.code
+    assert exchange(tv, code)[0] == 401
+    monkeypatch.setattr(tv.player, 'clear_overlay', clear)
+    tv.clock.advance(1); tv.app.step()
+    assert not tv.screen()
+
+
+def test_redisplay_replaces_hidden_code_and_limits_requests(tv, monkeypatch):
+    numbers = iter([123450, 123451, 123452, 123453])
+    monkeypatch.setattr('secrets.randbelow', lambda n: next(numbers))
+    def show():
+        return tv.local.request('display-code', {'ip':'192.0.2.1', 'role':'remote'})[0]
+    for _ in range(3):
+        assert show() == 200
+        tv.clock.advance(5); tv.app.step()
+    assert exchange(tv, '123450')[0] == 401
+    assert show() == 429
+    assert exchange(tv, '123452')[0] == 200
+    tv.clock.advance(45)
+    assert show() == 200

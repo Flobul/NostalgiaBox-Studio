@@ -266,11 +266,6 @@ class MpvPlayer(Player):
                 "any folder, run: bash ~/NostalgiaBox/scripts/install.sh"
             ) from exc
 
-        # Make our bundled retro font discoverable by libass (used for the OSD
-        # overlays) by dropping it into mpv's config "fonts" directory.
-        if fonts_dir is not None:
-            _install_fonts_for_mpv(fonts_dir)
-
         options = build_mpv_options(
             fullscreen=fullscreen,
             hwdec=hwdec,
@@ -286,6 +281,12 @@ class MpvPlayer(Player):
                            demuxer_max_back_bytes=16*1024**2)
 
         options.update(display_options(os.environ.get("NBX_DISPLAY","auto")))
+        from .tv_fonts import local_faces
+        state = os.environ.get("NBX_STATE")
+        self.local_fonts = local_faces(Path(state) / "fonts") if state else {}
+        self._osd_config = _private_mpv_config(fonts_dir, self.local_fonts) if fonts_dir else None
+        if self._osd_config:
+            options.update(config=True, config_dir=self._osd_config.name, load_scripts=False)
         self._mpv = mpv.MPV(**options)
         self._closed = False
         # Last level the app asked for. loadfile can leave mpv's gain elsewhere
@@ -615,6 +616,9 @@ class MpvPlayer(Player):
             self._mpv.terminate()
         except Exception:  # noqa: BLE001
             log.debug("mpv terminate failed", exc_info=True)
+        finally:
+            if self._osd_config:
+                self._osd_config.cleanup()
 
 
 class MockPlayer(Player):
@@ -825,28 +829,23 @@ def _extract_end_reason(event) -> str:  # pragma: no cover - libmpv specific
     return END_EOF
 
 
-def _install_fonts_for_mpv(fonts_dir: Path) -> None:
-    """Copy bundled .ttf fonts into mpv's config 'fonts' dir so libass finds them.
-
-    mpv automatically loads any fonts placed in ``<mpv config dir>/fonts``, which
-    is the most reliable way to make our retro OSD font available to the ASS
-    overlays without touching the system-wide fontconfig setup.
+def _private_mpv_config(fonts_dir: Path, local_fonts):
+    """libmpv ignores ~/.config/mpv/fonts by default. Give even older mpv builds
+    a private config tree containing only fonts, never user scripts or mpv.conf.
     """
-    import os
-    import shutil
+    from tempfile import TemporaryDirectory
+    from .tv_fonts import ASSETS
 
-    if not fonts_dir.is_dir():
-        return
-    config_home = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
-    dest = Path(config_home) / "mpv" / "fonts"
-    try:
-        dest.mkdir(parents=True, exist_ok=True)
-        for ttf in fonts_dir.glob("*.ttf"):
-            target = dest / ttf.name
-            if not target.exists():
-                shutil.copy2(ttf, target)
-    except OSError:
-        log.debug("could not install bundled fonts for mpv", exc_info=True)
+    config = TemporaryDirectory(prefix="nbx-osd-")
+    dest = Path(config.name) / "fonts"
+    dest.mkdir()
+    for folder in dict.fromkeys((ASSETS, fonts_dir.resolve())):
+        for path in folder.glob("*.ttf"):
+            if path.is_file() and not (dest / path.name).exists():
+                (dest / path.name).symlink_to(path)
+    for i, path in enumerate(local_fonts.values()):
+        (dest / f"local-{i}{path.suffix.lower()}").symlink_to(path.resolve())
+    return config
 
 
 def _strip_ass(ass: str) -> str:  # pragma: no cover - trivial

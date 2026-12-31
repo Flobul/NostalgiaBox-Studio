@@ -130,7 +130,7 @@ const descriptions=()=>({
  infra:t('Touches IR')+' · '+t('Identifier une touche et modifier son affectation'),
  sleep:t('Mise en veille et mode coucher'),
  access:t('Gérer la session et changer de clé'),
- integrations:t('Pilotage externe du lecteur'),
+ integrations:t('Pilotage externe du lecteur · API locale'),
  updates:t('Consulter les versions du lecteur et du système'),
  information:t('Vérifier le lecteur, le réseau et les périphériques'),
  backups:t('Exporter, importer ou restaurer la configuration')
@@ -301,6 +301,41 @@ function tmdbSettings(){
  box.addEventListener('toggle',()=>{if(!box.open){field.value='';save.disabled=true}});
  render();return box;
 }
+function localApi(){
+ const code=(text,cls='')=>E('pre',cls,text);
+ const example=(name,...body)=>put(E('details'),E('summary','',name),block('stack',...body));
+ const volume='{"action":"volume","value":25}';
+ return sheet(t('API locale'),note(t('Consultez l’état du lecteur et pilotez la lecture depuis votre serveur domotique, sans service vocal.')),code(location.origin),
+  example(t('Accès et commandes HTTP'),
+   note(t('Dans NBX_ALLOW, autorisez uniquement l’adresse IP du serveur domotique (/32) en plus des clients existants. Vérifiez que le client reconnaît le certificat HTTPS du lecteur et que celui-ci couvre son adresse IP.')),
+   note(t('Remplacez <AUTOMATION> par la clé de pilotage du lecteur (/etc/nostalgiabox/automation), jamais par la clé d’administration. Utilisez cet en-tête pour les deux requêtes. Ne mettez la clé ni dans l’URL ni dans les journaux.')),
+   code('Authorization: Bearer <AUTOMATION>'),
+   code('GET /api/state'),note(t('Lisez d’abord l’état JSON : status, standby (veille), channel (chaîne), volume et muted (son coupé).')),
+   code('POST /api/command\nContent-Type: application/json\n\n'+volume),note(t('Cette commande règle le volume à 25 % et réactive le son. En cas de succès, le lecteur renvoie son état (HTTP 200).')),
+   hint(t('Avec value : volume (entier de 0 à 100) ou channel (numéro de chaîne existant). Sans value : up, down, last, info, mute ou standby.')),code('{"action":"info"}'),hint(t('Les commandes mute et standby inversent l’état actuel. En veille, seule standby est acceptée (sinon HTTP 409). Après un délai dépassé, relisez l’état avant de réessayer.'))),
+  example(t('Jeedom · bloc code de scénario'),
+   note(t('Dans /etc/jeedom/nostalgiabox, placez le client fourni (integrations/jeedom/NostalgiaBox.php), le certificat public vérifié du lecteur (NostalgiaBox.crt) et la clé de pilotage (automation). Réservez la lecture de la clé à Jeedom et à son administrateur.')),
+   code(`$dir = '/etc/jeedom/nostalgiabox';
+require_once $dir . '/NostalgiaBox.php';
+$key = trim(file_get_contents($dir . '/automation'));
+$tv = new NostalgiaBox($key, '${location.hostname}', ${location.port||443});
+$state = $tv->state();
+if (!$state['standby']) {
+    $tv->command('volume', 25);
+}`,'apiPHP')),
+  example(t('Home Assistant · commande REST'),
+   note(t('Dans secrets.yaml, remplacez uniquement <AUTOMATION>. Gardez ce fichier privé.')),code('nbx_authorization: "Bearer <AUTOMATION>"'),
+   note(t('Ajoutez la commande dans configuration.yaml. Après redémarrage de Home Assistant, lancez l’action rest_command.nbx_volume lorsque le lecteur est allumé.')),
+   code(`rest_command:
+  nbx_volume:
+    url: "${location.origin}/api/command"
+    method: post
+    verify_ssl: true
+    headers:
+      Authorization: !secret nbx_authorization
+    content_type: application/json
+    payload: '${volume}'`,'apiYAML')));
+}
 function drawCatalogue(){
  const list=block('list'),counter=hint(''),notice=hint('');let limit=50;
  const source=Object.keys(data.cached_library||{}).length?data.cached_library:data.library;
@@ -310,16 +345,28 @@ function drawCatalogue(){
  const stateFilter=pick('mediaFilter','',[['',t('Toutes les vidéos')],['missing',t('Fiches incomplètes')],['automatic',t('Fiches automatiques')],['manual',t('Fiches enregistrées')],['sample',t('Extraits')]],reset);
  const filters=mediaFilters(entries.map(x=>x.ep),reset);
  notice.setAttribute('role','status');
+ const mounted=new Map();
  function row({folder,ep}){
-  const m=ep.meta||{},name=mediaName(ep);
+  const m=ep.meta||{},art=m.art?m.art_id:null;
   if(targetEpisode===ep.id)targetEpisode=null;
-  const line=put(E('article','catalogueRow'),block('mediaMain',E('bdi','mediaName',name),
-    E('bdi','hint',[folder,m.year,m.quality,m.genre,m.minutes?m.minutes+' min':'',m.sample?t('Extrait'):''].filter(Boolean).join(' · '))));
+  const prior=mounted.get(ep);
+  if(prior&&prior.art===art){
+   if(prior.meta!==m){prior.update(m);prior.meta=m}
+   return prior.line;
+  }
+  prior?.watch?.disconnect();prior?.line.remove();
+  const title=E('bdi','mediaName'),details=E('bdi','hint');
   const open=btn(t('Fiche'),()=>editMedia(ep,folder,apply),'mediaEdit');
-  open.setAttribute('aria-label',t('Fiche')+' · '+name);line.append(open);
+  const line=put(E('article','catalogueRow'),block('mediaMain',title,details),open);
+  function update(meta){
+   title.textContent=mediaName(ep);open.setAttribute('aria-label',t('Fiche')+' · '+title.textContent);
+   details.textContent=[folder,meta.year,meta.quality,meta.genre,meta.minutes?meta.minutes+' min':'',meta.sample?t('Extrait'):''].filter(Boolean).join(' · ');
+  }
+  update(m);
+  let watch;
   if(m.art){
    const image=E('img','mediaThumb');image.alt='';image.hidden=true;line.prepend(image);
-   const watch=new IntersectionObserver(events=>{
+   watch=new IntersectionObserver(events=>{
     if(!events.some(e=>e.isIntersecting))return;watch.disconnect();
     mediaThumbQueue=mediaThumbQueue.then(async()=>{
      if(!image.isConnected)return;
@@ -329,6 +376,7 @@ function drawCatalogue(){
    },{root:list});watch.observe(image.parentElement);
   }
   if(watchEnabled)line.append(watchActions(ep.id,watchById.get(ep.id)));
+  mounted.set(ep,{line,art,meta:m,update,watch});
   return line;
  }
  function apply(changes,background=false){
@@ -346,7 +394,14 @@ function drawCatalogue(){
   const rows=entries.filter(({folder,ep})=>(!targetEpisode||targetEpisode===ep.id)&&filters.test(ep)&&(!mode||(mode==='missing'?!ep.meta?.complete:ep.meta?.[mode]))&&
     (!q||folder.toLocaleLowerCase(locale).includes(q)||mediaText(ep).includes(q)));
   counter.textContent=t('Vidéos : {count} / {total}',{count:rows.length,total:entries.length});
-  list.replaceChildren(...rows.slice(0,limit).map(row));
+  // Filtering preserves catalogue order. Leave retained nodes and pending reads in place.
+  const visible=rows.slice(0,limit),wanted=new Set(visible.map(item=>item.ep));
+  for(const [ep,item] of mounted)if(!wanted.has(ep)){
+   item.watch?.disconnect();item.line.remove();mounted.delete(ep);
+  }
+  const lines=visible.map(row);
+  for(const [i,line] of lines.entries())if(list.children[i]!==line)list.insertBefore(line,list.children[i]||null);
+  while(list.children.length>lines.length)list.lastElementChild.remove();
   if(!rows.length)list.append(hint(t('Aucune vidéo trouvée.')));
   if(rows.length>limit)list.append(btn(t('Voir la suite'),()=>{limit+=50;render()}));
  }

@@ -176,7 +176,9 @@ class Library:
         return {**auto, **{k:combined[k] for k in SHORT if combined.get(k)},'revision':revision,
                 'manual':bool(fields) and not fields.get('_auto'), 'automatic':bool(fields.get('_auto')),
                 'complete':bool(combined.get('overview') and combined.get('genre')),
-                'art':bool(fields.get('_art'))}
+                'art':bool(fields.get('_art')),
+                # A series edit can bump every revision while retaining existing covers.
+                **({'art_id':fields['_art'][:16]} if fields.get('_art') else {})}
 
     def label(self,path):
         from .tv_osd import title

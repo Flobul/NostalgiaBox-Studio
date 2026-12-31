@@ -124,28 +124,89 @@ class Pairing:
         self.cursor = 0
         self.deadline = 0
         self.window_after = 0
+        self.retry_clear_at = None
+        self.web_peer = None
+        self.hide_at = 0
+        self.displays = []
         self.attempts = []
         self.sessions = BrowserSessions(local.folder / 'pairing.json')
 
     @property
     def active(self):
-        return self.device is not None
+        return self.device is not None or bool(self.hide_at)
 
     def cancel(self):
         self._hold_down = None
+        self.web_peer = self.code = None
+        self._hide()
+
+    def _hide(self):
         if self.active:
-            self.device = self.code = None
+            self.device = None
+            self.hide_at = 0
             # Never sample a possibly stale compositor frame. On an uncertain
             # removal keep window capture disabled until a verified cleanup.
             self.window_after = float('inf')
-            if self.app.player.clear_overlay(SLOT) is True:
-                self.window_after = self.app._clock() + 2
+            self._clear_private()
+
+    def _clear_private(self):
+        if self.app.player.clear_overlay(SLOT) is True:
+            self.window_after = self.app._clock() + 2
+            self.retry_clear_at = None
+        else:
+            # Never leave a redeemable code on a stuck overlay.
+            self.web_peer = self.code = None
+            self.retry_clear_at = self.app._clock() + .5
 
     def _connected(self, device):
         return any(device is opened for backend in self.local.remote.devices
                    for opened in backend._devices)
 
+    def display_code(self, data):
+        if (set(data) != {'ip', 'role'} or not isinstance(data['ip'], str)
+                or data['role'] not in ROLES):
+            return 400, {}
+        try:
+            peer = ipaddress.ip_address(data['ip'])
+        except ValueError:
+            return 400, {}
+        now = self.app._clock()
+        self.tick(now)
+        power = self.local.ir_power
+        if (self.device is not None or self._hold_down or not self._can_open()
+                or power.down or power.armed or now < self.local.remote.deadline
+                or (self.web_peer is not None and peer != self.web_peer)):
+            return 409, {}
+        self.displays = [ts for ts in self.displays if now - ts < 60]
+        if self.active or len(self.displays) >= 3:
+            return 429, {}
+        if self.app.player.power_display_ready() is not True:
+            return 503, {}
+        self.displays.append(now)
+        self.web_peer = peer
+        self._standby = self.app.standby
+        self.hide_at = now + 5
+        self.options = LABELS
+        self.cursor = ROLES.index(data['role'])
+        self._issue_code(now)
+        self._show()
+        return (200 if self.active else 503), {}
+
+    def _issue_code(self, now):
+        self.code = f'{secrets.randbelow(1_000_000):06d}'
+        self.deadline = now + 120
+        self.errors = 0
+
     def tick(self, now):
+        if not self.active and self.retry_clear_at is not None and now >= self.retry_clear_at:
+            self._clear_private()
+        if self.web_peer is not None:
+            if (now >= self.deadline or self.app.standby != self._standby
+                    or (self.active and self.app.player.power_display_ready() is not True)):
+                self.cancel()
+            elif self.active and now >= self.hide_at:
+                self._hide()  # Stop blocking controls; keep the one-time exchange alive.
+            return
         if self.active and (now >= self.deadline or self.app.standby != self._standby
                             or self.epoch != self.local.remote.gesture_epoch
                             or not self._connected(self.device)
@@ -159,6 +220,10 @@ class Pairing:
     def handle(self, event):
         now = self.app._clock()
         self.tick(now)
+        if self.hide_at:
+            if isinstance(event, PhysicalPress):
+                self.cancel()
+            return True
         # Both edges must belong to this prompt. Any other input, cancellation
         # or screen change invalidates the pending DOWN before its release.
         pending, self._hold_down = self._hold_down, None
@@ -175,7 +240,10 @@ class Pairing:
             if not 0 <= held <= 10:
                 return self.active
             if held < PAIRING_HOLD:
-                if self.active:
+                if self.active and held >= 1:
+                    # An almost-complete hold is neither consent nor a tap to cancel.
+                    self._show('Maintenez 3 s puis relâchez, ou utilisez Studio')
+                elif self.active:
                     self.cancel()
                 else:
                     self.app.handle_event(InputEvent(down.action))
@@ -200,7 +268,7 @@ class Pairing:
             action = event.action
         if self.active and (event.device is not self.device or event.when < self.ready):
             return True
-        if action == remote.hold_action and not self.code:
+        if action == remote.hold_action and not (self.active and self.code):
             # Even in a menu defer mute until UP. A transition ending during
             # the hold must not turn a blocked press into a Guide shortcut.
             self._hold_down = (event, not self.active and self._can_open())
@@ -208,6 +276,7 @@ class Pairing:
         if not self.active:
             if action != Action.ENTER or not self._can_open():
                 return False
+            self.cancel()  # A local user always takes precedence over a hidden web code.
             self._standby = self.app.standby
             self.device = event.device
             self.epoch = remote.gesture_epoch
@@ -231,9 +300,7 @@ class Pairing:
             self.options = CONFIRM
             self.cursor = 0
         elif action == Action.ENTER:
-            self.code = f'{secrets.randbelow(1_000_000):06d}'
-            self.deadline = now + 120
-            self.errors = 0
+            self._issue_code(now)
         else:
             self.cancel()
             return True
@@ -241,14 +308,15 @@ class Pairing:
         self.ready = self.app._clock() + .2  # A press queued before the prompt cannot confirm.
         return True
 
-    def _show(self):
+    def _show(self, hint=None):
         title = 'Révoquer tous les navigateurs ?' if self.options is CONFIRM else 'Studio · Associer un navigateur'
         parts = [osd._box(150, 128, 980, 460, '28170B'),
                  osd._text(207, 165, 46, title, 34, 'B8F957')]
         if self.code:
             parts += [osd._text(207, 249, 36, LABELS[self.cursor], 36),
                       osd._text(430, 317, 112, self.code, 6, 'B8F957'),
-                      osd._text(207, 493, 30, 'Code unique · 2 min · Retour ou Muet : annuler', 50)]
+                      osd._text(207, 493, 30, 'Visible 5 s · Code unique valable 2 min' if self.hide_at
+                                else 'Code unique · 2 min · Retour ou Muet : annuler', 50)]
         else:
             for i, label in enumerate(self.options):
                 selected = i == self.cursor
@@ -259,7 +327,7 @@ class Pairing:
             if shortcut:
                 validate += f' ou {shortcut} {PAIRING_HOLD} s, puis relâcher'
             parts += [osd._text(207, 478, 28, '↑ ↓ ou P+ P− · Retour ou Muet bref : annuler', 52),
-                      osd._text(207, 524, 28, validate, 52)]
+                      osd._text(207, 524, 28, hint or validate, 52)]
         if self.app.player.show_private_prompt(SLOT, '\n'.join(parts), osd.WIDTH, osd.HEIGHT) is not True:
             self.cancel()
 
@@ -277,6 +345,8 @@ class Pairing:
         if len(self.attempts) >= 20 or sum(ip == peer for _, ip in self.attempts) >= 5:
             return 429, {}
         self.attempts.append((now, peer))
+        if self.web_peer is not None and peer != self.web_peer:
+            return 401, {}
         name = data['name']
         if not valid_name(name):
             return 400, {}

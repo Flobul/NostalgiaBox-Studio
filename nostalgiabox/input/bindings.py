@@ -9,7 +9,7 @@ from .keymap import evdev_defaults
 from ..actions import Action, InputEvent
 from ..local_tv import atomic, read_json
 
-KEY = re.compile(r"KEY_[A-Z0-9_]{1,48}")
+KEY = re.compile(r"(?:KEY|BTN)_[A-Z0-9_]{1,48}")
 ACTIONS = {a.name.lower(): InputEvent(a) for a in Action if a not in {Action.QUIT, Action.DIGIT}}
 ACTIONS.update({str(i): InputEvent.digit(i) for i in range(10)})
 ACTIONS['none'] = None
@@ -39,6 +39,7 @@ class Bindings:
         self.lock = threading.Lock()
         self.deadline = 0
         self.captured = None
+        self.unrecognized = False
         self.last = (None,0)
         # The manager creates at most one keyboard. Only a scoped one may learn or bind.
         keyboards = [b for b in backends if isinstance(b, KeyboardBackend)]
@@ -65,12 +66,17 @@ class Bindings:
         return event.action if event else None
 
     def capture(self, backend, key, value):
-        if backend not in self.devices or not KEY.fullmatch(key):
+        if backend not in self.devices:
             return False
         with self.lock:
             now = self.clock()
+            if key is None or not KEY.fullmatch(key) or key in ('KEY_UNKNOWN', 'KEY_RESERVED'):
+                if now < self.deadline and value == 1:
+                    self.unrecognized = True
+                return now < self.deadline
             if now < self.deadline:
                 if value == 1:
+                    self.unrecognized = False
                     self.deadline = 0
                     self.captured = key
                     self.expires = now+30
@@ -98,6 +104,7 @@ class Bindings:
         self.events = {k:ACTIONS[v] for k,v in self.mapping.items()}
         self.revision = state['revision']
         self.gesture_epoch += 1
+        self.unrecognized = False
         self.captured = None
         self.deadline = 0
 
@@ -110,6 +117,7 @@ class Bindings:
                 return 409, {'error':'Configurez le nom ou le chemin du récepteur dédié.'}
             if body == {'op':'learn'} or body == {'op':'cancel'}:
                 self.captured=None
+                self.unrecognized = False
                 self.deadline= now + 15 if body['op']=='learn' else 0
                 self.gesture_epoch += 1
             elif body:
@@ -148,4 +156,4 @@ class Bindings:
               'keys':self.mapping,'revision':self.revision,'actions':list(ACTIONS),
               'pairing_hold':self.pairing_hold,
               'defaults':_DEFAULTS.copy(),'yaml':self._yaml.copy(),
-              'learning':now<self.deadline,'captured':self.captured}
+              'learning':now<self.deadline,'captured':self.captured,'unrecognized':self.unrecognized}

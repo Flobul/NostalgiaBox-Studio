@@ -39,7 +39,7 @@ nostalgiabox = "nostalgiabox.__main__:main"
 include = ["nostalgiabox*"]
 
 [tool.setuptools.package-data]
-nostalgiabox = ["assets/fonts/*.ttf", "assets/fonts/OFL.txt"]
+nostalgiabox = ["assets/fonts/*.ttf", "assets/fonts/*OFL.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -269,8 +269,19 @@
       <h1 id="welcome" data-i18n>Accéder au Studio</h1>
       <form id="pairForm" class="indexCard" method="post" autocomplete="off">
         <h2 data-i18n>Associer ce navigateur</h2>
+        <label><span data-i18n>Accès demandé</span>
+          <select id="pairRole" disabled>
+            <option value="admin" data-i18n>Administration</option>
+            <option value="remote" data-i18n>Télécommande</option>
+          </select>
+        </label>
+        <button type="button" id="showCode" disabled data-i18n>Afficher le code sur la TV</button>
+        <p class="small" data-i18n>Visible 5 secondes sur la TV. Vous avez 2 minutes pour le saisir ici.</p>
+        <p class="small" role="status" id="codeStatus" hidden></p>
+        <details><summary data-i18n>Avec la télécommande physique</summary>
         <p data-i18n>TV allumée, hors des menus, appuyez sur OK pour ouvrir l’association. Sans touche OK, mettez le lecteur en veille, maintenez Muet 3 secondes puis relâchez (ou Info si vous avez changé le raccourci). En lecture, cet appui long ouvre le Guide TV.</p>
         <p data-i18n>Choisissez Télécommande ou Administration avec ↑ ↓ ou P+ / P−. Sur la même télécommande, validez avec OK ou maintenez la touche indiquée (Muet ou Info) 3 secondes, puis relâchez. Saisissez ici le code affiché sur la TV.</p>
+        </details>
         <label><span data-i18n>Nom du navigateur (libellé libre, pas un identifiant)</span>
           <input id="pairName" maxlength="40" placeholder="Ex. : Tablette du salon" autocomplete="off" required disabled>
         </label>
@@ -279,7 +290,7 @@
         </label>
         <p class="small" data-i18n>Code à usage unique, valable 2 minutes ou 5 erreurs. Ce navigateur restera connecté 90 jours, sauf déconnexion ou révocation.</p>
         <button class="primary" id="pairSubmit" type="submit" disabled data-i18n>Associer</button>
-        <p class="small" data-i18n>Accès perdu ? Dans ce même menu TV, vous pouvez révoquer tous les navigateurs, puis en associer un nouveau.</p>
+        <p class="small" data-i18n>Pour révoquer tous les navigateurs, utilisez le menu d’association de la télécommande physique.</p>
       </form>
       <p class="notice" role="alert" id="loginError"></p>
       <form id="login" method="post" autocomplete="off">
@@ -405,7 +416,7 @@
           <button type="button" id="reloadSessions" data-i18n>Actualiser</button>
         </div>
         <div id="sessionsList" class="stack" aria-live="polite"></div>
-        <p class="accessNote" data-i18n>Pour récupérer l’accès, fermez les menus pendant la lecture et appuyez sur OK sur la télécommande. Sur les deux écrans, choisissez « Révoquer tous les navigateurs » et validez avec OK. Associez ensuite un navigateur en Administration. Les clés restent valides.</p>
+        <p class="accessNote" data-i18n>Pour associer un autre navigateur sans touche OK, ouvrez la page de connexion sur cet appareil et choisissez « Afficher le code sur la TV ». Pour révoquer tous les navigateurs à la fois, utilisez le menu TV. Les clés restent valides.</p>
         <p class="accessNote" data-i18n>La clé de pilotage permet de contrôler la lecture, sans accès aux réglages ni à la maintenance.</p>
       </section>
       <section id="infra" class="stack" aria-labelledby="infraTab" hidden><div class="stack" id="infraContent"></div></section>
@@ -464,7 +475,7 @@ function flag(name,val,fn,id='',detail=''){let el=E('input');el.type='checkbox';
 async function api(route,body){
   const session=epoch,ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),8500);pending.add(ctrl);
   try{
-    const browser=route==='pair'||route==='session'||!!key.id;
+    const browser=route==='pair'||route==='display-code'||route==='session'||!!key.id;
     const headers=browser?{'X-NBX-Studio':key.id||route}:{'Authorization':'Bearer '+key};
     if(body!==undefined)headers['Content-Type']='application/json';
     const res=await fetch('/api/'+route,{method:body===undefined?'GET':'POST',credentials:browser?'same-origin':'omit',cache:'no-store',redirect:'error',referrerPolicy:'same-origin',signal:ctrl.signal,headers,body:body===undefined?undefined:JSON.stringify(body)});
@@ -484,7 +495,7 @@ function leave(message=''){
   clearStation();stopExtensions();resetNavigation();text('maintenanceMsg','');++epoch;for(const c of pending)c.abort();clearTimeout(timer);clearTimeout(scanTimer);cancelAnimationFrame(frame);
   key='';state=draft=data=null;focusIndex=0;locked=dirty=stale=loading=refreshing=sliding=actionPending=false;view='remote';lastPaint='';
   cataloguePending=false;for(const id of ['channels','networkError','editError','editStatus','savedRev','number','station','sound','status','tvStatus','tvSound','commandError','level','information',...editorPages])$(id).replaceChildren();
-  $('sessionsList').replaceChildren();$('pairForm').reset();$('key').value='';$('volume').value='0';resetStudioAccess();
+  codeNotice();$('sessionsList').replaceChildren();$('pairForm').reset();$('key').value='';$('volume').value='0';resetStudioAccess();
   $('console').hidden=true;$('entry').hidden=false;text('loginError',message);entryBusy(location.protocol!=='https:');
 }
 function accept(s){
@@ -848,6 +859,15 @@ function portableSettings(){
   file,block('buttons',btn(t('Exporter la configuration'),()=>run('export'),'','portableExport'),
     btn(t('Importer et prévisualiser'),()=>file.click(),'','portableImport'),undo),preview);
 }
+function fontPicker(){
+ const choices=data.fonts?Object.entries(data.fonts):Object.keys(tvSamples).filter(n=>typeof tvSamples[n]==='string').map(n=>[n,n]);
+ const input=pick('ui_font',draft.options.ui_font,choices,v=>update('ui_font',v));
+ if(!data.missing_fonts?.length)return label(settingLabel('ui_font'),input);
+ const missing=E('optgroup');missing.disabled=true;missing.label=t('À installer sur le lecteur');
+ for(const name of data.missing_fonts)missing.append(new Option(name,''));
+ input.append(missing);
+ return label(settingLabel('ui_font'),input,t('Pour les polices grisées, installez vos fichiers TTF ou OTF autorisés dans le dossier fonts du lecteur, puis redémarrez le service. Seul un aperçu en image est envoyé au navigateur.'))
+}
 function drawSettings(){
  const root=$(view),o=draft.options,langs=[['fr',t('Français')],['en',t('Anglais')],['de',t('Allemand')],['it',t('Italien')],['es',t('Espagnol')]],
  playSection=()=>sheet(t('Lecture et démarrage'),select('tune_in',[['resume',t('Reprise par chaîne')],['random',t('Départ décalé')],['broadcast',t('Diffusion continue simulée')]],t('En diffusion continue, la durée des vidéos non lues est estimée.')),
@@ -857,14 +877,14 @@ function drawSettings(){
  select('audio_device',data.audio_devices.map((d,i)=>[d,d==='auto'?t('Automatique'):d]),t('Choisissez Automatique en cas de perte du son.')),
  select('language',[['auto',t('Automatique')],...langs,['ja',t('Japonais')]],t('Au prochain fichier si la piste existe.')),select('subtitles',[['no',t('Désactivés')],['auto',t('Automatiques')],...langs],t('Selon les pistes disponibles.'))),
  sleep=()=>sheet(t('Télécommande'),toggle('power_off_on_min_volume',t('Via la télécommande, un appui supplémentaire sur volume − à zéro met le lecteur en veille. Une commande d’arrêt système configurée localement reste prioritaire.'))),
- ui=()=>sheet(t('Affichage sur la TV'),select('ui_font',['VT323','DejaVu Sans','DejaVu Sans Mono','DejaVu Serif'].map(k=>[k,k])),block('ratios',color('ui_color'),color('ui_dim_color')),toggle('ui_glow'),num('channel_bug_seconds',0,60,.1),num('osd_duration',0,60,.1)),
+ ui=()=>sheet(t('Affichage sur la TV'),fontPicker(),block('ratios',color('ui_color'),color('ui_dim_color')),toggle('ui_glow'),num('channel_bug_seconds',0,60,.1),num('osd_duration',0,60,.1)),
  perf=()=>sheet(t('Lecture réseau'),num('cache_secs',1,180),num('cache_mib',16,256),toggle('preload',t('En mode reprise uniquement.')),num('watchdog',15,180),num('save_interval',5,120)),
  library=()=>sheet(t('Médiathèque'),toggle('scan_recursive'),hint(settingLabel('video_extensions')),block('chips',...data.extensions.map(ext=>flag(ext,o.video_extensions.includes(ext),v=>update('video_extensions',v?o.video_extensions.concat(ext):o.video_extensions.filter(x=>x!==ext))))),hint(t('Ces filtres sont communs à toutes les chaînes.')),btn(t('Actualiser les dossiers'),rescan,'','rescan'),Object.assign(hint(data.scanning?t('Recherche en cours…'):t('La recherche ne déplace ni ne supprime les fichiers.')),{id:'scanNote'})),
  history=()=>sheet(t('Récupération'),note(data.previous?t('Revenir au dernier enregistrement remplace les réglages, chaînes et horaires actuels.'):t('Après le premier enregistrement, la version précédente sera disponible ici.')),btn(t('Restaurer la version précédente'),()=>save(true),'','restore'),hint(t('Les vidéos, les options TV, les touches, les clés d’accès et la maintenance ne sont pas concernées. Enregistrez ou abandonnez d’abord le brouillon.')));
  const sections={
   playback:()=>block('split',playSection(),perf()),
   soundtrack:sound, sleep, backups:()=>block('stack',portableSettings(),history()), analysis:library,
-  integrations:()=>note(t('La clé de pilotage se configure sur le lecteur. Ne la communiquez pas au service vocal.')),
+  integrations:()=>block('stack',localApi(),note(t('La clé de pilotage se configure sur le lecteur. Ne la communiquez pas au service vocal.'))),
   display:()=>block('stack',ui(),sheet(t('Changement de chaîne'),select('transition',[['none',t('Sans effet')],['static',t('Neige')],['glitch',t('Parasites numériques')]]),slider('transition_duration',0,10,.1),slider('bridge_seconds',0,10,.1)))
  };
  root.replaceChildren(E('h2','',pageName(view)),sections[view]());
@@ -906,8 +926,25 @@ async function listSessions(){
 }
 $('reloadSessions').addEventListener('click',listSessions);
 localeSelect.addEventListener('change',()=>{if(view==='access'&&studioAccess)listSessions()});
+function codeNotice(value=''){
+ text('codeStatus',value);$('codeStatus').hidden=!value;
+}
+$('showCode').addEventListener('click',async()=>{
+ if(key||location.protocol!=='https:')return;
+ const start=epoch;
+ entryBusy(true);text('loginError','');codeNotice();$('pairCode').value='';
+ try{
+   await api('display-code',{role:$('pairRole').value});
+   codeNotice(t('Code envoyé à la TV. Saisissez les six chiffres.'));
+ }catch(e){
+   if(!e.obsolete)codeNotice(({429:t('Un code est déjà affiché ou trop de demandes ont été faites. Réessayez dans un instant.'),409:t('Fermez le menu TV ou attendez la fin de l’association en cours.'),503:t('Affichage impossible. Vérifiez que la TV est allumée et reliée au lecteur.')})[e.status]||e.message);
+ }finally{
+   if(epoch===start&&!key){entryBusy(false);$('pairCode').focus()}
+ }
+});
+$('pairRole').addEventListener('change',()=>{codeNotice();$('pairCode').value=''});
 function entryBusy(busy){
- for(const id of ['pairName','pairCode','pairSubmit','key','connect','uiLocale'])$(id).disabled=busy;
+ for(const id of ['showCode','pairRole','pairName','pairCode','pairSubmit','key','connect','uiLocale'])$(id).disabled=busy;
 }
 async function connect(method){
  if(key||location.protocol!=='https:')return;

@@ -12,7 +12,7 @@ from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 
-from . import source_access
+from . import source_access, tv_fonts
 from .channel import PlayRequest, build_lineup, detect_season
 from .config import DEFAULT_VIDEO_EXTENSIONS, ChannelConfig
 from .local_tv import atomic, read_json
@@ -290,7 +290,7 @@ LIMITS = {
 }
 
 
-def check_options(base, o, devices):
+def check_options(base, o, devices, fonts):
     template = defaults(base)
     require(
         isinstance(o, dict) and set(o) == set(template),
@@ -304,7 +304,7 @@ def check_options(base, o, devices):
     for key, choices in {
         "tune_in": ("resume", "random", "broadcast"),
         "transition": ("static", "glitch", "none"),
-        "ui_font": ("VT323", "DejaVu Sans", "DejaVu Sans Mono", "DejaVu Serif"),
+        "ui_font": fonts,
         "language": ("fr", "en", "de", "it", "es", "ja", "auto"),
         "subtitles": ("no", "auto", "fr", "en", "de", "it", "es"),
         "audio_device": devices,
@@ -412,6 +412,10 @@ class Studio:
         self.media = Library(local.folder, self.root)
         self.media.sync(self.index)
         self.options = defaults(self.base)
+        private = getattr(self.app.player, "local_fonts", None)
+        if private is None:  # mock player / offline Studio
+            private = tv_fonts.local_faces(local.folder / "fonts")
+        self.fonts, self.font_samples = tv_fonts.catalog(private)
         self.programs = [dict(program(ch),folder=ch.path.relative_to(self.root).as_posix()) for ch in self.base.channels]
         self.devices = ["auto"]
         try:
@@ -580,7 +584,11 @@ class Studio:
             # HDMI hotplug or migration: never lose the entire lineup for a missing sink.
             log.warning('Saved audio output unavailable; using automatic selection')
             opts['audio_device']='auto'
-        cfg = check_options(self.base, opts, self.devices)
+        # A local license/file may have been removed since the last save. Keep the lineup.
+        if loading and isinstance(opts, dict) and isinstance(opts.get("ui_font"), str):
+            if opts["ui_font"] in tv_fonts.OPTIONAL and opts["ui_font"] not in self.fonts:
+                opts["ui_font"] = "VT323"
+        cfg = check_options(self.base, opts, self.devices, self.fonts)
         rows = body["channels"]
         require(
             type(rows) is list and 1 <= len(rows) <= 32,
@@ -930,6 +938,9 @@ class Studio:
             "media_ready": self.media.ready,
             "directories": self.directories,
             "audio_devices": self.devices,
+            "fonts": dict(self.fonts),
+            "missing_fonts": sorted(set(tv_fonts.OPTIONAL.values()) - set(self.fonts.values())),
+            "font_samples": dict(self.font_samples),
             "extensions": list(DEFAULT_VIDEO_EXTENSIONS),
             "scanning": self.scanning,
             "scan_error": self.scan_error,
