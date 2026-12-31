@@ -85,7 +85,8 @@ def set_shortcut(tv, hold, **keys):
                                    'pairing_hold': hold})[0] == 200
 
 
-def test_info_shortcut_uses_effective_mapping_and_two_real_holds(tv, monkeypatch):
+def test_info_shortcut_uses_effective_mapping_for_guide_and_confirm(tv, monkeypatch):
+    tv.local.features['art_guide'] = True
     set_shortcut(tv, 'info', KEY_F4='info')
     shown = []
     monkeypatch.setattr(tv.app, '_show_info', lambda: shown.append(True))
@@ -101,6 +102,9 @@ def test_info_shortcut_uses_effective_mapping_and_two_real_holds(tv, monkeypatch
     tv.press(62, value=2, after=3.1)
     assert not tv.screen()
     tv.press(62, value=0, after=.1)
+    assert not tv.screen() and tv.local.tv.page.kind == 'art_guide'
+    tv.press(158)
+    tv.press()
     assert 'OK ou Info 3 s' in tv.screen() and 'Muet 3 s' not in tv.screen()
     tv.press(108)
     tv.app.handle_event(InputEvent(Action.INFO))
@@ -153,12 +157,22 @@ def hold_button(tv, code=50, **start):
 
 
 @pytest.mark.parametrize('key', [50, 113])
-def test_hold_mute_twice_pairs_without_ok_or_changing_sound(tv, key, monkeypatch):
+def test_hold_mute_opens_web_guide_only_on_release_and_confirms_only_after_ok(tv, key, monkeypatch):
     monkeypatch.setattr(tv.app, '_toggle_mute', lambda: pytest.fail('unexpected mute'))
+    tv.local.features['art_guide'] = True
+    assert tv.local.request('tv', {'action': 'guide'})[0] == 200
+    guide = tv.local.tv.page.kind
+    assert guide == 'art_guide'
+    tv.press(158)
     tv.press(key)
     tv.press(key, value=2, after=3)
-    assert not tv.screen()
+    assert not tv.screen() and not tv.local.tv.page
     tv.press(key, value=0, after=.1)
+    assert not tv.screen() and tv.local.tv.page.kind == guide
+    tv.press(key, value=0)  # stray UP cannot toggle the guide
+    assert tv.local.tv.page.kind == guide
+    tv.press(158)
+    tv.press()  # only physical OK opens the pairing prompt
     assert 'Télécommande' in tv.screen() and 'Administration' in tv.screen()
     tv.press(108)  # P− on the six-button FLIRC layout
     tv.press(key, value=2, after=3)
@@ -183,14 +197,15 @@ def test_mute_taps_or_held_repeats_are_not_a_pairing_gesture(tv):
 
 
 def test_short_mute_cancels_and_a_hold_across_timeout_cannot_reopen(tv):
-    hold_button(tv)
+    tv.local.features['art_guide'] = True
+    tv.press()
     tv.press(50)
     tv.press(50, value=0, after=.2)
     assert not tv.screen() and not tv.player.muted
-    hold_button(tv)
+    tv.press()
     assert 'Administration' in tv.screen()
     hold_button(tv, after=59)
-    assert not tv.screen() and not tv.player.muted
+    assert not tv.screen() and not tv.player.muted and not tv.local.tv.page
 
 
 @pytest.mark.parametrize('fault', ['bounce', 'duplicate', 'alias', 'receiver', 'stale', 'unplug', 'standby'])
@@ -229,7 +244,7 @@ def test_mute_needs_a_new_physical_hold_after_the_prompt_on_the_same_receiver(tv
     web_mute()
     hold_button(tv, source=object())
     assert not tv.screen()
-    hold_button(tv)
+    tv.press()
     hold_button(tv, after=.05)  # DOWN too early, even though UP is after the prompt
     other = object()
     tv.kb._devices.append(other)
@@ -245,7 +260,8 @@ def test_mute_needs_a_new_physical_hold_after_the_prompt_on_the_same_receiver(tv
     assert not tv.screen()
 
 
-def test_mute_does_not_open_from_standby_guide_digit_entry_or_transition(tv):
+def test_mute_does_not_open_from_standby_guide_digit_entry_or_transition(tv, monkeypatch):
+    monkeypatch.setattr(tv.app, '_toggle_mute', lambda: pytest.fail('unexpected mute'))
     tv.local.request('command', {'action': 'standby'})
     hold_button(tv)
     assert tv.app.standby and not tv.screen()
@@ -256,22 +272,44 @@ def test_mute_does_not_open_from_standby_guide_digit_entry_or_transition(tv):
     assert tv.local.tv.page and not tv.screen()
     tv.press(158)
     tv.press(2)
-    hold_button(tv)  # digit entry expires before release
-    assert not tv.screen()
+    tv.press(50, after=.1)
+    assert tv.app._digit_buffer == '2'
+    tv.press(50, value=0, after=3.1)  # digit entry expires before release
+    assert not tv.screen() and not tv.local.tv.page
     tv.app._switch_deadline = tv.clock() + 2
     hold_button(tv)
-    assert not tv.screen()
+    assert not tv.screen() and not tv.local.tv.page
+
+
+@pytest.mark.parametrize('fault', ['disabled', 'duplicate', 'stale_down', 'lost', 'remap', 'learn', 'alias'])
+def test_guide_hold_drops_invalid_edges_without_sound_or_pairing(tv, fault):
+    tv.local.features['art_guide'] = fault != 'disabled'
+    if fault == 'stale_down':
+        tv.kb._handle_key_event(SimpleNamespace(code=50, value=1, timestamp=lambda: 0), tv.device)
+        tv.app.step()
+    else:
+        tv.press(50)
+    if fault == 'duplicate':
+        tv.press(50, after=.04)
+    elif fault == 'lost':
+        tv.kb._devices.clear()
+    elif fault == 'remap':
+        set_shortcut(tv, 'info')
+    elif fault == 'learn':
+        assert tv.local.request('ir', {'op': 'learn'})[0] == 200
+    tv.press(113 if fault == 'alias' else 50, value=0, after=3.1)
+    assert not tv.player.muted and not tv.local.tv.page and not tv.screen()
 
 
 def test_revoke_with_mute_still_requires_explicit_second_selection_and_hold(tv):
     grant = exchange(tv, tv.issue(True))[1]
-    hold_button(tv)
+    tv.press()
     tv.press(103)
     hold_button(tv)
     assert '> Annuler' in tv.screen()
     hold_button(tv)
     assert not tv.screen() and auth(tv, grant)[0] == 200
-    hold_button(tv)
+    tv.press()
     tv.press(103)
     hold_button(tv)
     tv.press(108)
@@ -290,6 +328,10 @@ def test_pairing_instructions_cover_both_gestures_and_free_label_in_both_languag
     strings = re.findall(r'data-i18n>([^<>]+)<', form)
     fr = ' '.join(strings)
     en = ' '.join(catalog['en'][s] for s in strings)
+    assert 'appuyez sur OK pour ouvrir' in fr and 'press OK to open' in en
+    assert 'Guide TV' in fr and 'TV guide' in en
+    assert 'Appui long pour le Guide TV' in page
+    assert catalog['en']['Appui long pour le Guide TV'] == 'Long press for the TV guide'
     assert all(t in fr for t in ('OK', 'Muet', 'Info', '3 secondes', 'relâchez', 'même télécommande',
                                  'libellé libre', 'pas un identifiant'))
     assert all(t in en for t in ('OK', 'Mute', 'Info', '3 seconds', 'release', 'same remote',

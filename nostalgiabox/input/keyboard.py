@@ -71,7 +71,7 @@ class PhysicalPress(InputEvent):
 
 @dataclass(frozen=True)
 class HoldRelease:
-    """Private completion of one scoped DOWN; inert outside Studio pairing."""
+    """Private completion of one scoped DOWN for Guide or an active prompt."""
 
     press: PhysicalPress
     when: float
@@ -245,6 +245,8 @@ class KeyboardBackend(InputBackend):
                         # Reopen the whole composite device with a new identity.
                         return
                     fd_to_device.pop(fd, None)
+                    if self._hold_down and self._hold_down[1] is dev:
+                        self._hold_down = None
                     self._cancel_power(dev)
                     if self.power_device is dev:
                         self.power_device = None
@@ -307,6 +309,9 @@ class KeyboardBackend(InputBackend):
         if (self.bindings is not None and event.value == _KEY_DOWN and dev is not None
                 and any(dev is opened for opened in self._devices)):
             lag = time.time() - event.timestamp() if hasattr(event, 'timestamp') else 0
+            if not -0.05 <= lag <= 1 and input_event.action == self.bindings.hold_action:
+                self._cancel_power(dev)
+                return  # Never reinterpret a stale hold as an immediate tap.
             if -0.05 <= lag <= 1:
                 input_event = PhysicalPress(input_event.action, input_event.value, dev,
                                             self.bindings.clock() - lag, epoch)

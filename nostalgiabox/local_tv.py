@@ -447,6 +447,8 @@ class LocalTV(Extensions):
                 self.ir_power.cancel()
             if self.studio and route in ("ir","features","mix","capture","tv"):
                 return self.extension(route,body)
+            if self.studio and route == 'enrichment':
+                return self.studio.media.enrichment(body)
             if self.studio and route == "media":
                 return self.studio.media.request(body)
             if self.studio and route == 'storage':

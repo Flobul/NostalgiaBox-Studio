@@ -243,7 +243,7 @@ function drawIR(d,feedback=''){
  const hold=pick('irPairHold',d.pairing_hold,Object.entries(holdLabels),previewHold);
  const holdCodes=hint('');
  const saveHold=btn(t('Enregistrer le raccourci'),()=>{
-  if(hold.value==='none'&&!confirm(t('Désactiver l’appui long ? Vérifiez que vous disposez d’une touche OK pour associer un autre navigateur.')))return;
+  if(hold.value==='none'&&!confirm(t('Désactiver l’appui long pour le Guide TV et la validation de l’association ?')))return;
   refresh({op:'replace',revision:d.revision,keys:studio,pairing_hold:hold.value});
  },'primary','irPairSave');
  function previewHold(){
@@ -252,10 +252,10 @@ function drawIR(d,feedback=''){
   saveHold.disabled=hold.disabled||hold.value===d.pairing_hold||(!assigned.length&&hold.value!=='none');
  }
  hold.disabled=!d.available||!supported;previewHold();
- const pairing=sheet(t('Association sans touche OK'),
+ const pairing=sheet(t('Guide TV et association'),
   hint(t('Pour ajouter une touche OK, cliquez sur « Écouter une touche », appuyez sur le bouton voulu, choisissez « OK / Valider » et enregistrez la touche.')),
-  label(t('Appui long pour associer un navigateur'),hold),holdCodes,
-  hint(supported?t('Pendant la lecture, hors menus, maintenez la touche 3 secondes, puis relâchez. Choisissez le rôle et répétez le geste. Un appui bref conserve sa fonction.'):t('Le raccourci nécessite une mise à jour du lecteur.')),saveHold);
+  label(t('Appui long pour le Guide TV'),hold),holdCodes,
+  hint(supported?t('Pendant la lecture, hors menus, maintenez la touche 3 secondes puis relâchez pour ouvrir le Guide TV. Activez la mosaïque dans Options TV. Un appui bref conserve sa fonction. Seule la touche OK ouvre l’association. Sur cet écran, l’appui long sert à valider.'):t('Le raccourci nécessite une mise à jour du lecteur.')),saveHold);
  pairing.id='irPairing';
  const power=sheet(t('Veille et réveil'),
   note(powerKeys.length?t('Codes associés : ')+powerKeys.join(' · '):t('Aucun code associé à la veille.')),

@@ -41,6 +41,23 @@ def box(tmp_path, monkeypatch):
     app.shutdown()
 
 
+def test_flirc_guide_release_cannot_resume_after_device_loss(box):
+    sys.modules['evdev'].ecodes.KEY[50] = 'KEY_M'
+    box.app.local.features['art_guide'] = True
+    box.key(1, code=50)
+    box.key(2, 3, 50)
+    assert not box.app.local.tv.page and not box.player.muted
+    box.kb._close()
+    replacement = object()
+    box.kb._devices = [replacement]
+    box.key(0, .1, 50, replacement)
+    assert not box.app.local.tv.page and not box.player.muted
+    box.key(1, .5, 50, replacement)
+    box.key(0, 3, 50, replacement)
+    assert box.app.local.tv.page.kind == 'art_guide' and not box.player.muted
+    box.kb._devices.clear()
+
+
 def test_power_is_not_an_immediate_toggle_or_a_repeat(box):
     box.key(1)
     assert not box.app.standby

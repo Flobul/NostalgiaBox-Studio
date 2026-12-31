@@ -115,6 +115,8 @@ NBX_PORT=8443
 
 Si le Wi-Fi obtient son adresse après le démarrage du service, Studio attend jusqu’à dix minutes que l’adresse configurée soit disponible, sans écouter sur d’autres interfaces. Un port déjà utilisé reste une erreur immédiate.
 
+**Fiches automatiques.** Installez `nbx_metadata.py` et `nbx_public.py` à côté de `nbxweb.py`, ainsi que les fichiers web et le lecteur correspondants. Mettre à jour uniquement la page ne suffit pas. Le choix de l’administrateur est enregistré dans `metadata.enabled` dans le répertoire privé du service web. Sans activation, aucune recherche automatique sur Internet. Les fiches restent dans la base du lecteur, pas sur le partage.
+
 **Clé TMDB facultative.** Installez aussi la nouvelle unité `nbxweb.service` lors d’une mise à niveau : `StateDirectory=nbxweb-studio` réserve `/var/lib/nbxweb-studio` au service (0700). La clé saisie dans le catalogue est enregistrée dans `tmdb` (0600), hors des fichiers médias et du code. Un identifiant systemd `LoadCredential=tmdb:…` déjà configuré reste prioritaire. Ne joignez pas ce répertoire aux diagnostics.
 
 Installez un certificat et une clé correspondant à l’adresse choisie. Pour un certificat auto-signé, dans un **shell root sur la box**, après sauvegarde de la paire existante et du fichier d’environnement, adaptez l’IP puis préparez une paire distincte :

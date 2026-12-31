@@ -126,6 +126,14 @@ def test_isolated_https_panel(tmp_path, monkeypatch):
         assert req(url,a,'POST',payload,Origin='https://untrusted.invalid')[0] == 403
         assert req(url,a,'POST','{"op":"save","key":"bad"}')[0] == 400
         assert not list(private.iterdir())
+        meta = '/api/metadata'
+        for role, expected in ((None,401),(j,403),(a,400)):
+            assert req(meta,role,'POST','{}')[0]==expected
+        assert req('/api/enrichment',a,'POST','{}')[0]==404
+        assert req(meta,a,'POST','{"enabled":true}',Origin='https://untrusted.invalid')[0]==403
+        assert req(meta,a,'POST','{"enabled":true}')[0]==200
+        assert json.loads(req(meta,a,'POST','{"op":"status"}')[1])['enabled']
+        assert req(meta,a,'POST','{"enabled":false}')[0]==200
         code, result, _ = req(url,a,'POST',payload)
         assert code == 200 and json.loads(result) == {'lookup':True,'tmdb_managed':False}
         assert len(calls) == before

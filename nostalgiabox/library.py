@@ -28,8 +28,14 @@ def infer(path):
     stem = path.stem.replace('_',' ')
     parent = path.parent.name.replace('_',' ')
     episode = EP.search(stem)
-    # A release folder often has the full title, unlike an abbreviated filename.
     raw = parent if not episode and YEAR.search(parent) and TECH.search(parent) else stem
+    season = re.fullmatch(r'(?i)(?:saison|season|s)[ .-]*(\d{1,3})', parent)
+    if season and len(path.parts) >= 3:
+        number = re.match(r'^(\d{1,3})(?:\s*[-–.]\s+|$)', stem)
+        if not episode and number:
+            episode = EP.fullmatch(f'S{season[1]}E{number[1]}')
+        if episode and (number or not stem[:episode.start()].strip(' .-')):
+            raw = path.parent.parent.name.replace('_',' ') + ' ' + episode[0]
     raw = re.sub(r'[.]+', ' ', raw)
     codes = TECH.search(raw)
     head = raw[:codes.start()] if codes else raw
@@ -95,6 +101,7 @@ class Library:
         self.entries, self.paths, self.sources = {}, {}, {}
         self.ready = True
         self.offline = not index or bool(missing)
+        self.inactive = set()
         aliases = roots.keys() | (missing - {None})
         primary = {k:p for name,group in index.items() if name not in aliases for k,p in group.items()}
         fingerprints = getattr(index,'identities',{})
@@ -153,6 +160,8 @@ class Library:
                 continue
             if k in self.entries or (alias and Path(rel).parts[0] != alias):
                 continue
+            if offline:
+                self.inactive.add(k)
             self.sources[k] = src
             rev,fields = saved.get(k,(0,{}))
             self.entries[k] = (Path(rel),infer(Path(rel)),rev,fields)
@@ -165,7 +174,8 @@ class Library:
         _,auto,revision,fields = self.entries[key]
         combined = {**auto,**fields}
         return {**auto, **{k:combined[k] for k in SHORT if combined.get(k)},'revision':revision,
-                'manual':bool(fields),'complete':bool(combined.get('overview') and combined.get('genre')),
+                'manual':bool(fields) and not fields.get('_auto'), 'automatic':bool(fields.get('_auto')),
+                'complete':bool(combined.get('overview') and combined.get('genre')),
                 'art':bool(fields.get('_art'))}
 
     def label(self,path):
@@ -235,7 +245,38 @@ class Library:
         self._trim(max(1,min(512,int(mib) if re.fullmatch('[0-9]{1,3}',mib) else 64))*1024**2)
         return h
 
-    def request(self, body):
+    def _job(self, key):
+        _, auto, revision, fields = self.entries[key]
+        if revision or fields or auto['sample'] or key in self.inactive:
+            return None
+        return dict(id=key, source=self.sources[key], title=auto['title'],
+                    year=auto['year'], episode=auto['episode'])
+
+    def enrichment(self, body):
+        # Private bus only: no paths, no media IO and no network calls here.
+        if not self.ready:
+            return 503, {}
+        offset = body.get('offset')
+        if set(body) == {'offset'} and type(offset) is int and 0 <= offset <= 30000:
+            from itertools import islice
+            jobs = [job for k in islice(self.entries, offset, offset + 128)
+                    if (job := self._job(k)) is not None]
+            return 200, {'jobs':jobs, 'next':offset + 128 if offset + 128 < len(self.entries) else None}
+        job = body.get('job')
+        if (set(body) != {'job','fields','image'} or not isinstance(job,dict)
+                or type(job.get('id')) is not str):
+            return 400, {}
+        key = job['id']
+        if key not in self.entries or self._job(key) != job:
+            return 409, {}
+        fields = body['fields']
+        if (not valid(fields) or not fields.get('reference') or not fields.get('title')
+                or fields.get('episode','') != job['episode']):
+            return 400, {}
+        return self.request(dict(op='save', id=key, revision=0, fields=fields,
+                                 image=body['image']), automatic=True)
+
+    def request(self, body, *, automatic=False):
         if body=={'op':'purge','confirm':True} and body['confirm'] is True:
             try:
                 self._trim(0)
@@ -271,6 +312,8 @@ class Library:
                     return 400, {}
         elif '_art' in fields:
             change['_art'] = fields['_art']
+        if automatic:
+            change['_auto'] = True
         updates = {key:change}
         if scope=='series':
             common = {k:v for k,v in change.items() if k in COMMON}

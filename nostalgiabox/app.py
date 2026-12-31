@@ -299,7 +299,9 @@ class TVApp:
             return
 
         if self.local and self.local.studio:
-            if self.local.pairing.handle(event) or self.local.tv.handle(event):
+            if self.local.pairing.handle(event):
+                return  # A deferred IR press must not discard a typed channel.
+            if self.local.tv.handle(event):
                 self._digit_buffer = ""
                 return
             action = {Action.NAV_UP: Action.CHANNEL_UP, Action.NAV_DOWN: Action.CHANNEL_DOWN,

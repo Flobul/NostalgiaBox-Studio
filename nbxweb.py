@@ -22,6 +22,11 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+# The service starts with -I; only load companion modules from its installed directory.
+if __name__ == '__main__':
+    sys.path.append(str(Path(__file__).resolve().parent))
+from nbx_metadata import Metadata
+
 
 def support(os_id, major, arch, today):
     # Debian's published release calendar, not a guarantee about individual packages.
@@ -237,7 +242,63 @@ def _poster(path):
     return None
 
 
-def lookup(body):
+def auto_resolver(public=None):
+    from functools import lru_cache
+    import unicodedata
+    from nbx_metadata import safe_title
+
+    def normalize(s):
+        return ''.join(c for c in unicodedata.normalize('NFKD',s.casefold()) if c.isalnum())
+
+    @lru_cache(maxsize=64)
+    def search(kind,title,year,period):
+        code, result = lookup(dict(op='search',kind=kind,title=title,year=year),automatic=True)
+        if code != 200:
+            raise OSError()
+        return result
+
+    @lru_cache(maxsize=4)
+    def series(path,period):
+        return _tmdb_api(path)
+
+    @lru_cache(maxsize=8)
+    def artwork(path,period):
+        return _poster(path)
+
+    def resolve(title,year,episode):
+        if not safe_title(title) or not normalize(title):
+            return 400, {}
+        if _tmdb_token():
+            kind = 'tv' if episode else 'movie'
+            period = int(time.monotonic()//3600)
+            try:
+                rows = search(kind,title,year,period)
+                matches = [r for r in rows['results'] if normalize(r['title']) == normalize(title)
+                           and (not year or r['date'][:4]==year)]
+                if len(matches)>1 or rows.get('more'):
+                    return 409, {}
+                if len(matches)==1:
+                    item = dict(op='details',kind=kind,id=matches[0]['id'],episode=episode)
+                    code, card = lookup(item,automatic=True,
+                        main_api=(lambda p:series(p,period)) if episode else None,
+                        poster=lambda p:artwork(p,period))
+                    if code==200:
+                        fields = card['fields']
+                        if (normalize(fields['title'])!=normalize(title) or
+                                (year and fields.get('year')!=year)):
+                            return 409, {}
+                        return code, card
+            except OSError:
+                pass
+        if public is None:
+            from nbx_public import resolve as provider
+        else:
+            provider = public
+        return provider(title,year,episode)
+    return resolve
+
+
+def lookup(body, *, automatic=False, main_api=None, poster=None):
     from urllib.parse import urlencode
     kind = body.get('kind')
     if kind not in ('movie','tv'):
@@ -263,12 +324,16 @@ def lookup(body):
     if not _tmdb_token() or not _release_slot.acquire(blocking=False):
         return 503, {}
     try:
-        main = _tmdb_api(path)
+        main = (main_api or _tmdb_api)(path)
         def title(row):return row.get('title') or row.get('name') or ''
         def date_of(row):return row.get('release_date') or row.get('first_air_date') or row.get('air_date') or ''
         if body['op']=='search':
-            return 200, {'results':[dict(id=r['id'],title=title(r)[:160],date=date_of(r)[:10])
-                         for r in main['results'][:8] if not r.get('adult') and type(r.get('id')) is int]}
+            rows = main['results'] if automatic else main['results'][:8]
+            results = [dict(id=r['id'],title=title(r)[:160],date=date_of(r)[:10])
+                       for r in rows if not r.get('adult') and type(r.get('id')) is int]
+            if automatic:
+                return 200, dict(results=results, more=main.get('total_pages',1)>1)
+            return 200, dict(results=results)
         if main.get('adult'):
             return 400, {}
         show = main
@@ -288,7 +353,7 @@ def lookup(body):
                       cast=', '.join(r['name'] for r in actors[:8])[:400],certificate=('FR · '+cert)[:64] if cert else '',
                       rating=f"TMDB · {show['vote_average']:.1f}/10" if show.get('vote_count') else '',
                       reference=f'TMDB {kind} {kid}')
-        return 200, dict(fields={k:v for k,v in fields.items() if v},image=_poster(main.get('poster_path')))
+        return 200, dict(fields={k:v for k,v in fields.items() if v},image=(poster or _poster)(main.get('poster_path')))
     except (ValueError,TypeError,KeyError,AttributeError,OSError,http.client.HTTPException,RecursionError):
         return 502, {}
     finally:
@@ -551,6 +616,7 @@ class Handler(BaseHTTPRequestHandler):
             ("POST", "/api/media"): "media",
             ("POST", "/api/tmdb"): "tmdb",
             ("POST", "/api/lookup"): "lookup",
+            ("POST", "/api/metadata"): "metadata",
             ("POST", "/api/releases"): "releases",
             ("POST", "/api/features"): "features",
             ("POST", "/api/capture"): "capture",
@@ -621,6 +687,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if route == 'tmdb':
                 return self.reply(*configure_tmdb(data))
+            if route == 'metadata':
+                return self.reply(*server.metadata.request(data))
             if route == 'lookup':
                 return self.reply(*lookup(data))
             if route == 'releases':
@@ -705,6 +773,7 @@ def create(address, cert, key, admin, automation, page, rpc, networks):
     server.admin = "Bearer " + admin
     server.automation = "Bearer " + automation
     server.rpc = rpc
+    server.metadata = Metadata(rpc,auto_resolver())
     return server
 
 
@@ -771,4 +840,8 @@ if __name__ == "__main__":
         bridge,
         os.environ["NBX_ALLOW"].split(","),
     )
-    server.serve_forever()
+    threading.Thread(target=server.metadata.run, daemon=True).start()
+    try:
+        server.serve_forever()
+    finally:
+        server.metadata.stop()

@@ -320,6 +320,16 @@ def run(tmp):
                             if name=='catalogue':
                                 assert page.locator('.catalogueRow button.mediaEdit').count()>1
                                 if lang=='fr' and width==360:
+                                    page.wait_for_selector('#metadataSwitch:enabled',timeout=2000)
+                                    assert not srv.metadata.enabled
+                                    page.click('#metadataSwitch')
+                                    page.wait_for_selector('#metadataSwitch[aria-pressed=true]')
+                                    assert srv.metadata.enabled and 'TVmaze' in dialogs[-1]
+                                    assert page.locator('#catalogue a[href="https://www.tvmaze.com/"]').count()==1
+                                    assert page.locator('#catalogue a[href="https://creativecommons.org/licenses/by-sa/4.0/"]').count()==1
+                                    page.click('#metadataSwitch')
+                                    page.wait_for_selector('#metadataSwitch[aria-pressed=false]')
+                                    assert not srv.metadata.enabled
                                     page.fill('#catalogueQuery','Carnet de route')
                                     assert page.locator('.catalogueRow').count()==1
                                     page.click('.mediaEdit');page.wait_for_selector('#media-title')

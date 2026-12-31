@@ -152,15 +152,22 @@ class Pairing:
                             or self.app.player.power_display_ready() is not True):
             self.cancel()
 
+    def _playback_ready(self):
+        return (not self.app._digit_buffer and not self.local.tv.page
+                and self.app._switch_deadline is None and not self.app.standby)
+
     def handle(self, event):
         now = self.app._clock()
         self.tick(now)
         # Both edges must belong to this prompt. Any other input, cancellation
         # or screen change invalidates the pending DOWN before its release.
-        down, self._hold_down = self._hold_down, None
+        pending, self._hold_down = self._hold_down, None
         remote = self.local.remote
         if isinstance(event, HoldRelease):
-            if (down is None or event.press is not down or not self._connected(down.device)
+            if pending is None:
+                return self.active
+            down, guide_ready = pending
+            if (event.press is not down or not self._connected(down.device)
                     or down.gesture_epoch != remote.gesture_epoch or down.action != remote.hold_action
                     or not -0.05 <= now - event.when <= 1):
                 return self.active
@@ -173,24 +180,29 @@ class Pairing:
                 else:
                     self.app.handle_event(InputEvent(down.action))
                 return True
+            # A hold can validate an existing prompt, never create one.
+            if not self.active:
+                if guide_ready and self._playback_ready():
+                    self.local.tv.handle(InputEvent(Action.GUIDE))
+                return True
             event, action = down, Action.ENTER
-        elif (not isinstance(event, PhysicalPress) or not self._connected(event.device)
-              or not -0.05 <= now - event.when <= 1):
+        elif not isinstance(event, PhysicalPress):
             return self.active
+        elif not self._connected(event.device) or not -0.05 <= now - event.when <= 1:
+            return self.active or event.action == remote.hold_action
         elif event.gesture_epoch != remote.gesture_epoch:
             return True
         else:
             action = event.action
         if self.active and (event.device is not self.device or event.when < self.ready):
             return True
-        if not self.active and (self.app._digit_buffer or self.local.tv.page
-                                or self.app._switch_deadline is not None or self.app.standby):
-            return False
         if action == remote.hold_action and not self.code:
-            self._hold_down = event
+            # Even in a menu defer mute until UP. A transition ending during
+            # the hold must not turn a blocked press into a Guide shortcut.
+            self._hold_down = (event, not self.active and self._playback_ready())
             return True
         if not self.active:
-            if action != Action.ENTER:
+            if action != Action.ENTER or not self._playback_ready():
                 return False
             self.device = event.device
             self.epoch = remote.gesture_epoch

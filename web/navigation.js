@@ -268,6 +268,44 @@ function mediaFilters(videos,refresh){
  return {node:block('split',label(t('Genre'),genre),label(t('Année'),year)),
   test:ep=>(!year.value||ep.meta?.year===year.value)&&(!genre.value||ep.meta?.genre?.split(',').some(g=>g.trim()===genre.value))};
 }
+function automaticMetadata(apply){
+ const status=hint(t('Chargement')),toggle=btn(t('Activer'),()=>update(true),'primary','metadataSwitch');
+ const credit=hint('');
+ function link(name,url){
+  const a=E('a','',name);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;
+ }
+ credit.append(link('Wikidata · CC0','https://www.wikidata.org/'),' / ',link('TVmaze','https://www.tvmaze.com/'),
+   ' · ',link('CC BY-SA 4.0','https://creativecommons.org/licenses/by-sa/4.0/'),
+   ' · ',t('Textes TVmaze sans balises, parfois abrégés.'));
+ const box=sheet(t('Fiches automatiques'),hint(t('Sans compte ni clé. Les nouvelles vidéos et les fiches vierges sont traitées en arrière-plan. Les corrections sont conservées.')),
+   block('buttons',toggle),status,credit);
+ status.setAttribute('role','status');toggle.disabled=true;
+ let enabled=false,timer,serial=0;
+ async function update(change=false){
+  if(change&&!enabled&&!confirm(t('Autoriser les recherches automatiques ? Studio envoie le titre déduit, l’année et le numéro d’épisode à TVmaze ou Wikimedia et, si une clé est enregistrée, à TMDB. Aucun fichier vidéo n’est transmis.')))return;
+  const request=++serial;
+  clearTimeout(timer);if(change)toggle.disabled=true;
+  try{
+   const r=await api('metadata',change?{enabled:!enabled}:{op:'status'});
+   if(!box.isConnected||request!==serial)return;
+   enabled=r.enabled;toggle.disabled=false;toggle.setAttribute('aria-pressed',String(enabled));
+   toggle.textContent=enabled?t('Désactiver'):t('Activer');
+   status.textContent=enabled?[r.running?t('Recherche en cours'):t('Activé'),
+    t('À traiter : {pending} · Sans correspondance sûre : {unmatched} · Erreurs : {errors}',r)].join(' · '):t('Désactivé');
+   if(r.saved!==data.metadataSaved&&!$('mediaDialog')&&(r.saved||data.metadataSaved!=null)){
+    const result=await api('studio');
+    if(!box.isConnected||request!==serial||$('mediaDialog'))return;
+    if(result.revision===data.revision){
+     const changes=Object.create(null);
+     for(const ep of Object.values(result.library).flat())if(ep.meta?.automatic)changes[ep.id]=ep.meta;
+     apply(changes,true);data.metadataSaved=r.saved;
+    }
+   }
+  }catch(e){if(!e.obsolete&&request===serial){status.textContent=e.message;toggle.disabled=false}}
+  finally{if(request===serial&&box.isConnected)timer=setTimeout(()=>{if(box.isConnected)update()},enabled?5000:30000)}
+ }
+ update();return box;
+}
 function tmdbSettings(){
  const box=E('details','sheet'),summary=E('summary'),status=hint('');
  box.id='tmdbSettings';status.setAttribute('role','status');box.append(summary);
@@ -276,7 +314,7 @@ function tmdbSettings(){
  const save=btn(t('Enregistrer la clé'),()=>change(false),'primary','tmdbSave');
  const clear=btn(t('Retirer la clé'),()=>change(true),'flat','tmdbClear');
  const controls=block('stack',label(t('Clé API v3 ou jeton de lecture TMDB'),field),
-   hint(t('La clé reste sur le lecteur. Les recherches se font à votre demande, depuis une fiche.')),
+   hint(t('Facultatif. Si vous activez les fiches automatiques, Studio essaie TMDB en priorité.')),
    block('buttons',save,clear));
  box.append(controls,status);
  function render(){
@@ -292,7 +330,7 @@ function tmdbSettings(){
    const result=await api('tmdb',payload);
    if(!data)return;
    data.lookup=result.lookup;data.tmdb_managed=result.tmdb_managed;
-   render();status.textContent=data.lookup?t('Clé enregistrée. Ouvrez une fiche pour lancer une recherche.'):t('Clé retirée.');
+   render();status.textContent=data.lookup?t('Clé enregistrée.'):t('Clé retirée.');
   }catch(e){if(!e.obsolete)status.textContent=e.status===503?t('Stockage de la clé indisponible sur ce lecteur.'):e.message}
   finally{controls.inert=false}
  }
@@ -305,7 +343,7 @@ function drawCatalogue(){
  const entries=Object.entries(source).flatMap(([folder,rows])=>rows.map(ep=>({folder,ep})));
  const reset=()=>{limit=50;list.scrollTop=0;render()};
  const search=input('search','catalogueQuery','',reset,{placeholder:t('Titre, saison, numéro…'),autocomplete:'off'});
- const stateFilter=pick('mediaFilter','',[['',t('Toutes les vidéos')],['missing',t('Fiches incomplètes')],['manual',t('Fiches enregistrées')],['sample',t('Extraits')]],reset);
+ const stateFilter=pick('mediaFilter','',[['',t('Toutes les vidéos')],['missing',t('Fiches incomplètes')],['automatic',t('Fiches automatiques')],['manual',t('Fiches enregistrées')],['sample',t('Extraits')]],reset);
  const filters=mediaFilters(entries.map(x=>x.ep),reset);
  notice.setAttribute('role','status');
  function row({folder,ep}){
@@ -327,9 +365,9 @@ function drawCatalogue(){
   }
   return line;
  }
- function apply(changes){
-  for(const {ep} of entries)if(Object.hasOwn(changes,ep.id))ep.meta=changes[ep.id];
-  notice.textContent=t('Fiche enregistrée sur la box.');
+ function apply(changes,background=false){
+  for(const {ep} of entries)if(Object.hasOwn(changes,ep.id)&&(!background||changes[ep.id].revision>(ep.meta?.revision||0)))ep.meta=changes[ep.id];
+  notice.textContent=background?t('Fiches automatiques : {count}',{count:entries.filter(({ep})=>ep.meta?.automatic).length}):t('Fiche enregistrée sur la box.');
   const newer=mediaFilters(entries.map(x=>x.ep),reset);
   for(const select of newer.node.querySelectorAll('select')){
    const current=filters.node.querySelector('#'+select.id);const wanted=current.value;
@@ -354,7 +392,7 @@ function drawCatalogue(){
   catch(e){if(!e.obsolete)notice.textContent=e.message}finally{purge.disabled=false}
  },'flat');
  render();$('catalogue').replaceChildren(heading(t('Catalogue'),data.scan_error||source!==data.library?t('Source indisponible. Le dernier catalogue connu est affiché.'):t('Vidéos indexées, y compris les dossiers sans chaîne.')),
-  tmdbSettings(),sheet(t('Vidéos'),block('split',label(t('Rechercher une vidéo'),search),label(t('Afficher'),stateFilter)),filters.node,
+  automaticMetadata(apply),tmdbSettings(),sheet(t('Vidéos'),block('split',label(t('Rechercher une vidéo'),search),label(t('Afficher'),stateFilter)),filters.node,
    block('bar',counter,notice),list,block('buttons',btn(t('Analyser les dossiers'),()=>openView('analysis')),btn(t('Modifier les chaînes'),()=>openView('programmes')),purge)));
 }
 let mediaThumbQueue=Promise.resolve();
@@ -387,7 +425,7 @@ async function editMedia(ep,folder,apply){
    try{await action();status.textContent=''}catch(e){if(!e.obsolete){status.textContent=e.message;status.scrollIntoView({block:'nearest'})}}
    finally{form.inert=false;close.disabled=false;busy=false}
   }
-  form.append(hint(t('Studio déduit le titre, l’année et le numéro d’épisode du nom du fichier quand il le peut. Aucune recherche en ligne automatique.')));
+  form.append(hint(t('Vous pouvez corriger les informations proposées. Vos modifications ont priorité.')));
   if(data.lookup){
    const provider=pick('mediaKind',fields.episode.value?'tv':'movie',[['movie',t('Film')],['tv',t('Série')]],()=>results.replaceChildren());
    const find=btn(t('Rechercher sur TMDB'),()=>transact(async()=>{
@@ -403,7 +441,7 @@ async function editMedia(ep,folder,apply){
     })));
    }));
    form.append(block('buttons',provider,find),results,hint('This product uses the TMDB API but is not endorsed or certified by TMDB.'));
-  }else form.append(hint(t('TMDB non configuré. Ajoutez une clé API en haut du catalogue ou remplissez la fiche à la main.')));
+  }else form.append(hint(t('TMDB non configuré. Les fiches automatiques fonctionnent aussi sans clé.')));
   const upload=E('input');upload.type='file';upload.accept='image/jpeg';
   upload.onchange=()=>transact(async()=>{
    const file=upload.files[0];upload.value='';if(!file)return;

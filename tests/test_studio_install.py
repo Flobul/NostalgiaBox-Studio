@@ -14,7 +14,7 @@ def test_stage_offline_empty_library(tmp_path,monkeypatch):
     subprocess.run(['bash',str(p),'--stage',str(root)],check=True)
     env=root/'etc/nostalgiabox'
     assert not (env/'admin').exists() and (root/'usr/local/lib/nbxweb/web/maintenance.js').exists()
-    subprocess.run([sys.executable,'-I','-c',f'import sys;sys.path.insert(0,{str(root/"usr/local/lib/nbxweb")!r}); import nbxweb;assert b"feature_" in nbxweb.panel()'],check=True)
+    subprocess.run([sys.executable,'-I','-c',f'import sys;sys.path.insert(0,{str(root/"usr/local/lib/nbxweb")!r}); import nbxweb,nbx_public,nbx_metadata;assert b"feature_" in nbxweb.panel()'],check=True)
     units=root/'etc/systemd/system'
     for unit in ('nostalgiabox','nbxweb'):
         text=(units/(unit+'.service')).read_text()
