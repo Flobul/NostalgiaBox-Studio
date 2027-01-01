@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import time
 
 from .local_tv import atomic
 
@@ -19,9 +20,12 @@ EP = re.compile(r'(?i)\bS(\d{1,3})[ ._-]*E(\d{1,4})\b|\b(\d{1,2})x(\d{1,3})\b')
 YEAR = re.compile(r'(?<!\d)(?:18[89]\d|19\d\d|20\d\d)(?!\d)')
 TECH = re.compile(r'(?i)\b(?:MULTI|TRUEFRENCH|VFF|VOSTFR|FRENCH|VF2|BLU[ -]?RAY|BRRIP|BDRIP|REMUX|REPACK|HDTV|WEB[ .-]?(?:DL|RIP)?|DVD(?:RIP)?|UHD|4K|[XH]26[45]|HEVC|AC3|EAC3|DTS|(?:480|576|720|1080|2160)[pi]|CUSTOM|SAMPLE)\b')
 LIMITS = dict(title=160,original=160,year=4,episode=10,subtitle=160,genre=128,overview=2500,
-              cast=400,rating=48,certificate=64,date=10,minutes=4,reference=64)
+              cast=400,rating=48,certificate=64,date=10,minutes=4,reference=64,tags=256,collections=256,
+              introStart=4,introEnd=4)
 SHORT = ('title','year','episode','subtitle','genre','minutes')
-COMMON = {'title','original','genre','certificate','reference','_art'}
+COMMON = {'title','original','genre','certificate','reference','_art','_banner','_backdrop','tags','collections'}
+ARTWORK = {'image': ('_art', (320,480)), 'banner': ('_banner', (960,320)),
+           'backdrop': ('_backdrop', (960,540))}
 
 
 def infer(path):
@@ -54,11 +58,29 @@ def infer(path):
             'quality':next(iter(re.findall(r'(?i)\b(?:480|576|720|1080|2160)[ip]\b',stem+' '+parent)), '').lower()}
 
 
+def labels(text):
+    unique = {}
+    for value in text.split(','):
+        value = value.strip()
+        if value:
+            unique.setdefault(value.casefold(), value)
+    return list(unique.values())
+
+
 def valid(fields):
     if type(fields) is not dict or set(fields)-LIMITS.keys():
         return False
     if any(type(s) is not str or len(s)>LIMITS[k] or not s.isprintable() for k,s in fields.items()):
         return False
+    if fields.get('introStart') or fields.get('introEnd'):
+        start, end = fields.get('introStart') or '0', fields.get('introEnd', '')
+        if (not re.fullmatch('[0-9]{1,4}', start) or not re.fullmatch('[0-9]{1,4}', end)
+                or not int(start) < int(end) <= 3600):
+            return False
+    for field in ('tags', 'collections'):
+        items = labels(fields.get(field, ''))
+        if len(items) > 16 or any(len(item) > 64 for item in items):
+            return False
     return all(not fields.get(k) or re.fullmatch(pattern, fields[k]) for k,pattern in
                [('year',r'[12][0-9]{3}'),('episode',r'S[0-9]{1,3}E[0-9]{1,4}'),
                 ('minutes',r'[1-9][0-9]{0,3}'),('date',r'[0-9]{4}-[0-9]{2}-[0-9]{2}')])
@@ -80,7 +102,9 @@ def identity(root):
 
 class Library:
     def __init__(self, state, root):
+        from .inspection import Inspection
         self.folder = state/'library'
+        self.inspection = Inspection(self.folder)
         self.db = self.folder/'catalogue.sqlite3'
         self.images = state/'cache'/'posters'
         self.root = root
@@ -88,6 +112,8 @@ class Library:
         self.paths = {}
         self.ready = False
         self.offline = False
+        self.revision = 0
+        self.added = {}
 
     def connect(self):
         self.folder.mkdir(parents=True,mode=0o700,exist_ok=True)
@@ -99,15 +125,26 @@ class Library:
         roots = getattr(index,'roots',{})
         missing = getattr(index,'offline',set())
         self.entries, self.paths, self.sources = {}, {}, {}
+        self.added = {}
+        self.revision += 1
         self.ready = True
         self.offline = not index or bool(missing)
         self.inactive = set()
+        self.offline_signatures = {}
         aliases = roots.keys() | (missing - {None})
         primary = {k:p for name,group in index.items() if name not in aliases for k,p in group.items()}
         fingerprints = getattr(index,'identities',{})
         self._sync_source(self.root, None, primary, fingerprints, not index or None in missing)
         for alias in sorted(aliases):
             self._sync_source(roots.get(alias), alias, index.get(alias,{}), fingerprints, alias in missing)
+
+        self.inspection.sync(self, index)
+
+    def intro(self, key):
+        fields = self.entries[key][3]
+        if fields.get('introEnd'):
+            return [int(fields.get('introStart') or 0), int(fields['introEnd'])]
+        return self.inspection.get(key).get('intro', [])
 
     def _sync_source(self, root, alias, paths, fingerprints, offline):
         # Logical directories are for the UI; only the real root can locate TV artwork.
@@ -119,12 +156,15 @@ class Library:
             if alias:
                 relative = Path(alias) / relative
             now[key] = (relative.as_posix(), ':'.join(map(str,fingerprints.get(path,()))))
+        added = {}
         try:
             with closing(self.connect()) as db, db:
                 db.executescript("""
                 CREATE TABLE IF NOT EXISTS files (source TEXT, id TEXT, path TEXT, signature TEXT,
                     active INTEGER, PRIMARY KEY(source,id));
                 CREATE TABLE IF NOT EXISTS corrections (source TEXT, id TEXT, revision INTEGER, fields TEXT,
+                    PRIMARY KEY(source,id));
+                CREATE TABLE IF NOT EXISTS discovery (source TEXT, id TEXT, added INTEGER,
                     PRIMARY KEY(source,id));
                 CREATE TABLE IF NOT EXISTS roots (root TEXT PRIMARY KEY, source TEXT);
                 """)
@@ -145,24 +185,36 @@ class Library:
                     for key in now.keys()-old.keys():
                         sig = now[key][1]
                         if sig and sig in gone and counts[sig] == fresh[sig] == 1:
+                            db.execute('UPDATE OR IGNORE discovery SET id=? WHERE source=? AND id=?',
+                                       (key,src,gone[sig]))
                             db.execute('UPDATE OR IGNORE corrections SET id=?, revision=revision+1 WHERE source=? AND id=?',
                                        (key,src,gone[sig]))
                     db.executemany('INSERT OR REPLACE INTO files VALUES(?,?,?,?,1)',
                                    ((src,k,p,s) for k,(p,s) in now.items()))
+                # Backfill 1.5 catalogues once, using first observation, not filesystem mtime.
+                added = dict(db.execute('SELECT id,added FROM discovery WHERE source=?', (src,)))
+                if now.keys() - added.keys():
+                    stamp = int(time.time())
+                    db.executemany('INSERT INTO discovery VALUES(?,?,?)',
+                                   ((src,k,stamp) for k in now.keys()-added.keys()))
+                    added.update(dict.fromkeys(now.keys()-added.keys(), stamp))
                 saved = {k:(rev,json.loads(raw)) for k,rev,raw in db.execute(
                     'SELECT id,revision,fields FROM corrections WHERE source=?',(src,)) if k in now}
         except (OSError,sqlite3.Error,ValueError):
             log.warning('Studio: local catalogue unavailable; using filenames only')
             saved = {}
             self.ready = False
-        for k,(rel,_) in now.items():
+        for k,(rel,signature) in now.items():
             if rel.startswith('/') or '..' in Path(rel).parts or len(Path(rel).parts)<2:
                 continue
             if k in self.entries or (alias and Path(rel).parts[0] != alias):
                 continue
             if offline:
                 self.inactive.add(k)
+                self.offline_signatures[k] = signature
             self.sources[k] = src
+            if k in added:
+                self.added[k] = added[k]
             rev,fields = saved.get(k,(0,{}))
             self.entries[k] = (Path(rel),infer(Path(rel)),rev,fields)
             if k in paths:
@@ -174,6 +226,8 @@ class Library:
         _,auto,revision,fields = self.entries[key]
         combined = {**auto,**fields}
         return {**auto, **{k:combined[k] for k in SHORT if combined.get(k)},'revision':revision,
+                **({'added': self.added[key]} if key in self.added else {}),
+                **{k: labels(fields[k]) for k in ('tags', 'collections') if fields.get(k)},
                 'manual':bool(fields) and not fields.get('_auto'), 'automatic':bool(fields.get('_auto')),
                 'complete':bool(combined.get('overview') and combined.get('genre')),
                 'art':bool(fields.get('_art')),
@@ -190,18 +244,24 @@ class Library:
     def detail(self,path):
         return self.entries[self.paths[path]][3] if path in self.paths else {}
 
+    def summary(self, key):
+        # Discovery is used for rules and single cards, not the bulk editor.
+        item = self.meta(key)
+        item.pop('added', None)
+        return item
+
     def cached(self):
         groups = {}
         for key,(path,_,_,_) in self.entries.items():
             groups.setdefault(path.parts[0],[]).append(dict(id=key,title='/'.join(path.parts[1:]),
-                                                         season=None,meta=self.meta(key)))
+                                                         season=None,meta=self.summary(key)))
         return groups
 
     def cover(self,path):
         return self._cover(self.detail(path))
 
-    def _cover(self, fields):
-        h = fields.get('_art')
+    def _cover(self, fields, field='_art'):
+        h = fields.get(field)
         if not h or not re.fullmatch('[a-f0-9]{64}',h):
             return None
         p = self.images/(h+'.jpg')
@@ -221,7 +281,7 @@ class Library:
                 if size>limit:
                     p.unlink()
 
-    def _store(self, raw):
+    def _store(self, raw, size=(320,480)):
         from PIL import Image,ImageOps
         from io import BytesIO
         if not isinstance(raw,str) or len(raw)>88000:
@@ -234,8 +294,11 @@ class Library:
         with decoded as image:
             if max(image.size)>1280 or image.width*image.height>1000000:
                 raise ValueError()
-            out = BytesIO()
-            ImageOps.contain(image.convert('RGB'),(320,480)).save(out,'JPEG',quality=78)
+            for quality in (78, 60, 42, 30):
+                out = BytesIO()
+                ImageOps.contain(image.convert('RGB'),size).save(out,'JPEG',quality=quality)
+                if out.tell() <= 65536:
+                    break
         data = out.getvalue()
         if len(data)>65536:
             raise ValueError()
@@ -279,6 +342,17 @@ class Library:
                                  image=body['image']), automatic=True)
 
     def request(self, body, *, automatic=False):
+        if body.get('op') in ('inspect','inspect_status','inspect_stop'):
+            return self.inspection.request(body)
+        if body.get('op') in ('filters', 'filter_save', 'filter_remove'):
+            from .collections_ui import filters
+            return filters(self, body)
+        if body.get('op') == 'inspect_report':
+            from .collections_ui import report
+            return report(self, body)
+        if body.get('op') == 'gaps':
+            from .collections_ui import gaps
+            return gaps(self, body)
         if body=={'op':'purge','confirm':True} and body['confirm'] is True:
             try:
                 self._trim(0)
@@ -289,14 +363,21 @@ class Library:
         if type(key) is not str or key not in self.entries:
             return 400, {}
         rel,auto,rev,fields = self.entries[key]
-        if op=='get' and set(body)=={'op','id'}:
-            try:
-                image = self._cover(fields)
-                data = base64.b64encode(image.read_bytes()).decode() if image else None
-            except OSError:
-                data = None
-            return 200,dict(meta=self.meta(key),image=data, fields={k:v for k,v in {**auto,**fields}.items() if k in LIMITS})
-        if op!='save' or set(body)-{'op','id','revision','fields','scope','image'} or not valid(body.get('fields')):
+        if op == 'get' and (set(body) == {'op','id'} or
+                            (set(body) == {'op','id','visuals'} and body['visuals'] is True)):
+            artwork = {'technical': self.inspection.get(key)} if body.get('visuals') else {}
+            for name, (field, _) in ARTWORK.items():
+                if name != 'image' and not body.get('visuals'):
+                    continue
+                try:
+                    image = self._cover(fields, field)
+                    artwork[name] = base64.b64encode(image.read_bytes()).decode() if image else None
+                except OSError:
+                    artwork[name] = None
+            return 200,dict(meta=self.meta(key), **artwork,
+                            fields={k:v for k,v in {**auto,**fields}.items() if k in LIMITS})
+        if (op!='save' or set(body)-{'op','id','revision','fields','scope'}-ARTWORK.keys()
+                or not valid(body.get('fields'))):
             return 400, {}
         if not self.ready:
             return 503, {}
@@ -306,14 +387,15 @@ class Library:
         if scope not in ('one','series') or (scope=='series' and not auto['episode']):
             return 400, {}
         change = {k:v.strip() for k,v in body['fields'].items() if v.strip()}
-        if 'image' in body:
-            if body['image'] is not None:
+        for name, (field, size) in ARTWORK.items():
+            if name not in body:
+                if field in fields:
+                    change[field] = fields[field]
+            elif body[name] is not None:
                 try:
-                    change['_art'] = self._store(body['image'])
+                    change[field] = self._store(body[name], size)
                 except (ImportError, OSError, ValueError, SyntaxError, OverflowError):
                     return 400, {}
-        elif '_art' in fields:
-            change['_art'] = fields['_art']
         if automatic:
             change['_auto'] = True
         updates = {key:change}
@@ -331,6 +413,7 @@ class Library:
                     ((self.sources[k],k,self.entries[k][2]+1,json.dumps(v)) for k,v in updates.items()))
         except (sqlite3.Error,OSError):
             return 503, {}
+        self.revision += 1
         for k,v in updates.items():
             file,info,n,_ = self.entries[k]
             self.entries[k] = file,info,n+1,v

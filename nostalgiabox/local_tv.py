@@ -211,8 +211,10 @@ class LocalTV(Extensions):
             future.set_result(total)
 
     def advance(self):
-        channel = self.app.lineup.current
         self.watching = None
+        if self.studio and self.studio.release_finished():
+            return self.app.lineup.current.tune_in()
+        channel = self.app.lineup.current
         return self.upcoming.pop(channel.number, None) or channel.advance()
 
     def monitor(self, now):
@@ -395,8 +397,26 @@ class LocalTV(Extensions):
     def channels(self):
         return [{"number": c.number, "name": c.name} for c in self.app.lineup]
 
+    def _intro(self):
+        a = self.app
+        if (not self.station or not self.station.v['controls'] or a.standby or self.retry
+                or self.tv.in_break or self.pairing.active or a._switch_deadline is not None
+                or a._playing_path not in a.lineup.current.episodes):
+            return None
+        media = self.studio.media
+        key = media.paths.get(a._playing_path)
+        interval = media.intro(key) if key and key not in media.inactive else None
+        if interval:
+            start, end = interval
+            position = a.player.get_time_pos()
+            duration = self.station.duration() or media.inspection.get(key).get('duration', 0)
+            if position is not None and start <= position < end < duration:
+                return key, end
+        return None
+
     def state(self):
         a = self.app
+        intro = self._intro()
         status = (
             "standby"
             if a.standby
@@ -413,6 +433,7 @@ class LocalTV(Extensions):
             muted=a.muted,
             standby=a.standby,
             status=status,
+            **({'intro':intro[0]} if intro else {}),
             **({'remaining':self.station.allowance()} if self.station and self.station.v['budget'] else {}),
             **({'paused':bool(self.station.paused)} if self.station and self.station.v['controls'] else {}),
             schedule=self.schedule,
@@ -474,6 +495,21 @@ class LocalTV(Extensions):
             if self.studio and route == 'enrichment':
                 return self.studio.media.enrichment(body)
             if self.studio and route == "media":
+                if body.get('op') == 'preview_rule':
+                    return self.studio.preview_rule(body)
+                if body.get('op') == 'skip_intro':
+                    intro = self._intro()
+                    if not intro or body != {'op':'skip_intro', 'id':intro[0]}:
+                        return 409, {}
+                    self.ir_power.cancel()
+                    try:
+                        paused = self.station.paused
+                        self.app.player.seek(intro[1])
+                        if paused:
+                            self.station.pause(True)
+                    except (OSError, RuntimeError):
+                        return 503, {}
+                    return 200, self.state()
                 return self.studio.media.request(body)
             if self.studio and route == 'explore':
                 from .explorer import request

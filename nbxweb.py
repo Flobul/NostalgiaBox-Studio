@@ -623,7 +623,9 @@ class Handler(BaseHTTPRequestHandler):
             size = self.headers.get("Content-Length", "")
             if not re.fullmatch("[1-9][0-9]{0,8}", size):
                 return self.reply(400)
-            limit = 131072 if self.path in ("/api/station", "/api/update", "/api/media", "/api/ir") else 8192
+            limit = 131072 if self.path in ("/api/station", "/api/update", "/api/ir") else 8192
+            if self.path == "/api/media":
+                limit = 288 * 1024  # Three base64 JPEGs plus metadata
             if self.path == "/api/portable":
                 limit = 4 * 1024 * 1024  # includes the JSON envelope and encoded logos
             if int(size) > limit:
@@ -777,7 +779,7 @@ def bridge(route, obj):
         json.dumps([route, obj], ensure_ascii=False, separators=(",", ":")).encode()
         + b"\n"
     )
-    if len(msg) > (4 * 1024 * 1024 + 32 if route == "portable" else 131104):
+    if len(msg) > {"portable": 4 * 1024 * 1024 + 32, "media": 288 * 1024 + 32}.get(route, 131104):
         return 413, {}
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
         s.settimeout(3)

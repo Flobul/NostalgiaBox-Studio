@@ -8,11 +8,12 @@ import logging
 import math
 import os
 import re
+import time
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 
-from . import source_access, tv_fonts
+from . import smart_rules, source_access, tv_fonts
 from .channel import PlayRequest, build_lineup, detect_season
 from .config import DEFAULT_VIDEO_EXTENSIONS, ChannelConfig
 from .local_tv import atomic, read_json
@@ -150,7 +151,7 @@ def _scan(root, alias=None):
                 follow_symlinks=False
             ):
                 info=entry.stat(follow_symlinks=False)
-                folders.signature[child]=(info.st_size,info.st_mtime_ns)
+                folders.signature[child]=(info.st_size,info.st_mtime_ns,info.st_ino)
                 folders.identities[child]=(info.st_ino,info.st_size,info.st_mtime_ns)
                 yield child
 
@@ -435,6 +436,9 @@ class Studio:
         self.scanning = False
         self.scan_error = not self.index or bool(getattr(self.index, "offline", None))
         self.generation = 0
+        self._rule_keys = set()
+        self._rule_stamp = self._rule_hold = None
+        self._next_rules = 0
         self.next_scan = 0
         self.next_auto=self.app._clock()+60
         self.pending_signature=None
@@ -476,7 +480,18 @@ class Studio:
                 self.refresh_sources = False
         elif not self.scanning and self.local.features['auto_scan'] and now>=self.next_auto:
             self.rescan(automatic=True)
-        if not self.scanning or not self.future.done() or self.app._switch_deadline is not None or self.local.tv.in_break:
+        if self.app._switch_deadline is not None or self.local.tv.in_break:
+            return
+        if not self.scanning:
+            if self._rule_keys:
+                released = self._rule_hold and self._rule_hold != self._playing()
+                if released or now >= self._next_rules:
+                    self._next_rules = now + 1
+                    stamp = self._rule_version()
+                    if released or stamp != self._rule_stamp:
+                        self._refresh_channels({}, stamp)
+            return
+        if not self.future.done():
             return
         new=self.future.result()
         self.scanning=False
@@ -495,44 +510,103 @@ class Studio:
                 self.pending_signature=sig
                 return
         self.pending_signature=None
-        previous=self.index
-        self.index=new
+        previous, self.index = self.index, new
+        chosen = {}
         if self.automatic:
-            # Never write an editor revision. Keep watching a file even if a share drops.
-            app=self.app
-            active=app.lineup.current.number
+            # Check ordinary channels before accepting the index into the local library.
+            app = self.app
+            rows = {r['number']: r for r in self.programs}
             try:
-                _,candidate=self._plan(deepcopy(self.settings()),loading=True)
-                candidate.select_number(active)
-                if any(old.episodes and not ch.episodes for old,ch in zip(app.lineup,candidate)):
-                    raise ValueError('media temporarily offline')
-                if not app.standby and app._playing_path and app._playing_path not in candidate.current.episodes:
-                    raise ValueError('playing file unavailable')
-            except (TypeError,KeyError,ValueError):
-                self.index=previous
-                self.scan_error=True
+                for old in app.lineup:
+                    row = rows[old.number]
+                    if 'rule' in row:
+                        continue
+                    paths, _ = self._paths(app.config, old.config, row, time.time())
+                    if old.episodes and not paths:
+                        raise ValueError('media temporarily offline')
+                    if (old is app.lineup.current and not app.standby and app._playing_path
+                            and app._playing_path not in paths):
+                        raise ValueError('playing file unavailable')
+                    chosen[old.number] = paths
+            except (TypeError, KeyError, ValueError):
+                self.index = previous
+                self.scan_error = True
                 return
-            if not app.standby:
-                app._remember_position()
-            for idx,ch in enumerate(candidate):
-                old=next(c for c in app.lineup if c.number==ch.number)
-                if old.episodes==ch.episodes:
-                    candidate._channels[idx]=old
-                    candidate._by_number[ch.number]=old
-                else:
-                    self.local.upcoming.pop(ch.number,None)
-                    if old._resume_path in ch.episodes:
-                        ch.remember(old._resume_path,old._resume_position)
-            app.lineup=candidate
-            self.applied_signature=sig
-            if not app.standby:
-                if app._playing_path:
-                    candidate.current.mark_playing(app._playing_path)
-                elif not candidate.current.is_empty:
-                    app.tune_current(show_static=False)
+            self.applied_signature = sig
+        # Rules need the new metadata, including migrated corrections and discovery dates.
         self.media.sync(self.index)
-        self.local.station.configure()
-        self.generation+=1
+        self._refresh_channels(chosen, self._rule_version(), scanned=True)
+        self.generation += 1
+
+    def _playing(self):
+        if not self.app.standby and self.app._playing_path:
+            return self.app.lineup.current.number, self.app._playing_path
+        return None
+
+    def _rule_version(self):
+        station = self.local.station
+        seen = None
+        if 'unseen' in self._rule_keys and station.v['history']:
+            seen = frozenset(k for k, item in station.items.items() if item.get('seen'))
+        inspection = getattr(self.media, 'inspection', None)
+        technical = self._rule_keys.intersection({'language', 'minutes_min', 'minutes_max'})
+        return (getattr(self.media, 'revision', 0),
+                getattr(inspection, 'revision', 0) if technical else 0, seen,
+                time.time() // 60 if 'days' in self._rule_keys else None)
+
+    def release_finished(self):
+        """Drop an excluded item before consuming the next (possibly preloaded) one."""
+        if not self._rule_keys:
+            return False
+        current = self.app.lineup.current
+        stamp = self._rule_version()
+        if self._rule_hold or stamp != self._rule_stamp:
+            self._refresh_channels({}, stamp, finished=True)
+        return current is not self.app.lineup.current and self.app._playing_path not in self.app.lineup.current.episodes
+
+    def _refresh_channels(self, chosen, stamp, *, scanned=False, finished=False):
+        # Never write an editor revision. Defer a disappearing on-air item until a handoff.
+        app = self.app
+        self._rule_hold = None
+        rows = {r['number']: r for r in self.programs if 'rule' in r}
+        now = time.time()
+        for old in app.lineup:
+            n = old.number
+            if n in rows:
+                row = rows[n]
+                paths, _ = self._paths(app.config, old.config, row, now)
+                if not paths and (not self.media.ready or any(not self._available(s) for s in sources(row))):
+                    # No matches from an unavailable source is not proof the queue is empty.
+                    paths = old.episodes
+                if (not finished and old is app.lineup.current and not app.standby and app._playing_path
+                        and app._playing_path not in paths):
+                    self._rule_hold = self._playing()
+                    paths = old.episodes
+                chosen[n] = paths
+            else:
+                chosen.setdefault(n, old.episodes)
+        self._rule_stamp = stamp
+        changed = any(chosen[ch.number] != ch.episodes for ch in app.lineup)
+        if changed:
+            candidate = build_lineup(app.config, indexed=chosen)
+            candidate.select_number(app.lineup.current.number)
+            if not app.standby and not finished:
+                app._remember_position()
+            for idx, (old, ch) in enumerate(zip(app.lineup, candidate)):
+                if old.episodes == ch.episodes:
+                    candidate._channels[idx] = old
+                    candidate._by_number[ch.number] = old
+                else:
+                    self.local.upcoming.pop(ch.number, None)
+                    if old._resume_path in ch.episodes:
+                        ch.remember(old._resume_path, old._resume_position)
+            app.lineup = candidate
+            if not app.standby and app._playing_path in candidate.current.episodes:
+                candidate.current.mark_playing(app._playing_path)
+        if changed or scanned:
+            self.local.station.configure()
+        if changed and not app.standby and not app._playing_path and not app.lineup.current.is_empty:
+            app.tune_current(show_static=False)
 
     @property
     def directories(self):
@@ -540,6 +614,32 @@ class Studio:
 
     def group(self,row):
         return collect(self.index,self.root,sources(row))
+
+    def rule_seen(self, key, *, history=None):
+        station = self.local.station
+        if history is None:
+            history = station and station.v['history']
+        return bool(history and station.items.get(key, {}).get('seen'))
+
+    def _rule_group(self, group, rule, now, history=None):
+        inspection = getattr(self.media, 'inspection', None)
+        technical = inspection and ('language' in rule or 'minutes_min' in rule or 'minutes_max' in rule)
+        return {key: path for key, path in group.items()
+                if smart_rules.matches(rule, self.media.meta(key), inspection.get(key) if technical else {},
+                                       self.rule_seen(key, history=history) if 'unseen' in rule else False, now)}
+
+    def preview_rule(self, body):
+        if (type(body) is not dict or set(body) != {'op', 'folders', 'rule'}
+                or body['op'] != 'preview_rule' or not smart_rules.validate(body['rule'])):
+            return 400, {}
+        names = body['folders']
+        if not (type(names) is list and 1 <= len(names) <= 16
+                and all(valid_source(name) and name in self.directories for name in names)
+                and len(set(names)) == len(names)):
+            return 400, {}
+        group = collect(self.index, self.root, names)
+        ids = list(self._rule_group(group, body['rule'], time.time()))
+        return 200, {'ids': ids, 'count': len(ids)}
 
     def mix(self,body):
         if set(body)!={'folders','count','prefix'}:
@@ -577,7 +677,48 @@ class Studio:
         except (ValueError, TypeError, AttributeError, OSError):
             pass
 
-    def _plan(self, body, loading=False):
+    def _available(self, name):
+        # Retained catalogue rows are not proof that the mount is online.
+        top = name.split('/')[0]
+        key = top if top in self.index.roots or top.startswith('@') else None
+        return key not in self.index.offline
+
+    def _paths(self, cfg, ch, row, now, loading=True, history=None):
+        selection = row['selection']
+        names=sources(row)
+        require(all(valid_source(nm) and (loading or nm in self.directories) for nm in names)
+                and len(names)==len(set(names)),"Dossier inconnu, non autorisé ou en double.")
+        group=self.group(row)
+        if 'fallback' in row:
+            reserve = row['fallback']
+            require(valid_source(reserve) and reserve not in names and not selection
+                    and (loading or reserve in self.directories))
+            online = [name for name in names if self._available(name)]
+            if not online and self._available(reserve):
+                online = [reserve]
+            names = online
+            group = collect(self.index, self.root, names)
+        require(
+            type(selection) is list
+            and len(selection) <= 1000
+            and all(
+                type(i) is str
+                and re.fullmatch("[a-f0-9]{20}", i)
+                and (loading or i in group)
+                for i in selection
+            )
+            and len(selection) == len(set(selection)),
+            "Sélection inconnue ou en double.",
+        )
+        if 'rule' in row:
+            require(not selection and smart_rules.validate(row['rule']))
+            group = self._rule_group(group, row['rule'], now, history)
+        subset = (
+            {i: group[i] for i in selection if i in group} if selection else group
+        )
+        return filter_paths(cfg, ch, self.root, names, subset.values(), self.index), subset
+
+    def _plan(self, body, loading=False, *, history=None):
         require(set(body) == {"revision", "channels", "schedule", "options"})
         opts = body["options"]
         if loading and isinstance(opts,dict) and isinstance(opts.get('audio_device'),str) and opts['audio_device'] not in self.devices:
@@ -598,10 +739,11 @@ class Studio:
         channels = []
         chosen = {}
         ids = {}
+        now = time.time()
         for row in rows:
             require(
                 isinstance(row, dict)
-                and set(row)-{"additional", "fallback"}
+                and set(row)-{"additional", "fallback", "rule"}
                 == {
                     "number",
                     "name",
@@ -621,37 +763,8 @@ class Studio:
                 "Numéro de chaîne invalide ou en double.",
             )
             require(valid_text(name), "Nom de chaîne invalide.")
+            require(valid_source(folder), "Dossier inconnu, non autorisé ou en double.")
             require(type(row.get('additional',[])) is list and len(row.get('additional',[]))<16)
-            names=sources(row)
-            require(all(valid_source(nm) and (loading or nm in self.directories) for nm in names)
-                    and len(names)==len(set(names)),"Dossier inconnu, non autorisé ou en double.")
-            group=self.group(row)
-            if 'fallback' in row:
-                reserve = row['fallback']
-                require(valid_source(reserve) and reserve not in names and not selection
-                        and (loading or reserve in self.directories))
-                # Retained catalogue rows are not proof that the mount is online.
-                def available(path):
-                    top = path.split('/')[0]
-                    key = top if top in self.index.roots or top.startswith('@') else None
-                    return key not in self.index.offline
-                online = [name for name in names if available(name)]
-                if not online and available(reserve):
-                    online = [reserve]
-                names = online
-                group = collect(self.index, self.root, names)
-            require(
-                type(selection) is list
-                and len(selection) <= 1000
-                and all(
-                    type(i) is str
-                    and re.fullmatch("[a-f0-9]{20}", i)
-                    and (loading or i in group)
-                    for i in selection
-                )
-                and len(selection) == len(set(selection)),
-                "Sélection inconnue ou en double.",
-            )
             require(type(row["shuffle"]) is bool)
             exclude = row["exclude"]
             seasons = row["exclude_seasons"]
@@ -679,11 +792,9 @@ class Studio:
                 tuple(exclude),
                 frozenset(seasons),
             )
-            subset = (
-                {i: group[i] for i in selection if i in group} if selection else group
-            )
-            chosen[n]=filter_paths(cfg,ch,self.root,names,subset.values(), self.index)
-            require(loading or chosen[n], f"Chaîne {n} : aucune vidéo après filtrage.")
+            chosen[n], subset = self._paths(cfg, ch, row, now, loading, history)
+            # A rolling window or unseen queue may legitimately be empty.
+            require(loading or 'rule' in row or chosen[n], f"Chaîne {n} : aucune vidéo après filtrage.")
             present = set(chosen[n])
             ids[n] = {i for i, p in subset.items() if p in present}
             if selection and not loading:
@@ -834,6 +945,12 @@ class Studio:
     def install_plan(self, body, cfg, lineup, preserved=()):
         app, local = self.app, self.local
         self.programs = body["channels"]
+        self._rule_keys = {k for row in self.programs for k in row.get('rule', {})}
+        # A worker may have finished between planning and installation. Reconcile
+        # once from a stamp sampled before evaluating the rules, never after.
+        self._rule_stamp = None
+        self._rule_hold = None
+        self._next_rules = 0
         self.options = body["options"]
         local.schedule = body["schedule"]
         local.revision = body["revision"]
@@ -930,7 +1047,7 @@ class Studio:
             library[name] = [
                 {
                     "id": i,
-                    "meta": self.media.meta(i),
+                    "meta": self.media.summary(i),
                     "title": p.relative_to(base).as_posix(),
                     "season": detect_season(
                         p.relative_to(base).as_posix().lower()

@@ -23,8 +23,8 @@ class Handler(socketserver.StreamRequestHandler):
         try:
             raw = self.rfile.readline(131105)
             limit = 131104
-            if len(raw) > limit and raw.startswith(b'["portable",'):
-                limit = 4 * 1024 * 1024 + 32  # nbxweb's escaped file envelope
+            if len(raw) > limit and raw.startswith((b'["portable",', b'["media",')):
+                limit = (288 * 1024 if raw.startswith(b'["media",') else 4 * 1024 * 1024) + 32
                 if not raw.endswith(b"\n"):
                     raw += self.rfile.readline(limit + 1 - len(raw))
             if not raw.endswith(b"\n") or len(raw) > limit:

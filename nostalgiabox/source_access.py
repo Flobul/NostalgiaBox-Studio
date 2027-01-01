@@ -45,6 +45,7 @@ def _probe(target, done):
 def request(studio, body):
     app, local = studio.app, studio.local
     if (not locked() or not app.standby or app._switch_deadline is not None or local.tv.in_break
+            or studio.media.inspection.reading
             or studio.scanning or (local.warm and not local.warm.done())
             or (studio.probe and not studio.probe.done())):
         return 409, {}

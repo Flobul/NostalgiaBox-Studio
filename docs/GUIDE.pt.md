@@ -104,6 +104,14 @@ Até **16 pastas por canal** e **32 canais**. O mesmo caminho presente sob duas 
 
 O gerador aceita de 1 a 16 novos canais dentro dos limites dos assentos disponíveis, pelo menos um vídeo por canal e um total de 4.000 títulos por geração. As listas produzidas são fixas. Um novo vídeo não entra sem uma nova seleção. Desativar o assistente não remove os canais criados.
 
+### Biblioteca inteligente · 1.6.0
+
+No **Catálogo**, escolha **Ativar e analisar**. A análise local continua nas indexações seguintes e após reiniciar. Desative para parar a leitura sem apagar os resultados. Os originais não são alterados. O SHA-256 compara todo o conteúdo de ficheiros do mesmo tamanho. Faça a primeira análise fora das horas de maior utilização. Os avisos do `ffprobe` não substituem a descodificação integral. Os episódios em falta são deduzidos até ao último número conhecido, não até ao fim da temporada.
+
+Abra a ficha para consultar as pistas e adicionar etiquetas, coleções, cartaz, faixa ou fundo (JPEG até 64 KiB por imagem). Partilham a cache local. Dê um nome aos filtros combinados para os reutilizar. Com capítulos de abertura reconhecidos e controlos de reprodução ativos, o comando web oferece **Saltar abertura**. Os tempos manuais em segundos têm prioridade. O salto nunca é automático.
+
+Em **Canais → Canal dinâmico**, combine por exemplo Animação e os anos de 1990 a 1999. Pré-visualize antes das exclusões, aplique a regra e guarde o rascunho. A regra substitui a seleção fixa. Ative a pesquisa automática de novos vídeos. A data de adição corresponde à primeira indexação desde a versão 1.6.0. O idioma usa o código da pista analisada e Nunca visto usa o histórico.
+
 ## 05 · Programar a semana
 
 **Exemplo: o primeiro episódio no sábado e domingo às 10:30 da manhã.** Em **Programação → Horários**, clique em **+ Horário**, conjunto **Hora de início** a `10:30`, escolha **Fim de semana**, corda e título em **Programa**. Finalizar com **Guardar rascunho**. Você também pode verificar todos os dias ou aplicar **Dias úteis** ou **Todos os dias**.

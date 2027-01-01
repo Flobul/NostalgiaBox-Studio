@@ -104,6 +104,14 @@ Tot **16 mappen per zender** en **32 kanalen**. Het zelfde pad aanwezig onder tw
 
 De generator accepteert van 1 tot 16 nieuwe kanalen binnen de grenzen van de beschikbare zitplaatsen, ten minste één video per kanaal en een totaal van 4.000 titels per generatie. De geproduceerde lijsten zijn vast. Een nieuwe video wordt niet ingevoerd zonder een nieuwe selectie. Schakel de wizard niet verwijderen van de aangemaakte kanalen.
 
+### Slimme mediabibliotheek · 1.6.0
+
+Kies in de **Catalogus** voor **Activeren en analyseren**. De lokale analyse werkt bij volgende indexeringen en na een herstart. Schakel uit om het lezen te stoppen zonder resultaten te wissen. Originelen blijven ongewijzigd. SHA-256 vergelijkt de volledige inhoud van even grote bestanden. Start de eerste analyse op een rustig moment. Meldingen van `ffprobe` vervangen geen volledige decodering. Ontbrekende afleveringen worden afgeleid tot het laatst bekende nummer, niet tot het einde van het seizoen.
+
+Open de details om sporen te bekijken en tags, collecties, poster, banner of achtergrond toe te voegen (JPEG tot 64 KiB per afbeelding). Alle afbeeldingen delen de lokale cache. Geef gecombineerde filters een naam voor hergebruik. Bij herkende introhoofdstukken en ingeschakelde afspeelbediening biedt de webafstandsbediening **Intro overslaan** aan. Handmatige tijden in seconden hebben voorrang. Overslaan gebeurt nooit automatisch.
+
+Combineer onder **Zenders → Dynamische zender** bijvoorbeeld Animatie met de jaren 1990 tot 1999. Bekijk het voorbeeld vóór uitsluitingen, pas de regel toe en sla het concept op. De regel vervangt de vaste selectie. Schakel automatisch zoeken naar nieuwe video’s in. De toevoegingsdatum is de eerste indexering vanaf 1.6.0. De taal gebruikt de geanalyseerde spoorcode en Onbekeken gebruikt de geschiedenis.
+
 ## 05 · De week plannen
 
 **Voorbeeld: de eerste aflevering op zaterdag en zondag om 10.30 uur.** In **Programmering → Uitzendschema**, klik op **+ Tijdvak**, set **Begintijd** tot `10:30`, kies **Weekend**, zender en titel in **Programma**. Eindig met **Concept opslaan**. U kunt ook elke dag controleren of van toepassing **Ma–vr** of **Elke dag**.

@@ -104,6 +104,14 @@ Bis **16 Ordner pro Sender** und **32 Kanäle**. Der gleiche Pfad, der unter zwe
 
 Der Generator akzeptiert 1 bis 16 neue Kanäle im Rahmen der verfügbaren Plätze, mindestens ein Video pro Kanal und insgesamt 4.000 Titel pro Generation. Die erzeugten Listen sind festgelegt. Ein neues Video wird nicht ohne neue Auswahl eingegeben. Der Wizard entfernt die erstellten Kanäle nicht.
 
+### Intelligente Mediathek · 1.6.0
+
+Im **Katalog** auf **Aktivieren und analysieren** klicken. Die lokale Analyse läuft bei weiterer Indexierung und nach Neustarts. Deaktivieren beendet das Lesen, ohne Ergebnisse zu löschen. Originale bleiben unverändert. SHA-256 vergleicht den gesamten Inhalt gleich großer Dateien. Die erste Analyse außerhalb der Stoßzeiten starten. Warnungen von `ffprobe` ersetzen keine vollständige Dekodierung. Fehlende Folgen werden bis zur letzten bekannten Nummer ermittelt, nicht bis zum Staffelende.
+
+In den Details Spuren ansehen und Tags, Sammlungen, Poster, Banner oder Hintergrund hinzufügen (JPEG bis je 64 KiB). Die Bilder nutzen denselben lokalen Cache. Kombinierte Filter lassen sich unter einem Namen speichern. Bei erkannten Vorspannkapiteln und aktiver Wiedergabesteuerung bietet die Webfernbedienung **Vorspann überspringen** an. Manuelle Zeiten in Sekunden haben Vorrang. Kein automatischer Sprung.
+
+Unter **Sender → Dynamischer Sender** etwa Animation und die Jahre 1990 bis 1999 kombinieren. Vorschau vor Ausschlüssen öffnen, Regel anwenden und Entwurf speichern. Eine Regel ersetzt die feste Auswahl. Die automatische Suche nach neuen Videos aktivieren. Als Datum gilt die erste Indexierung ab 1.6.0. Die Sprache nutzt den analysierten Spurcode, Ungesehen den Verlauf.
+
 ## 05 · Wochenplan erstellen
 
 **Beispiel: die erste Episode am Samstag und Sonntag um 10:30 Uhr.** In **Programmplanung → Sendeplan** klicke auf **+ Zeitfenster**, setze **Startzeit** auf `10:30`, wähle **Wochenende**, Sender und Titel in **Sendung**. Beende mit **Entwurf speichern**. Du kannst auch jeden Tag nachschauen oder **Mo–Fr** oder **Täglich** anwenden.

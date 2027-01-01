@@ -646,8 +646,8 @@ class TVApp:
     def _advance_current(self, *, natural=False) -> None:
         if self.local and self.local.station and self.local.station.ended():
             return
+        request = self._skip_flagged(self.local.advance() if self.local else self.lineup.current.advance())
         channel = self.lineup.current
-        request = self._skip_flagged(self.local.advance() if self.local else channel.advance())
         self._persist_if_in_order(channel)
         if natural and self.local and self.local.tv.intercept(request):
             self._stall.disarm()

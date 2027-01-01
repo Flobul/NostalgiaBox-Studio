@@ -143,6 +143,11 @@
 .mediaName{font-weight:750;color:var(--deep)}.mediaEdit{padding:.45rem .8rem;flex:none;font-size:.87rem}
 .mediaThumb{width:2.6rem;height:3.75rem;object-fit:cover;border-radius:.32rem}
 #mediaDialog{color:inherit;background:var(--paper);border:0;border-radius:14px;max-width:min(47rem,95vw);max-height:90dvh;width:100%;margin:auto;padding:0;overscroll-behavior:contain}
+.wideVisual{width:100%;max-height:17rem;object-fit:contain;border-radius:.65rem}
+#ruleEditor,#inspectResults,#ruleEditor .field{min-width:0;overflow-wrap:anywhere}
+#inspectResults button{white-space:normal;text-align:start;overflow-wrap:anywhere}
+#ruleEditor summary{font-weight:700;cursor:pointer}
+#ruleEditor:not([open]){display:block}
 #mediaDialog::backdrop{background:#12242599}
 #mediaDialog .sheet{min-width:0;overflow-wrap:anywhere}
 #mediaDialog textarea{resize:vertical;min-height:6rem;width:100%;font:inherit;padding:.65rem;border:1px solid var(--seam);border-radius:.5rem}

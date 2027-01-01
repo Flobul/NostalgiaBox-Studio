@@ -47,13 +47,13 @@ def _valid_ir(ir):
             and valid_replacement(ir['keys'], ir['pairing_hold']))
 
 
-def _program(local, data, *, exporting):
+def _program(local, data, *, exporting, history=None):
     # The editor validates all leaves, including selections and schedule IDs.
     # Do not export arbitrary machine paths embedded in local YAML exclusions.
     for row in data['channels']:
         for name in [*sources(row), *([row['fallback']] if 'fallback' in row else []), *row['exclude']]:
             require(type(name) is str and not re.search(r'(^/|^~|:|\\|(?:^|/)\.\.(?:/|$))', name))
-    return local.studio._plan(data, loading=exporting)
+    return local.studio._plan(data, loading=exporting, history=history)
 
 
 def _logo_path(folder, number):
@@ -144,7 +144,8 @@ def _plan(local, raw, undo):
     doc['revision'] = local.revision + 1
     try:
         # A local undo may legitimately restore an empty factory channel.
-        cfg, lineup = _program(local, doc, exporting=undo)
+        # Resolve dynamic channels with the incoming opt-in, never import viewing records.
+        cfg, lineup = _program(local, doc, exporting=undo, history=values['history'])
     except ValueError as err:
         raise ValueError(MEDIA) from err
     numbers = {str(c.number) for c in lineup}

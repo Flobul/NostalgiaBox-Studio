@@ -104,6 +104,14 @@ Fino a **16 cartelle per canale** e **32 canali**. Lo stesso percorso presente s
 
 Il generatore accetta da 1 a 16 nuovi canali entro i limiti dei posti disponibili, almeno un video per canale e un totale di 4.000 titoli per generazione. Le liste prodotte sono fisse. Un nuovo video non entra senza una nuova selezione. Disattivare la procedura guidata non rimuove i canali creati.
 
+### Mediateca intelligente · 1.6.0
+
+Nel **Catalogo**, scegli **Attiva e analizza**. L’analisi locale continua alle successive indicizzazioni e dopo il riavvio. Disattivala per fermare le letture senza cancellare i risultati. Gli originali restano invariati. SHA-256 confronta l’intero contenuto dei file di pari dimensioni. Esegui la prima analisi nei momenti di minor utilizzo. Gli avvisi di `ffprobe` non sostituiscono la decodifica integrale. Gli episodi mancanti si deducono fino all’ultimo numero noto, non fino alla fine della stagione.
+
+Apri la scheda per vedere le tracce e aggiungere tag, raccolte, locandina, banner o sfondo (JPEG da 64 KiB al massimo ciascuno). Usano la stessa cache locale. Assegna un nome ai filtri combinati per riutilizzarli. Con i capitoli di apertura riconosciuti e i controlli di riproduzione attivi, il telecomando web offre **Salta sigla**. I tempi manuali in secondi hanno priorità. Il salto non è automatico.
+
+In **Canali → Canale dinamico**, combina ad esempio Animazione e gli anni dal 1990 al 1999. Verifica l’anteprima prima delle esclusioni, applica la regola e salva la bozza. La regola sostituisce la selezione fissa. Attiva la ricerca automatica dei nuovi video. La data di aggiunta indica la prima indicizzazione dalla 1.6.0. La lingua usa il codice della traccia analizzata e Mai visto usa la cronologia.
+
 ## 05 · Programmare la settimana
 
 **Esempio: il primo episodio di sabato e domenica alle 10:30** In **Programmazione → Orari**, fare clic su **+ Fascia oraria**, impostare **Ora di inizio** a `10:30`, scegliere **Fine settimana**, canale e titolo in **Programma**. Finire con **Salva bozza**. È anche possibile controllare ogni giorno o applicare **Da lunedì a venerdì** o **Tutti i giorni**.

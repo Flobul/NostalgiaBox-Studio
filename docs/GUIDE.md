@@ -102,6 +102,14 @@ Jusqu’à **16 dossiers par chaîne** et **32 chaînes**. Un même chemin prés
 
 Le générateur accepte de 1 à 16 nouvelles chaînes dans la limite des places disponibles, au moins une vidéo par chaîne et 4 000 titres au total par génération. Les listes produites sont fixes. Une nouvelle vidéo n’y entre pas sans nouvelle sélection. Désactiver l’assistant ne supprime pas les chaînes créées.
 
+### Médiathèque intelligente · 1.6.0
+
+Dans **Médiathèque → Catalogue**, choisissez **Activer et analyser** pour lancer l’analyse locale. Elle reste active pour les prochains index et reprend au redémarrage. Désactivez-la pour interrompre les lectures sans effacer les résultats. Les originaux ne sont jamais modifiés. Les doublons sont confirmés par SHA-256 sur le contenu entier de fichiers de même taille ; lancez la première analyse hors des heures de forte utilisation. Les anomalies relevées par `ffprobe` ne remplacent pas un décodage intégral. Les épisodes manquants sont déduits de la numérotation jusqu’au dernier épisode connu, sans prédire la fin de saison.
+
+Ouvrez une fiche pour consulter les pistes et ajouter des étiquettes, collections, une affiche, une bannière ou un arrière-plan (JPEG de 64 Kio maximum chacun). Ces images partagent le cache local. Nommez vos filtres combinés pour les retrouver sur le lecteur. Les chapitres d’ouverture identifiés proposent **Passer le générique** sur la télécommande web si les commandes de lecture sont actives. Les temps saisis en secondes dans la fiche priment sur les chapitres. Le saut n’est jamais automatique.
+
+Dans **Programmes → Chaînes → Chaîne dynamique**, combinez par exemple Animation et les années 1990 à 1999. Prévisualisez avant exclusions, appliquez la règle puis enregistrez le brouillon. Une règle remplace la sélection fixe. Activez la recherche automatique des nouvelles vidéos pour intégrer les ajouts sans relance manuelle. La date d’ajout correspond à la première indexation depuis la 1.6.0. La langue utilise le code de la piste analysée ; « Jamais vu » dépend de l’historique.
+
 ## 05 · Programmer la semaine
 
 **Exemple : le premier épisode le samedi et le dimanche à 10 h 30.** Dans **Programmes → Horaires**, cliquez sur **+ Horaire**, réglez **À partir de** sur `10:30`, choisissez **Week-end**, la chaîne et le titre dans **Programme**. Terminez par **Enregistrer le brouillon**. Vous pouvez aussi cocher chaque jour ou appliquer **Semaine** ou **Tous les jours**.

@@ -104,6 +104,14 @@ Up to **16 folders per channel** and **32 channels**. The same path present unde
 
 The generator accepts from 1 to 16 new channels within the limits of available seats, at least one video per channel and a total of 4,000 titles per generation. The lists produced are fixed. A new video does not enter without a new selection. Disable the wizard does not remove the created channels.
 
+### Smart library · 1.6.0
+
+In **Library → Catalogue**, choose **Enable and scan**. The local scan runs on subsequent indexing and after restart. Disable it to stop reading without deleting results. Originals are never changed. SHA-256 compares the full contents of same-size files; run the first scan off-peak. Warnings from `ffprobe` do not replace full decoding. Missing episodes are inferred up to the last known number, not the season finale.
+
+Open a video to inspect tracks and add tags, collections, a poster, banner or backdrop (JPEG up to 64 KiB each). Images share the local cache. Name combined filters to reuse them on the player. Recognized opening chapters offer **Skip intro** on the web remote when playback controls are enabled. Manual times in seconds override chapters. Skipping is never automatic.
+
+Under **Programs → Channels → Dynamic channel**, combine Animation with the years 1990 to 1999, for example. Preview before exclusions, apply the rule and save the draft. A rule replaces a fixed selection. Enable automatic video discovery for hands-free additions. The date added is the first indexing from 1.6.0 onwards. Language uses the scanned track code; Unwatched relies on history.
+
 ## 05 · Plan your week
 
 **Example: the first episode on Saturday and Sunday at 10:30 a.m.** In **Programming → Schedule**, click on **+ Time slot**, set **Start time** to `10:30`, choose **Weekend**, channel and title in **Program**. Finish with **Save draft**. You can also check every day or apply **Weekdays** or **Every day**.

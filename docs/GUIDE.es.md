@@ -104,6 +104,14 @@ Hasta **16 carpetas por canal** y **32 canales**. El mismo camino presente bajo 
 
 El generador acepta de 1 a 16 nuevos canales dentro de los límites de los asientos disponibles, al menos un vídeo por canal y un total de 4.000 títulos por generación. Las listas producidas son fijadas. Un nuevo vídeo no entra sin una nueva selección. Desactivar el asistente no elimina los canales creados.
 
+### Biblioteca inteligente · 1.6.0
+
+En **Catálogo**, elige **Activar y analizar**. El análisis local continúa al indexar y tras reiniciar. Desactívalo para detener la lectura sin borrar resultados. No se modifican los originales. SHA-256 compara todo el contenido de archivos del mismo tamaño. Haz el primer análisis en horas de poca actividad. Los avisos de `ffprobe` no sustituyen la decodificación completa. Los episodios que faltan se deducen hasta el último número conocido, no hasta el final de temporada.
+
+Abre la ficha para consultar pistas y añadir etiquetas, colecciones, cartel, banner o fondo (JPEG de hasta 64 KiB por imagen). Comparten la caché local. Pon nombre a los filtros combinados para reutilizarlos. Si hay capítulos de apertura reconocidos y controles de reproducción activos, el mando web ofrece **Saltar intro**. Los tiempos manuales en segundos tienen prioridad. El salto nunca es automático.
+
+En **Canales → Canal dinámico**, combina por ejemplo Animación y los años 1990 a 1999. Previsualiza antes de las exclusiones, aplica la regla y guarda el borrador. La regla sustituye la selección fija. Activa la búsqueda automática para incorporar nuevos vídeos. Se usa la primera indexación desde 1.6.0 como fecha de incorporación, el código de la pista analizada para el idioma y el historial para Sin ver.
+
 ## 05 · Programar la semana
 
 **Ejemplo: el primer episodio los sábados y domingos a las 10:30 a.m.** En **Programación → Horarios**, haga clic en **+ Franja horaria**, conjunto **Hora de inicio** a `10:30`, elegir **Fin de semana**, cadena y título en **Programa**. Terminar con **Guardar borrador**. También puede comprobar todos los días o aplicar **De lunes a viernes** o **Todos los días**.

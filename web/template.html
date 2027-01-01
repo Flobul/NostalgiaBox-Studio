@@ -349,6 +349,7 @@
               </div>
             </div>
           </div>
+          <button type="button" class="primary" id="skipIntro" hidden data-i18n>Passer le générique</button>
           <p class="notice" role="alert" id="commandError"></p>
           <div class="functions">
             <button type="button" id="standby" aria-pressed="false" aria-label="Veille">
@@ -509,6 +510,7 @@ function accept(s){
     if($('stRemaining'))text('stRemaining',clock(s.remaining));
   }
   if(typeof s.paused==='boolean')$('ctl-pause')?.setAttribute('aria-pressed',String(s.paused));
+  $('skipIntro').hidden=!studioAccess||!s.intro;
   const wasIdle=state?.standby;state=s;text('playerStatus',words()[s.status]);const current=s.channels.find(c=>c.number===s.channel);
   text('tvStatus',words()[s.status]);text('tvSound',s.standby?t('Réveil depuis la télécommande'):s.muted?t('Muet'):t('Volume')+' · '+s.volume+' %');
   text('number',pad(s.channel));text('status',words()[s.status]);text('station',current?.name||t('Sans chaîne'));text('sound',s.muted?t('Muet'):s.volume+' %');
@@ -541,6 +543,13 @@ function change(){
  if(!stale)text('editError','');
  text('editStatus',dirty?t('Modifications non enregistrées'):'');controls();
 }
+$('skipIntro').onclick=async()=>{
+ if(!state?.intro||actionPending||!studioAccess)return;
+ serial++;actionPending=true;controls();text('commandError','');
+ try{accept(await api('media',{op:'skip_intro',id:state.intro}))}
+ catch(e){if(!e.obsolete){$('skipIntro').hidden=true;text('commandError',e.message)}}
+ finally{actionPending=false;controls();schedule()}
+};
 async function command(action,value){
   if(actionPending||!key)return;serial++;actionPending=true;controls();text('commandError','');
   try{const r=await api('command',value==null?{action}:{action,value});accept(r)}catch(e){if(!e.obsolete)text('commandError',e.message)}finally{sliding=false;actionPending=false;if(state){accept(state);schedule()}}
@@ -692,7 +701,7 @@ function drawPrograms(){
      }
      actions.append(btn(t('Retirer'),()=>{if(!confirm(t('Retirer cet épisode de la sélection ? Le fichier restera intact.')+(c.selection.length===1?t(' La chaîne utilisera tout le dossier.'):'')))return;c.selection.splice(index,1);change();renderLists()},'danger'))
    }else{
-     const choose=btn(t('Ajouter'),()=>{delete c.fallback;c.selection.push(ep.id);change();renderLists()});choose.dataset.choose=ep.id;choose.disabled=c.selection.length>=1000;actions.append(choose)
+     const choose=btn(t('Ajouter'),()=>{delete c.fallback;c.selection.push(ep.id);change();renderLists()});choose.dataset.choose=ep.id;choose.disabled=!!c.rule||c.selection.length>=1000;actions.append(choose)
    }
    return block('entryLine',name,actions)
  }
@@ -701,12 +710,14 @@ function drawPrograms(){
    const sel=c.selection,used=new Set(sel),filter=search.value.toLocaleLowerCase(locale).trim(),matched=videos.filter(e=>!used.has(e.id)&&mediaSelect.test(e)&&mediaText(e).includes(filter));
    selectionTitle.textContent=sel.length?t('Ma sélection · ')+sel.length:t('Toutes les vidéos · ')+videos.length;
    policy.textContent=(sel.length?(c.shuffle?t('Ordre aléatoire : choisissez « Dans l’ordre » pour respecter la liste.'):t('Les épisodes sont lus de haut en bas.')):t('Ajoutez un premier épisode pour passer à une sélection manuelle.'))+(dirty?t(' Enregistrez avant de lancer une vidéo.'):'');
+   if(c.rule){selectionTitle.textContent=t('Chaîne dynamique activée');policy.textContent=t('Liste des sources avant application de la règle.')}
    reset.hidden=!sel.length;selected.replaceChildren(...sel.map((id,i)=>row(byId.get(id),i)));
    available.replaceChildren(...matched.slice(0,max).map(e=>row(e,-1)));
    if(matched.length>max)available.append(btn(t('Voir la suite'),()=>{max+=45;renderLists()}));
    counter.textContent=matched.length?matched.length+t(' vidéo(s) disponibles, avant filtres.'):t('Aucun autre épisode trouvé.');controls()
  }
  const readHint=hint(state.standby?t('Lecture directe indisponible en veille.'):'');readHint.id='readHint';const right=block('sheet',selectionTitle,policy,readHint,selected,reset,label(t('Rechercher un épisode'),search),mediaSelect.node,counter,available);
+ station.append(ruleEditor(c,byId,renderLists));
  root.append(block('split',station,right));root.append(Object.assign(E('div'),{id:'mixPanel'}));syncMix();renderLists()
 }
 function drawTimes(root){
@@ -718,7 +729,7 @@ function drawTimes(root){
  root.append(block('bar',E('h3','',t('Semaine type')),add),note(t('Heure locale de la box. À l’heure prévue, la box passe sur la chaîne choisie, sauf si elle est en veille. Un épisode précis repart du début.')),group);
  if(!rows.length)group.append(block('sheet',E('h3','',t('Aucun horaire')),note(t('Ajoutez un rendez-vous, puis choisissez les jours où il se répète.'))));
  rows.forEach((s,i)=>{
-   const ch=chs.find(c=>c.number===s.channel),allVideos=ch?files(ch):[],episodes=ch?.selection.length?allVideos.filter(e=>ch.selection.includes(e.id)):allVideos;
+   const ch=chs.find(c=>c.number===s.channel),allVideos=ch?files(ch):[],episodes=ch?.rule?[]:ch?.selection.length?allVideos.filter(e=>ch.selection.includes(e.id)):allVideos;
    const pickTime=input('time','',s.time,v=>{s.time=v;change()},{step:60,required:true});
    const station=pick('',s.channel,chs.map(c=>[c.number,channelLabel(c)]),v=>{s.channel=+v;s.episode=null;change();drawPrograms()});
    const choices=[['',t('Selon la chaîne')],...episodes.map(e=>[e.id,e.title])];if(s.episode&&!episodes.some(e=>e.id===s.episode))choices.push([s.episode,t('Épisode absent · à corriger')]);
