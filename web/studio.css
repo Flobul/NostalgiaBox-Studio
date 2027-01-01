@@ -110,6 +110,13 @@
 .catalogueRow { display:block; min-width:0; overflow-wrap:anywhere; padding:.65rem .15rem; border-bottom:1px solid #d5cfbf; line-height:1.45 }
 @media(max-width:45rem){.flagsGrid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:27rem){.irLine code,.irLine span{flex-basis:40%}.dirRow button{font-size:.8rem;padding:.36rem}}
+#network>[role=status]:empty{display:none}
+.networkCards,.ipv4Fields{display:grid;align-items:start;gap:1rem}
+.networkCards{grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr))}
+.ipv4Fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr))}
+.ipv4Fields>.hint,.ipv4Fields>label:has([name=gateway]){grid-column:1/-1}
+.ipv4Pending{background:#fff1cf;border-left:4px solid #aa5a1f;color:#53360e}
+.ipv4Pending bdi{font:700 1rem var(--mono)}
 #access .split { align-items:stretch }
 .sessionTV { padding:clamp(16px,2.4vw,25px); align-content:center; background:#163532; color:var(--paper); border:6px solid #485449; border-radius:11px; box-shadow:inset 0 0 30px #0005; font:500 .92rem/1.5 var(--mono) }
 .sessionTV .kicker { color:var(--amber) }

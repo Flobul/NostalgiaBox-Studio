@@ -58,7 +58,7 @@ class Reader:
         finally:
             os.close(fd)
 
-    def verify(self, path, host):
+    def verify(self, path, host, *, probe=True):
         rows = [r for r in mounts(self.pid) if r.target == path and r.kind != 'autofs']
         if host is None:
             require(not rows, INVISIBLE)
@@ -67,4 +67,5 @@ class Reader:
         row = rows[0]
         require('ro' in row.flags and row.kind == host.kind and row.source == host.source
                 and row.root == host.root and row.device == host.device, INVISIBLE)
-        require(self._rpc({'probe': path})[0] == self.pid, INVISIBLE)
+        if probe:  # A previously identified but unplugged USB device cannot be read.
+            require(self._rpc({'probe': path})[0] == self.pid, INVISIBLE)

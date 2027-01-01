@@ -293,6 +293,12 @@ In **Lettore → Schermo TV**, scegliere il **Nessun effetto**, **Effetto neve**
 
 ![Giocatore: Boot, cache e salvare le posizioni](images/settings.png)
 
+**Sistema → Rete**. Come amministratore, scegliere Ethernet o Wi-Fi e poi DHCP o IPv4 statico. Per un indirizzo fisso, inserire un IP privato libero, la maschera ed eventualmente gateway e DNS. La metrica imposta la priorità delle rotte.
+
+- **Accesso HTTPS automatico**. Impostare `NBX_BIND=auto` invece di un indirizzo fisso per avviare Studio anche senza Wi-Fi. Studio segue gli IPv4 privati delle schede Ethernet e Wi-Fi attive anche al cambio di indirizzo. Mantenere le restrizioni di `NBX_ALLOW`. Riservare gli indirizzi e includerli nel certificato, che non viene rigenerato automaticamente.
+- **Accesso HTTPS aggiuntivo**. Dall’indirizzo principale confermare un altro IPv4 privato attivo. Riservarlo sul router e verificare il certificato per entrambi gli IP. I client autorizzati non cambiano. L’IP principale rimane necessario all’avvio. Se l’IP cambia, l’accesso non viene trasferito automaticamente.
+- **[IPv4](INSTALLATION.it.md)**. Eseguire la prova senza riproduzione e con un accesso alternativo. Dopo la riconnessione, controllare indirizzo e certificato e confermare entro 120 secondi. Senza conferma il servizio tenta di ripristinare le impostazioni precedenti. DHCP può assegnare un altro indirizzo.
+
 ## 13 · Monitorare la riproduzione e i nuovi video
 
 **Sistema → Informazioni** si aggiorna ogni cinque secondi quando la scheda è visibile. **Aggiorna** richiede una lettura immediata. La parte superiore indica la trasmissione e la sua progressione durante la riproduzione. Questa consultazione non sveglia il lettore. Un trattino indica una misura non disponibile, non un valore zero.
@@ -336,6 +342,8 @@ L'apertura di un record non inizia una ricerca. Senza l'attivazione dei record d
 
 Se la procedura guidata sorgente è stata attivata al posto dei profili convenzionali, scegliere un mezzo autorizzato, testare la riproduzione, quindi specificare un nome e una modalità di connessione. Rimuovere una configurazione non elimina i video. Un supporto gestito dal sistema che è accessibile nella scrittura host non può essere smontato da Studio, anche se il lettore lo vede come in sola lettura.
 
+Quando si monta un disco USB autorizzato, la procedura guidata verifica la lettura e salva la sorgente in modalità manuale. Una condivisione di sistema protetta e autorizzata si può montare o smontare senza aggiungerla a Studio. Il solo rilevamento non autorizza queste operazioni.
+
 ![Dimostrazione delle mappe dei profili SMB, NFS e USB](images/storage.png)
 
 L'agente non installa la condivisione del server e non formatta i media. In VM, controlla il trasferimento USB. Un profilo assente è diverso da un mezzo assente: il primo è una preoccupazione politica, quest'ultimo è un problema materiale o di connessione.
@@ -344,7 +352,7 @@ L'agente non installa la condivisione del server e non formatta i media. In VM, 
 
 **Sistema → Aggiornamenti → Giocatore.** La versione e la modalità di installazione riguardano l'unità corrente. Una copia non-deposit Git viene aggiornata implementando un nuovo archivio, preservando la configurazione e i dati. Un clone presente altrove non aggiorna questa copia.
 
-**Vedere rami e uscite GitHub.** Il repository proposto è `Flobul/NostalgiaBoxStudio`. Se GitHub lo riferisce in privato o inosservabile, Studio non passa automaticamente a un altro progetto. Scegli un repository e poi avvia la consultazione. Seleziona una filiale per vedere la data dell'ultimo commit, anche senza rilascio. Le versioni sono comuni al repository. Questa consultazione non installa nulla e non consente un nuovo profilo di aggiornamento.
+**Vedere rami e uscite GitHub.** Il repository proposto è `Flobul/NostalgiaBox-Studio`. Se GitHub lo riferisce in privato o inosservabile, Studio non passa automaticamente a un altro progetto. Scegli un repository e poi avvia la consultazione. Seleziona una filiale per vedere la data dell'ultimo commit, anche senza rilascio. Le versioni sono comuni al repository. Questa consultazione non installa nulla e non consente un nuovo profilo di aggiornamento.
 
 **Avvertenza: Installazione del progetto originale `landonbtw/NostalgiaBox` invece di Studio rimuove l'interfaccia web.** Lo spettatore non cambia il lettore.
 

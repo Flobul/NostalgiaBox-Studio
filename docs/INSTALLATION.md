@@ -133,6 +133,23 @@ openssl x509 -in cert.new -noout -dates -fingerprint -sha256 -ext subjectAltName
 
 Après contrôle de l’IP et du certificat, placez les nouveaux fichiers sous les noms `key` et `cert` (root, `0600`) puis redémarrez **uniquement** `nbxweb.service`. Vérifiez la nouvelle empreinte sur le téléphone. Si Jeedom est utilisé, remplacez aussi sa copie du certificat public. Restreignez le pare-feu local aux clients attendus. Ne redirigez jamais ce port depuis Internet. En cas de problème, restaurez ensemble l’ancienne paire et `studio.env`, puis relancez le pont.
 
+### Réseau et accès HTTPS
+
+Pour écouter sans dépendre du Wi-Fi, utilisez `NBX_BIND=auto` plutôt qu’une adresse fixe. Studio suit les IPv4 privées des cartes Ethernet et Wi-Fi actives, même après un changement de bail. Conservez les restrictions `NBX_ALLOW`. Réservez les adresses et incluez-les dans le certificat : celui-ci ne se régénère pas automatiquement.
+
+Une mise à niveau du panneau nécessite aussi `nbx_network.py` à côté de `nbxweb.py`. Dans **Système → Réseau**, l’accès secondaire se limite à une autre IPv4 privée de la machine. Conservez `NBX_BIND` et `NBX_ALLOW`. Pour desservir deux IP, incluez les deux dans le certificat (exemple de syntaxe : `subjectAltName=IP:192.0.2.10,IP:192.0.2.11`), sans perdre les noms déjà utilisés. Le panneau ne modifie pas le certificat. La présence d’une IP dans le certificat ne suffit pas à établir la confiance du navigateur.
+
+L’édition est facultative et réservée aux configurations simples de Debian avec `ifupdown` et `iproute2`. Conservez une copie de `/etc/network/interfaces` et un accès local. Les fichiers inclus non vides et les profils complexes ne sont pas modifiables. Utilisez `dhclient` pour la métrique DHCP et `resolvconf` avec son intégration ifupdown pour les DNS.
+
+Le service privilégié est désactivé par défaut. Après installation des fichiers appartenant à root, vérifiez les chemins des unités avant activation. La carte assurant une écoute HTTPS fixe est protégée. Ne désactivez pas le service pendant un essai.
+
+```sh
+sudo install -o root -g root -m 0644 nbx_net_admin.py /usr/local/lib/nbxweb/
+sudo install -o root -g root -m 0644 deploy/nbx-net-admin.service deploy/nbx-net-admin.socket /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now nbx-net-admin.socket
+```
+
 ## Adapter la machine
 
 - **Télécommande** : dans `/etc/nostalgiabox/config.yaml`, `input.keyboard: true` et `keyboard_name_filter: flirc` ciblent le récepteur par défaut. Repérez le nom exact avec `sudo -u nostalgiabox /opt/nostalgiabox/.venv/bin/python -m evdev.evtest` si ce module est disponible, ou consultez `/proc/bus/input/devices`. Pour un autre récepteur, indiquez une partie spécifique de son nom ou un `keyboard_devices` explicite à la place du filtre. Ne capturez pas le clavier général. Un récepteur ajouté après démarrage peut nécessiter un redémarrage du lecteur. Voir [Lecteur → Télécommande](GUIDE.md).

@@ -85,7 +85,7 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
     }
   }
 
-  const studioRepo = 'Flobul/NostalgiaBoxStudio', originalRepo = 'landonbtw/NostalgiaBox';
+  const studioRepo = 'Flobul/NostalgiaBox-Studio', originalRepo = 'landonbtw/NostalgiaBox';
   let source = studioRepo, customRepo = '', lookup, drawLookup, drawCommit;
   function repoName(repo) {
     return repo.trim().replace(/^https:\/\/github\.com\//i, '').replace(/\/$/, '').replace(/\.git$/i, '').toLowerCase();
@@ -339,7 +339,7 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
       for (const item of remaining.values()) {
         list.append(el('div', 'entryLine', el('strong', 'entryName', item.target), hint(mountLabel(item))));
       }
-      panel.append(list);
+      panel.append(list, hint(t('Sans profil autorisé correspondant dans nbx-maint, ces montages restent en consultation seule.')));
     }
     return panel;
   }
@@ -388,26 +388,41 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
     else if (mounted) panel.append(feedback(t('Montage non vérifié en lecture seule dans le lecteur.'), true));
     if (item.issue) panel.append(feedback(sourceError(item.issue), true));
     if (fstab && mounted) panel.append(hint(item.host_ro ? t('Hôte : lecture seule') : t('Hôte : lecture et écriture (rw)')));
-    if (fstab && !item.switchable) panel.append(hint(t('Montage système protégé : commandes de montage et démontage verrouillées.')));
+    if (fstab && !item.switchable && !item.conflict) {
+      panel.append(hint(t('Montage système protégé : ro,nosuid,nodev,noexec sont requis dans fstab et sur le volume actif.')));
+    }
     if (item.conflict) {
       panel.append(hint(t('Demandez une vérification locale. Aucun montage étranger ne sera démonté.')));
       return panel;
     }
     const readable = mounted && observed?.read_only;
-    const canMount = !mounted && !observed && item.available !== false;
+    const canMount = !mounted && !observed && item.available !== false && !!snapshot.reader?.media_mounts;
+    if ((managed || item.direct) && (!fstab || item.switchable)) {
+      if (canMount || readable) {
+        const attach = !managed && !fstab && type === 'usb';
+        let question = mounted ? t('Démonter {target} ? Arrêtez la lecture au préalable.', {target}) :
+          attach ? t('Monter {target} en lecture seule, vérifier l’accès puis enregistrer cette source USB en connexion manuelle ?', {target}) :
+          t('Monter {description} en lecture seule dans {target} ?', {description:label, target});
+        if (fstab && item.system_mode === 'demand') {
+          question += '\n' + (mounted ? t('Le montage à la demande sera également arrêté.') :
+            t('Le montage à la demande sera également activé.'));
+        }
+        actions.append(confirmed(mounted ? t('Démonter') : t('Monter'), question,
+          {action:mounted ? 'source_unmount' : attach ? 'source_attach' : 'source_mount', id}, mounted ? 'danger' : 'primary'));
+      } else if (observed) {
+        panel.append(hint(t('État incohérent entre le lecteur et l’hôte. Actualisez et vérifiez le montage localement.')));
+      }
+    }
     if (fstab && !managed) {
       if (readable) actions.append(confirmed(t('Confier ce montage à Studio'),
         t('Confier {target} à Studio ? Le lecteur vérifiera l’accès. Aucun changement de fstab ni du montage actuel.', {target}),
         {action:'source_adopt', id}));
-      else panel.append(hint(t('Le montage système doit être visible en lecture seule dans le lecteur.')));
+      else if (!item.direct) panel.append(hint(t('Le montage système doit être visible en lecture seule dans le lecteur.')));
     } else {
       if ((managed && readable) || (canMount && !fstab)) actions.append(confirmed(t('Tester la lecture'), mounted ?
         t('Vérifier la lecture dans {target} ?', {target}) :
         t('Monter temporairement {target} en lecture seule, tester puis démonter ?', {target}), {action:'source_test', id}, ''));
       if (managed) {
-        if ((!fstab || item.switchable) && (canMount || readable)) actions.append(mounted ?
-          confirmed(t('Démonter'), t('Démonter {target} ? Arrêtez la lecture au préalable.', {target}), {action:'source_unmount', id}, 'danger') :
-          confirmed(t('Monter'), t('Monter {description} en lecture seule dans {target} ?', {description:label, target}), {action:'source_mount', id}));
         actions.append(button(t('Modifier la source'), () => { editing = editing === id ? null : id; render(); }));
         if (fstab || !mounted) actions.append(confirmed(t('Retirer la source'),
           t('Retirer {label} de Studio ? Aucun fichier ne sera effacé. La configuration système reste en place.', {label}),
@@ -474,6 +489,12 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
       actions.append(confirmed(t('Monter'), t('Monter {description} en lecture seule dans {target} ?', {description, target: item.target}),
         {action: 'mount', id: item.id}));
     }
+    if (!item.conflict && (!snapshot.reader || (item.mounted ? !observed?.read_only : observed))) {
+      for (const control of actions.querySelectorAll('button')) control.disabled = true;
+      if (snapshot.reader?.media_mounts) {
+        panel.append(hint(t('État incohérent entre le lecteur et l’hôte. Actualisez et vérifiez le montage localement.')));
+      }
+    }
     if (usb && typeof item.reconnect === 'boolean') {
       const label = item.reconnect ? t('Désactiver la reconnexion') : t('Activer la reconnexion');
       panel.append(hint(item.reconnect
@@ -524,11 +545,12 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
     const up = el('div', 'stack', heading(t('Mises à jour')));
     const sources = mounts.filter(item => item.wizard);
     const profiles = mounts.filter(item => !item.wizard).map(item => {
-      const observed = item.mounted && remaining.get(item.target);
-      if (observed) remaining.delete(item.target);
+      const observed = remaining.get(item.target);
+      if (item.mounted && observed) remaining.delete(item.target);
       return mountPanel(item, observed);
     });
-    const cards = sources.filter(item => item.managed || item.fstab).map(item => {
+    const visible = item => item.managed || item.fstab || item.direct;
+    const cards = sources.filter(visible).map(item => {
       const observed = remaining.get(item.target);
       if (observed) remaining.delete(item.target);
       return sourceCard(item, observed);
@@ -540,6 +562,9 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
         apt_preview: t('Simulation APT en cours…'),
         git_apply: t('Mise à jour du lecteur en cours…'),
         apt_apply: t('Installation des paquets en cours…'),
+        source_mount: t('Montage en cours…'),
+        source_attach: t('Montage en cours…'),
+        source_unmount: t('Démontage en cours…'),
         mount: t('Montage en cours…'),
         unmount: t('Démontage en cours…'),
         reconnect: t('Réglage USB en cours…')
@@ -553,9 +578,11 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
       if (message) panel.append(feedback((job.profile ? job.profile + ' · ' : '') + message, !!job.error));
     }
     up.append(el('div', 'split', gitPanel(reader, git, job), aptPanel(apt, job, state.apt_local, reader?.system)));
+    if (mounts.length) media.append(hint(t('Passez le lecteur en veille. Les analyses et la lecture sont suspendues pendant chaque opération.')));
     if (sources.length) {
-      media.append(hint(t('Passez le lecteur en veille. Les analyses et la lecture sont suspendues pendant chaque opération.')),
-        ...cards, wizard(sources.filter(item => !item.managed && !item.fstab)));
+      media.append(...cards);
+      const available = sources.filter(item => !visible(item));
+      if (available.length) media.append(wizard(available));
     } else if (profiles.length) {
       media.append(el('h3', '', t('Profils gérés')), hint(t('Seuls ces profils permettent de monter ou démonter un support dans Studio.')),
         el('div', 'stats', ...profiles));

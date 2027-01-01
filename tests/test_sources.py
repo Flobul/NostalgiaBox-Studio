@@ -427,15 +427,22 @@ def test_unmount_must_check_player_identity_before_stopping(rig):
     assert r.send('unmount') == 'failed' and len(r.table) == 1
 
 
-def test_legacy_backend_uses_interlock_too(rig, monkeypatch):
-    r = rig
+def legacy_backend(rig, monkeypatch, profile):
     class LegacyReader(FakeReader):
         def hold(self, root, *, extra):
             assert not extra
             return super().hold(root)
-    legacy_reader = LegacyReader()
-    monkeypatch.setattr(server, 'Reader', lambda uid: legacy_reader)
-    legacy, _ = server.storage_backend(policy.validate(dict(media_root=ROOT, mounts=[SMB])), (123,456))
+
+    reader = LegacyReader()
+    monkeypatch.setattr(server, 'Reader', lambda uid: reader)
+    monkeypatch.setattr(server, 'Fstab', lambda: rig.fstab)
+    legacy, _ = server.storage_backend(policy.validate(dict(media_root=ROOT, mounts=[profile])), (123, 456))
+    return legacy, reader
+
+
+def test_legacy_backend_uses_interlock_too(rig, monkeypatch):
+    r = rig
+    legacy, legacy_reader = legacy_backend(r, monkeypatch, SMB)
     legacy_reader.busy = True
     with pytest.raises(policy.Error):
         legacy.change('mount', SMB)
@@ -448,3 +455,187 @@ def test_legacy_backend_uses_interlock_too(rig, monkeypatch):
     with pytest.raises(policy.Error):
         legacy.change('unmount', SMB)
     assert len(r.table)==1
+
+
+@pytest.mark.parametrize('demand', [True, False])
+def test_approved_fstab_can_switch_without_saving_a_preference(rig, monkeypatch, tmp_path, demand):
+    from maintenance import fstab
+    r = rig
+    r.manager.fstab = fstab.Fstab()
+    entry = ['//nas.lan/Main', ROOT, 'cifs', 'ro,nodev,nosuid,noexec,noauto,nofail']
+    if demand:
+        entry[3] += ',x-systemd.automount'
+        r.table.extend(primary_rows()[:1])
+    monkeypatch.setattr(fstab, '_entries', lambda: [entry])
+    monkeypatch.setattr(fstab, 'trusted_dir', lambda path: None)
+    monkeypatch.setattr(fstab, '_checked', Mock())
+    def run(args, *rest, **kwargs):
+        assert r.reader.held
+        r.events.append(args)
+        assert args[5:] == ['media-nostalgiabox.mount'] + (['media-nostalgiabox.automount'] if demand else [])
+        if args[4] == 'start':
+            r.table[:] = primary_rows('ro,nodev,nosuid,noexec')[0 if demand else 1:]
+        else:
+            assert args[4] == 'stop'
+            r.table.clear()
+    monkeypatch.setattr(fstab, 'run', run)
+    def empty(path):
+        assert not r.table and str(path) == ROOT  # no touch of dormant automount
+        return iter(())
+    monkeypatch.setattr(Path, 'iterdir', empty)
+    assert r.manager.list()[0]['switchable'] and r.manager.list()[0]['direct']
+    for params in [dict(confirm=False), dict(confirm=True, target='/etc'), dict(confirm=True, force=True)]:
+        assert r.ctl.dispatch(dict(action='source_mount', id='primary', **params))[0] == 400
+    r.reader.busy = True
+    assert r.send('mount', 'primary') == 'failed' and not r.events
+    r.reader.busy = False
+    assert r.send('mount', 'primary') == 'done'
+    assert r.manager.list()[0]['mounted'] and not r.manager.list()[0]['managed']
+    assert r.reader.probes[-1] == (ROOT, True)
+    r.reader.visible = False
+    assert r.send('unmount', 'primary') == 'failed' and len(r.events) == 1
+    r.reader.visible = True
+    assert r.send('unmount', 'primary') == 'done'
+    assert not r.table and r.reader.probes[-1] == (ROOT, False)
+    assert not (tmp_path/'saved').exists()
+    assert r.send('mount', 'primary') == 'done'
+    assert [cmd[4] for cmd in r.events] == ['start', 'stop', 'start']
+
+
+def test_replaced_source_after_player_probe_is_not_unmounted(rig, monkeypatch):
+    r = rig
+    r.fstab.switchable.return_value = True
+    r.table.extend(primary_rows('ro,nodev,nosuid,noexec'))
+    def replace(path, host):
+        r.table[-1] = host._replace(ident='777')
+    monkeypatch.setattr(r.reader, 'verify', replace)
+    assert r.send('unmount', 'primary') == 'failed'
+    r.fstab.switch.assert_not_called()
+
+
+def test_fstab_refuses_nested_mount_appearing_while_checking_units(rig, monkeypatch):
+    from maintenance import fstab
+    rules = fstab.Fstab()
+    entry = ['//nas.lan/Main', ROOT, 'cifs', 'ro,nodev,nosuid,noexec,x-systemd.automount']
+    rig.table.extend(primary_rows('ro,nodev,nosuid,noexec'))
+    monkeypatch.setattr(fstab, '_entries', lambda: [entry])
+    monkeypatch.setattr(fstab, 'trusted_dir', lambda path: None)
+    def add_nested(unit, profile, path):
+        rig.table.append(rig.table[-1]._replace(target=path+'/other'))
+    monkeypatch.setattr(fstab, '_checked', add_nested)
+    command = Mock()
+    monkeypatch.setattr(fstab, 'run', command)
+    with pytest.raises(policy.Error):
+        rules.switch(PRIMARY, ROOT, False)
+    command.assert_not_called()
+
+
+def test_usb_attach_verifies_live_read_before_manual_enrolment(rig):
+    r = rig
+    key = DRIVE['id']
+    for params in [dict(confirm=False), dict(confirm=True, uuid=DRIVE['uuid']), dict(confirm=True, mode='startup')]:
+        assert r.ctl.dispatch(dict(action='source_attach', id=key, **params))[0] == 400
+    assert r.manager.list()[-1]['direct'] and not r.manager.list()[1]['direct']
+    assert r.send('attach', 'nas') == 'failed'
+    assert r.send('attach', 'primary') == 'failed'
+    assert not r.events
+    r.reader.access = False
+    assert r.send('attach', key) == 'failed'
+    assert [cmd[0] for cmd in r.events] == [MOUNT, UMOUNT]
+    assert not r.table and not r.manager.list()[-1]['managed']
+    r.reader.access = True
+    assert r.send('attach', key) == 'done'
+    assert json.loads((r.tmp_path/'published').read_text()) == [key]
+    item = r.boot().list()[-1]
+    assert item['mounted'] and item['managed'] and item['mode'] == 'manual'
+    assert r.send('attach', key) == 'failed'
+    assert r.send('unmount', key) == 'done'
+    assert r.send('mount', key) == 'done'
+    assert [cmd[0] for cmd in r.events] == [MOUNT, UMOUNT, MOUNT, UMOUNT, MOUNT]
+
+
+def test_approved_unmanaged_usb_unmount_requires_matching_device_and_reader(rig, monkeypatch):
+    r = rig
+    r.table.extend(storage.parse_mounts(row(DRIVE).replace(policy.MEDIA_ROOT, BASE)))
+    key = DRIVE['id']
+    with monkeypatch.context() as mp:
+        mp.setattr(storage, 'usb_device', lambda p: ('8:42', 42))
+        assert r.send('unmount', key) == 'failed'
+    r.reader.visible = False
+    assert r.send('unmount', key) == 'failed' and not r.events
+    r.reader.visible = True
+    assert r.send('unmount', key) == 'done'
+    assert not r.table and not (r.tmp_path/'saved').exists()
+
+
+def test_legacy_rejects_fstab_and_checks_live_reader_before_unmount(rig, monkeypatch):
+    r = rig
+    legacy, reader = legacy_backend(r, monkeypatch, USB)
+    r.table.extend(storage.parse_mounts(row(USB).replace(policy.MEDIA_ROOT, ROOT)))
+    cmd = Mock(side_effect=lambda *a, **k: r.table.clear())
+    monkeypatch.setattr(storage, 'run', cmd)
+    r.fstab.independent.side_effect = policy.Error('Conflit')
+    assert legacy.list()[0]['conflict']
+    with pytest.raises(policy.Error):
+        legacy.change('unmount', USB)
+    r.fstab.independent.side_effect = None
+    reader.visible = False
+    with pytest.raises(policy.Error):
+        legacy.change('unmount', USB)
+    cmd.assert_not_called()
+    reader.visible = True
+    legacy.change('unmount', USB)
+    assert reader.probes[-2:] == [(ROOT+'/films', True), (ROOT+'/films', False)]
+    assert not r.table and cmd.call_count == 1
+
+
+def test_legacy_reader_rejection_reverts_only_its_own_mount(rig, monkeypatch):
+    r = rig
+    legacy, reader = legacy_backend(r, monkeypatch, USB)
+    reader.access = False
+    def run(args, *rest, **kwargs):
+        assert reader.held
+        r.events.append(args[0])
+        if args[0] == MOUNT:
+            r.table.extend(storage.parse_mounts(row(USB).replace(policy.MEDIA_ROOT, ROOT)))
+        else:
+            r.table.clear()
+    monkeypatch.setattr(storage, 'run', run)
+    with pytest.raises(policy.Error):
+        legacy.change('mount', USB)
+    assert r.events == [MOUNT, UMOUNT] and not r.table
+    def replace(path, host):
+        r.table[-1] = host._replace(ident='451')
+        raise policy.Error('Remplacé')
+    monkeypatch.setattr(reader, 'verify', replace)
+    with pytest.raises(policy.Error):
+        legacy.change('mount', USB)
+    assert r.events == [MOUNT, UMOUNT, MOUNT] and r.table[-1].ident == '451'
+
+
+def test_disconnected_but_known_usb_can_be_detached_without_reading_it(rig, monkeypatch):
+    r = rig
+    key = DRIVE['id']
+    assert r.send('attach', key) == 'done'
+    monkeypatch.setattr(storage, 'usb_device', lambda p: None)
+    assert r.manager.list()[-1]['stale']
+    verify = Mock()
+    monkeypatch.setattr(r.reader, 'verify', verify)
+    mounted = r.table[0]
+    assert r.send('unmount', key) == 'done' and not r.table
+    verify.assert_any_call(BASE+'/'+key, mounted, probe=False)
+    verify.assert_called_with(BASE+'/'+key, None)
+
+
+def test_system_disk_mounted_twice_and_bound_subfolder_are_not_eligible(rig, monkeypatch):
+    r = rig
+    media = storage.parse_mounts(row(DRIVE).replace(policy.MEDIA_ROOT, BASE))[0]
+    r.table[:] = [media, media._replace(target='/', ident='1')]
+    assert r.manager.list()[-1]['conflict']
+    assert r.send('unmount', DRIVE['id']) == 'failed' and not r.events
+    from maintenance import fstab
+    volume = primary_rows('ro,nodev,nosuid,noexec')[-1]
+    with monkeypatch.context() as mp:
+        mp.setattr(fstab, '_entries', lambda: [[PRIMARY['source'], ROOT, 'cifs', 'noauto,ro,nodev,nosuid,noexec']])
+        with pytest.raises(policy.Error):
+            fstab.Fstab().inspect(PRIMARY, ROOT, [volume._replace(root='/other')])

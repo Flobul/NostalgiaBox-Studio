@@ -28,6 +28,16 @@ def test_stage_offline_empty_library(tmp_path,monkeypatch):
     client='integrations/jeedom/NostalgiaBox.php'
     assert (root/'usr/local/lib/nbxweb'/client).read_bytes()==(BASE/client).read_bytes()
     units=root/'etc/systemd/system'
+    assert (root/'usr/local/lib/nbxweb/nbx_net_admin.py').read_bytes() == (BASE/'nbx_net_admin.py').read_bytes()
+    service=(units/'nbx-net-admin.service').read_text()
+    assert 'RuntimeDirectoryMode=0700' in service and 'Restart=on-failure' in service
+    sock=(units/'nbx-net-admin.socket').read_text()
+    assert 'SocketGroup=nbxweb' in sock and 'SocketMode=0660' in sock
+    wait=(units/'nbx-wait-wired.service').read_text()
+    assert 'User=nbxweb\n' in wait and 'NoNewPrivileges=yes' in wait
+    assert 'ExecStart=/usr/bin/python3 -I -B /usr/local/lib/nbxweb/nbx_network.py --wait-wired' in wait
+    assert 'TimeoutStartSec=22s' in wait and 'WantedBy=' not in wait
+    assert 'NBX_NETWORK_WAIT=1' not in (env/'studio.env').read_text()
     for unit in ('nostalgiabox','nbxweb'):
         text=(units/(unit+'.service')).read_text()
         assert 'After=multi-user.target' not in text and 'NoNewPrivileges=yes' in text and 'User=root' not in text

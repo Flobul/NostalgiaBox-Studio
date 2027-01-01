@@ -137,6 +137,23 @@ openssl x509 -in cert.new -noout -dates -fingerprint -sha256 -ext subjectAltName
 
 Después de comprobar la IP y el certificado, coloque los nuevos archivos bajo los nombres `key` y `cert` (root, `0600` ) y reiniciar **sólo** `nbxweb.service`. Compruebe la nueva huella en el teléfono. Si Jeedom se utiliza, también reemplazar su copia del certificado público. Restringir el firewall local a los clientes esperados. Nunca redirigir este puerto de Internet. En caso de problema, restaurar el viejo par y `studio.env` juntos, luego reiniciar el puente.
 
+### Red y acceso HTTPS
+
+Use `NBX_BIND=auto` en lugar de una dirección fija para iniciar Studio sin Wi-Fi. Studio sigue las IPv4 privadas de las tarjetas Ethernet y Wi-Fi activas aunque cambien. Mantenga las restricciones de `NBX_ALLOW`. Reserve las direcciones e inclúyalas en el certificado, que no se regenera automáticamente.
+
+Instale `nbx_network.py` junto a `nbxweb.py`. Conserve `NBX_BIND` y `NBX_ALLOW`. Incluya ambas IP en el certificado (ejemplo: `subjectAltName=IP:192.0.2.10,IP:192.0.2.11`) sin perder los nombres anteriores. Studio no cambia el certificado ni la confianza del cliente.
+
+La edición opcional requiere una configuración Debian sencilla con `ifupdown` e `iproute2`. Guarde una copia de `/etc/network/interfaces` y mantenga el acceso local. No se admiten inclusiones no vacías ni perfiles complejos. Use `dhclient` para la métrica DHCP y `resolvconf` con integración ifupdown para DNS.
+
+El servicio privilegiado está desactivado por defecto. Tras instalar los archivos propiedad de root, compruebe las rutas de las unidades antes de activarlo. La interfaz con escucha HTTPS fija está protegida. No detenga el servicio durante la prueba.
+
+```sh
+sudo install -o root -g root -m 0644 nbx_net_admin.py /usr/local/lib/nbxweb/
+sudo install -o root -g root -m 0644 deploy/nbx-net-admin.service deploy/nbx-net-admin.socket /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now nbx-net-admin.socket
+```
+
 ## Adaptación de la máquina
 
 - **Mando a distancia**: en `/etc/nostalgiabox/config.yaml`, `input.keyboard: true` y `keyboard_name_filter: flirc` dirijan el receptor predeterminado. Encontrar el nombre exacto con `sudo -u nostalgiabox /opt/nostalgiabox/.venv/bin/python -m evdev.evtest` si este módulo está disponible, o ver `/proc/bus/input/devices`. Para otro receptor, especifique una parte específica de su nombre o un `keyboard_devices` explícito en lugar del filtro. No capte el teclado general. Un receptor añadido después de la bota puede requerir un reinicio del jugador. Véase [Jugador → Control remoto](GUIDE.es.md).

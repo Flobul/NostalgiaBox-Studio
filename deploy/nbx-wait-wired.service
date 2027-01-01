@@ -1,0 +1,18 @@
+[Unit]
+Description=NostalgiaBox Studio - wait briefly for a wired route before the media mount
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=nbxweb
+Group=nbxweb
+Environment=STATE_DIRECTORY=/var/lib/nbxweb-studio
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/nbxweb/nbx_network.py --wait-wired
+TimeoutStartSec=22s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX

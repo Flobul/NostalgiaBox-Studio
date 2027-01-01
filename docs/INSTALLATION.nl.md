@@ -137,6 +137,23 @@ openssl x509 -in cert.new -noout -dates -fingerprint -sha256 -ext subjectAltName
 
 Na het controleren van het IP en certificaat, plaats de nieuwe bestanden onder de namen `key` en `cert` (root, `0600` ) en herstart **alleen** `nbxweb.service`. Controleer de nieuwe vingerafdruk op de telefoon. Als Jeedom wordt gebruikt, vervangen ook de kopie van het publieke certificaat. Beperk de lokale firewall aan verwachte klanten. Nooit deze poort van het internet omleiden. In geval van problemen, het oude paar en `studio.env` samen te herstellen, dan de brug opnieuw opstarten.
 
+### Netwerk en HTTPS-toegang
+
+Gebruik `NBX_BIND=auto` in plaats van een vast adres om zonder wifi te starten. Studio volgt de privé-IPv4-adressen van actieve ethernet- en wifi-adapters, ook als het adres verandert. Behoud de beperkingen van `NBX_ALLOW`. Reserveer de adressen en neem ze op in het certificaat. Dit gebeurt niet automatisch.
+
+Installeer `nbx_network.py` naast `nbxweb.py`. Behoud `NBX_BIND` en `NBX_ALLOW`. Neem beide adressen op in het certificaat (voorbeeld: `subjectAltName=IP:192.0.2.10,IP:192.0.2.11`) en bewaar de bestaande namen. Studio verandert het certificaat en de vertrouwensinstellingen van de client niet.
+
+Optioneel bewerken vereist een eenvoudige Debian-configuratie met `ifupdown` en `iproute2`. Maak een kopie van `/etc/network/interfaces` en behoud lokale toegang. Niet-lege ingesloten bestanden en complexe profielen zijn niet bewerkbaar. Gebruik `dhclient` voor de DHCP-metriek en `resolvconf` met ifupdown-integratie voor DNS.
+
+De dienst met verhoogde rechten is standaard uitgeschakeld. Installeer de bestanden met root als eigenaar en controleer de paden in de units voor activering. De adapter met vaste HTTPS-binding is beveiligd. Stop de dienst niet tijdens een proef.
+
+```sh
+sudo install -o root -g root -m 0644 nbx_net_admin.py /usr/local/lib/nbxweb/
+sudo install -o root -g root -m 0644 deploy/nbx-net-admin.service deploy/nbx-net-admin.socket /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now nbx-net-admin.socket
+```
+
 ## De machine aanpassen
 
 - **Afstandsbediening**: in `/etc/nostalgiabox/config.yaml`, `input.keyboard: true` en `keyboard_name_filter: flirc` richt zich op de standaard ontvanger. Zoek de exacte naam met `sudo -u nostalgiabox /opt/nostalgiabox/.venv/bin/python -m evdev.evtest` als deze module beschikbaar is, of zie `/proc/bus/input/devices`. Voor een andere ontvanger, geef een specifiek deel van zijn naam of een expliciete `keyboard_devices` in plaats van het filter. Neem het algemene toetsenbord niet op. Een ontvanger toegevoegd na het opstarten kan een reboot van de speler vereisen. Zie [Speler → Afstandsbediening](GUIDE.nl.md).

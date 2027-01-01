@@ -291,6 +291,12 @@ Dans **Lecteur → Affichage TV**, choisissez la transition **Sans effet**, **Ne
 
 ![Lecteur : démarrage, cache et sauvegarde des positions](images/settings.png)
 
+**Système → Réseau**. Administrateur : choisissez une carte Ethernet ou Wi-Fi, puis DHCP ou IPv4 fixe. En mode fixe, indiquez une adresse privée libre, le masque, éventuellement la passerelle et les DNS. La métrique règle la priorité des routes.
+
+- **Accès HTTPS automatique**. Pour écouter sans dépendre du Wi-Fi, utilisez `NBX_BIND=auto` plutôt qu’une adresse fixe. Studio suit les IPv4 privées des cartes Ethernet et Wi-Fi actives, même après un changement de bail. Conservez les restrictions `NBX_ALLOW`. Réservez les adresses et incluez-les dans le certificat : celui-ci ne se régénère pas automatiquement.
+- **Accès HTTPS supplémentaire** : depuis l’adresse principale, choisissez une autre carte active et confirmez. Réservez son adresse sur le routeur et vérifiez le certificat pour les deux IP. Les clients autorisés restent les mêmes. Conservez la connexion principale : elle reste nécessaire au démarrage du panneau. Un changement de bail ne transfère pas automatiquement l’accès à une nouvelle adresse.
+- **[IPv4](INSTALLATION.md)**. Faites l’essai hors lecture, avec un accès de secours. La carte se reconnecte : vérifiez la nouvelle adresse et le certificat avant de confirmer dans les 120 secondes. Sans confirmation, le service tente de rétablir la configuration précédente. Le bail DHCP peut changer.
+
 ## 13 · Suivre la lecture et les nouvelles vidéos
 
 **Système → Informations** se rafraîchit toutes les cinq secondes lorsque l’onglet est visible. **Actualiser** demande un relevé immédiat. Le haut indique l’émission et sa progression pendant la lecture. Cette consultation ne réveille pas le lecteur. Un tiret indique une mesure indisponible, pas une valeur nulle.
@@ -334,6 +340,8 @@ Ouvrir une fiche ne lance pas de recherche. Sans activation des fiches automatiq
 
 Si l’assistant de sources a été activé à la place des profils classiques, choisissez un support autorisé, testez la lecture, puis indiquez un nom et un mode de connexion. Retirer une configuration ne supprime pas les vidéos. Un montage géré par le système et accessible en écriture à l’hôte ne peut pas être démonté par Studio, même si le lecteur le voit en lecture seule.
 
+Avec l’assistant, **Monter** sur un disque USB autorisé vérifie la lecture et enregistre la source en mode manuel. Un partage système autorisé et protégé peut être monté ou démonté sans l’ajouter à Studio. Un volume simplement détecté reste en consultation seule.
+
 ![Cartes des profils de démonstration SMB, NFS et USB](images/storage.png)
 
 L’agent n’installe pas de partage serveur et ne formate pas les supports. En VM, vérifiez le transfert USB. Un profil absent est différent d’un support absent : le premier relève de la politique, le second du matériel ou de la connexion.
@@ -342,7 +350,7 @@ L’agent n’installe pas de partage serveur et ne formate pas les supports. En
 
 **Système → Mises à jour → Lecteur.** La version et le mode d’installation concernent le lecteur en cours. Une copie sans dépôt Git se met à niveau par déploiement d’une nouvelle archive, en préservant la configuration et les données. Un clone présent ailleurs ne met pas à jour cette copie.
 
-**Consulter les branches et releases GitHub.** Le dépôt proposé est `Flobul/NostalgiaBoxStudio`. Si GitHub le signale privé ou introuvable, Studio ne bascule pas automatiquement sur un autre projet. Choisissez un dépôt puis lancez la consultation. Sélectionnez une branche pour voir la date de son dernier commit, même sans release. Les releases sont communes au dépôt. Cette consultation n’installe rien et n’autorise pas un nouveau profil de mise à jour.
+**Consulter les branches et releases GitHub.** Le dépôt proposé est `Flobul/NostalgiaBox-Studio`. Si GitHub le signale privé ou introuvable, Studio ne bascule pas automatiquement sur un autre projet. Choisissez un dépôt puis lancez la consultation. Sélectionnez une branche pour voir la date de son dernier commit, même sans release. Les releases sont communes au dépôt. Cette consultation n’installe rien et n’autorise pas un nouveau profil de mise à jour.
 
 **Attention : installer le projet d’origine `landonbtw/NostalgiaBox` à la place de Studio supprime l’interface web.** Le consulter ne modifie pas le lecteur.
 

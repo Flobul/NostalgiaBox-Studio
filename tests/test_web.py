@@ -88,6 +88,27 @@ def test_isolated_https_panel(tmp_path, monkeypatch):
         import json
         import io, base64, zipfile
         from pathlib import Path
+        path = '/api/network'
+        for role, status in ((None, 401), (j, 403)):
+            assert req(path, role)[0] == status
+            assert req(path, role, 'POST', '{"secondary":null}')[0] == status
+        status, raw, _ = req(path, a)
+        assert status == 200 and json.loads(raw)['current'] == '127.0.0.1'
+        assert req(path, a, 'POST', '{}', Origin='https://untrusted.invalid')[0] == 403
+        assert not calls
+        import nbx_network
+        network_calls = []
+        def helper(obj):
+            network_calls.append(obj)
+            return 200, dict(available=True, profiles=[], pending=None)
+        monkeypatch.setattr(nbx_network, 'ipv4_request', helper)
+        change = json.dumps({'action': 'apply', 'name': 'eth0'})
+        for role, status in ((None, 401), (j, 403)):
+            assert req(path, role, 'POST', change)[0] == status
+        assert req(path, a, 'POST', change, Origin='https://untrusted.invalid')[0] == 403
+        assert not network_calls
+        assert req(path, a, 'POST', change)[0] == 200
+        assert network_calls == [json.loads(change)]
         path = '/api/jeedom-kit'
         assert req(path)[0] == 401
         assert req(path, j)[0] == 403

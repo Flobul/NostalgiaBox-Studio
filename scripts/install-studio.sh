@@ -22,7 +22,7 @@ case ${1:-} in
       [[ $bundle == /* && -f $bundle && -s $bundle && ! -L $bundle ]] || usage
       command -v git >/dev/null
     fi
-    for n in /etc/nostalgiabox /opt/nostalgiabox /usr/local/lib/nbxweb /etc/systemd/system/{nostalgiabox,nbxweb}.service /var/lib/nostalgiabox /srv/nostalgiabox; do
+    for n in /etc/nostalgiabox /opt/nostalgiabox /usr/local/lib/nbxweb /etc/systemd/system/{nostalgiabox,nbxweb,nbx-wait-wired,nbx-net-admin}.service /etc/systemd/system/nbx-net-admin.socket /var/lib/nostalgiabox /srv/nostalgiabox; do
       [[ ! -e $n && ! -L $n ]] || { printf 'Installation existante : %s ; voir MIGRATION.md\n' "$n" >&2;exit 1; }
     done
     for n in nbxweb nostalgiabox nbxcontrol; do
@@ -38,9 +38,9 @@ etc=$root/etc/nostalgiabox
 app=$root/opt/nostalgiabox
 web=$root/usr/local/lib/nbxweb
 install -d -m 755 "$unit" "$app" "$web/web" "$etc" "$root/srv/nostalgiabox/media/Videos" "$root/srv/nostalgiabox/media/_breaks"
-install -m 644 deploy/nbxweb.service deploy/nostalgiabox.service "$unit/"
+install -m 644 deploy/nbxweb.service deploy/nostalgiabox.service deploy/nbx-wait-wired.service deploy/nbx-net-admin.{service,socket} "$unit/"
 install -m 644 deploy/config.yaml deploy/studio.env "$etc/"
-install -m 644 nbxweb.py nbx_metadata.py nbx_public.py "$web/"
+install -m 644 nbxweb.py nbx_metadata.py nbx_network.py nbx_net_admin.py nbx_public.py "$web/"
 install -d -m 755 "$web/integrations/jeedom"
 install -m 644 integrations/jeedom/NostalgiaBox.php "$web/integrations/jeedom/"
 install -m 644 web/{template.html,studio.css,maintenance.js,controls.js,tv-samples.js,station.js,navigation.js,locale.js} web/{studio,maintenance}.{en,de,es,it,nl,pt}.json "$web/web/"

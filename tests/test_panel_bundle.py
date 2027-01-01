@@ -17,8 +17,9 @@ def test_bundle_is_reproducible_complete_and_parses():
     assert nbxweb.panel()==bundle
     assert b'[truncated]' not in bundle and 'NUC' not in without_preview_bytes(bundle.decode())
     keys=re.findall(rb'data-view="(\w+)"',bundle)
-    assert len(keys)==len(set(keys))==20
-    assert {b'epg',b'policies',b'watch'}<=set(keys)
+    assert len(keys)==len(set(keys))==21
+    assert {b'epg',b'policies',b'watch',b'network'}<=set(keys)
+    assert b'data-family="system" data-view="network"' in bundle
     assert len(set(re.findall(rb'data-group="(\w+)"',bundle)))==5
     assert b'id="uiLocale"' in bundle and b'Access key' in bundle
     assert b'unsafe-eval' not in bundle and b'sessionStorage' not in bundle
@@ -57,6 +58,18 @@ def test_all_interface_languages_ship_in_the_offline_panel():
                 assert re.findall(r'^\s+|\s+$', text) == re.findall(r'^\s+|\s+$', ref[k]), (code, k)
         assert messages[code]['fr-FR'].startswith(code+'-')
         assert messages[code]['Clé d’accès'] != 'Clé d’accès'
+
+
+def test_network_is_generic_in_all_bundled_languages():
+    import nbxweb
+    page = nbxweb.panel().decode()
+    network = page.split('function openNetwork()', 1)[1].split('function drawInfo(', 1)[0]
+    for marker in ('waitPeer', 'waitEnabled', 'mountPreference', '.shares', 'SMB', 'NFS', 'NAS'):
+        assert marker not in network
+    for retired in ('NAS concerné', 'Attendre Ethernet avant le montage', 'Connexions TCP établies · SMB / NFS',
+                    'Aucune connexion SMB ou NFS détectée.', 'Interfaces réseau, accès HTTPS et connexions SMB/NFS',
+                    'Le trajet réel de cette connexion reste incertain.', 'le routage et le NAS'):
+        assert retired not in page
 
 
 def test_csp_never_blocks_a_local_script():

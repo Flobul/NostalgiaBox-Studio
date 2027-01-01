@@ -293,6 +293,12 @@ In **Speler → Tv-weergave**, kies de **Geen effect**, **Beeldruis** of **Digit
 
 ![Speler: Opstarten, cache en posities opslaan](images/settings.png)
 
+**Systeem → Netwerk**. Kies als beheerder Ethernet of wifi en vervolgens DHCP of een vast IPv4-adres. Vul voor een vast adres een vrij privé-IP, het subnetmasker en eventueel de gateway en DNS-servers in. De metriek bepaalt de routeprioriteit.
+
+- **Automatische HTTPS-toegang**. Gebruik `NBX_BIND=auto` in plaats van een vast adres om zonder wifi te starten. Studio volgt de privé-IPv4-adressen van actieve ethernet- en wifi-adapters, ook als het adres verandert. Behoud de beperkingen van `NBX_ALLOW`. Reserveer de adressen en neem ze op in het certificaat. Dit gebeurt niet automatisch.
+- **Extra HTTPS-toegang**. Bevestig vanaf het hoofdadres een tweede actief privé-IPv4-adres. Reserveer het op de router en controleer het certificaat voor beide adressen. De toegestane clients blijven gelijk. Het hoofdadres blijft nodig bij het starten. De toegang verhuist niet vanzelf mee naar een ander IP.
+- **[IPv4](INSTALLATION.nl.md)**. Test buiten het afspelen en houd een andere toegang beschikbaar. Controleer na het opnieuw verbinden het adres en certificaat en bevestig binnen 120 seconden. Zonder bevestiging probeert de dienst de vorige instellingen te herstellen. DHCP kan een ander adres toewijzen.
+
 ## 13 · Afspelen en nieuwe video’s volgen
 
 **Systeem → Informatie** ververst elke vijf seconden wanneer het tabblad zichtbaar is. **Vernieuwen** moet onmiddellijk worden gelezen. Bovenaan staat de uitzending en de voortgang ervan tijdens het afspelen. Dit consult maakt de speler niet wakker. Een streepje geeft een niet-beschikbare maat aan, geen nulwaarde.
@@ -336,6 +342,8 @@ Het openen van een record start geen zoekopdracht. Zonder activering van de auto
 
 Als de bronwizard geactiveerd is in plaats van de conventionele profielen, kies dan een geautoriseerd medium, test het afspelen, geef dan een naam en verbindingsmodus op. Verwijder een configuratie verwijdert geen video's. Een systeembeheerde mount die toegankelijk is in hostschrift kan niet worden gedemonteerd door Studio, zelfs als de speler het ziet als alleen-lezen.
 
+Bij het koppelen van een goedgekeurde USB-schijf controleert de wizard de leestoegang en slaat hij de bron op in de handmatige modus. Een beveiligde, goedgekeurde systeemshare kan zonder toevoeging aan Studio worden gekoppeld of ontkoppeld. Detectie alleen geeft geen bedieningsrechten.
+
 ![Demonstratieprofielkaarten SMB, NFS en USB](images/storage.png)
 
 De agent installeert geen server sharing en formatteert geen media. Controleer in VM de USB transfer. Een afwezig profiel is anders dan een afwezige ondersteuning: het eerste is een beleidsprobleem, het laatste is een hardware- of verbindingsprobleem.
@@ -344,7 +352,7 @@ De agent installeert geen server sharing en formatteert geen media. Controleer i
 
 **Systeem → Updates → Speler.** De versie en de installatiemodus hebben betrekking op de huidige schijf. Een kopie zonder een Git repository wordt bijgewerkt door een nieuw archief te implementeren, configuratie en gegevens te bewaren. Een kloon die elders aanwezig is, werkt deze kopie niet bij.
 
-**Zie branches en releases GitHub.** De voorgestelde repository is `Flobul/NostalgiaBoxStudio`. Als GitHub het privé of niet bereikbaar rapporteert, schakelt Studio niet automatisch over naar een ander project. Kies een repository en start vervolgens het overleg. Selecteer een branch om de datum van zijn laatste commit te zien, zelfs zonder release. Releases zijn gebruikelijk in de repository. Deze raadpleging installeert niets en staat geen nieuw updateprofiel toe.
+**Zie branches en releases GitHub.** De voorgestelde repository is `Flobul/NostalgiaBox-Studio`. Als GitHub het privé of niet bereikbaar rapporteert, schakelt Studio niet automatisch over naar een ander project. Kies een repository en start vervolgens het overleg. Selecteer een branch om de datum van zijn laatste commit te zien, zelfs zonder release. Releases zijn gebruikelijk in de repository. Deze raadpleging installeert niets en staat geen nieuw updateprofiel toe.
 
 **Waarschuwing: het installeren van het originele `landonbtw/NostalgiaBox` project in plaats van Studio verwijdert de webinterface.** De kijker verandert de speler niet.
 

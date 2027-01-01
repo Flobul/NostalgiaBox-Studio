@@ -130,6 +130,7 @@ const descriptions=()=>({
  infra:t('Touches IR')+' · '+t('Identifier une touche et modifier son affectation'),
  sleep:t('Mise en veille et mode coucher'),
  access:t('Gérer la session et changer de clé'),
+ network:t('Interfaces réseau, configuration IPv4 et accès HTTPS'),
  integrations:t('Pilotage externe du lecteur · API locale'),
  updates:t('Consulter les versions du lecteur et du système'),
  information:t('Vérifier le lecteur, le réseau et les périphériques'),

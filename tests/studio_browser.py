@@ -321,7 +321,7 @@ def run(tmp):
                 if page.viewport_size != viewport:
                     page.set_viewport_size(viewport)
             destinations=page.locator('nav [data-view]').evaluate_all('(tabs)=>tabs.map(t=>t.dataset.view)')
-            assert len(set(destinations))==len(destinations)==20
+            assert len(set(destinations))==len(destinations)==21 and 'network' in destinations
             def tab(name):
                 el=page.locator('#'+name+'Tab');group=el.get_attribute('data-family')
                 if page.locator('#quick [aria-current]').get_attribute('data-group')!=group:
@@ -511,10 +511,10 @@ def run(tmp):
                         assert sum(route=='information' for route,_ in seen) > requests_before, 'Diagnostic non actualisé à la réouverture'
                         assert 'Lecteur · ' in page.inner_text('#updatesContent')
                         assert 'Système d’exploitation' in page.inner_text('#updatesContent')
-                        assert page.input_value('#publicSource')=='Flobul/NostalgiaBoxStudio'
+                        assert page.input_value('#publicSource')=='Flobul/NostalgiaBox-Studio'
                         page.select_option('#publicSource','landonbtw/NostalgiaBox')
                         assert 'vous perdrez l’interface web Studio' in page.inner_text('#updatesContent')
-                        page.select_option('#publicSource','Flobul/NostalgiaBoxStudio')
+                        page.select_option('#publicSource','Flobul/NostalgiaBox-Studio')
                         if nbxweb.system_info()['manager']=='APT':
                             assert 'APT' in page.inner_text('#updatesContent')
                         else:

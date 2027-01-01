@@ -13,7 +13,7 @@ from .policy import Error, SOURCE_ROOT, decode, require, trusted_dir, trusted_fi
 STATE = Path('/var/lib/nbx-maint/sources.json')
 PUBLISHED = Path('/run/nbx-maint/sources.json')
 ACTIONS = ('source_test', 'source_add', 'source_adopt', 'source_edit', 'source_remove',
-           'source_mount', 'source_unmount')
+           'source_mount', 'source_unmount', 'source_attach')
 NOT_READY = 'Vérifiez la source, son autorisation et son état de montage.'
 
 
@@ -52,6 +52,7 @@ class Sources:
         self.reader, self.state, self.published, self.fstab = reader, state, published, fstab or Fstab()
         self.extra = storage.Storage(dict(media_root=str(SOURCE_ROOT), mounts=[
             p for p in self.profiles if not p.get('fstab')]), player)
+        self.extra.fstab = self.fstab
         self.issues = {}
         self.tested = {}
         try:
@@ -106,13 +107,10 @@ class Sources:
                 item['conflict'] = True
         else:
             item = self.extra._inspect(p, rows)
-            try:
-                self.fstab.independent(item['target'])
-            except (OSError, Error):
-                item['conflict'] = True
         key = p['id']
         pref = self.saved.get(key, {})
         return dict(item, wizard=True, managed=bool(pref), mode=pref.get('mode'),
+                    direct=bool(p.get('fstab') or p['type'] == 'usb'),
                     label=pref.get('label', key), issue=self.issues.get(key),
                     tested=self.tested.get(key, 0) > monotonic())
 
@@ -120,12 +118,18 @@ class Sources:
         rows = storage.read_mounts()
         return [self._inspect(p, rows) for p in self.profiles]
 
-    def _verify(self, p, session, mounted):
+    def _verify(self, p, session, mounted, *, detaching=False):
         rows = storage.read_mounts()
         item = self._inspect(p, rows)
         require(not item['conflict'] and item['mounted'] == mounted, NOT_READY)
         row = next((r for r in rows if r.target == item['target'] and r.kind != 'autofs'), None)
-        session.verify(item['target'], row)
+        if detaching and item.get('stale'):
+            session.verify(item['target'], row, probe=False)
+        else:
+            session.verify(item['target'], row)
+        # A player probe may have taken seconds; never act on a replacement volume.
+        if row:
+            require(row in storage.read_mounts(), NOT_READY)
         return row
 
     def _switch(self, p, mount):
@@ -134,7 +138,7 @@ class Sources:
         else:
             self.extra._switch('mount' if mount else 'unmount', p)
 
-    def _connect(self, p, session, temporary=False):
+    def _connect(self, p, session, temporary=False, attach=False):
         self._switch(p, True)
         target = self.primary if p.get('fstab') else str(SOURCE_ROOT / p['id'])
         created = next((r for r in storage.read_mounts() if r.target == target and r.kind != 'autofs'), None)
@@ -142,6 +146,9 @@ class Sources:
         keep = False
         try:
             self._verify(p, session, True)
+            if attach:
+                # This very mount has passed the reader test; publish only after that probe.
+                self._save(p, dict(label=p['id'], mode='manual'))
             keep = not temporary
         finally:
             if not keep and not p.get('fstab'):
@@ -174,6 +181,20 @@ class Sources:
                 require(self.tested.get(key, 0) > monotonic(), 'Testez la lecture avant de valider la source.')
                 self._verify(p, session, False)
                 self._save(p, pref)
+            elif action == 'source_attach':
+                require(p['type'] == 'usb' and not managed and not mounted, NOT_READY)
+                self._connect(p, session, attach=True)
+            elif action in ('source_mount', 'source_unmount'):
+                # A root-approved system volume does not need a saved Studio preference.
+                mounting = action == 'source_mount'
+                require(managed or p.get('fstab') or (not mounting and p['type'] == 'usb'), NOT_READY)
+                require(mounting != mounted and item.get('switchable', True), NOT_READY)
+                if mounting:
+                    self._connect(p, session)
+                else:
+                    self._verify(p, session, True, detaching=True)
+                    self._switch(p, False)
+                    self._verify(p, session, False)
             else:
                 require(managed, NOT_READY)
                 if action == 'source_edit':
@@ -185,22 +206,14 @@ class Sources:
                     require(not mounted or p.get('fstab'), NOT_READY)
                     self._verify(p, session, mounted)
                     self._save(p)
-                else:
-                    require(action in ('source_mount', 'source_unmount'))
-                    mounting = action == 'source_mount'
-                    require(mounting != mounted and item.get('switchable', True), NOT_READY)
-                    if mounting:
-                        self._connect(p, session)
-                    else:
-                        self._verify(p, session, True)
-                        self._switch(p, False)
-                        self._verify(p, session, False)
             if action != 'source_test':
                 self.startup.discard(key)
                 self.last_demand[key] = session.demand
                 session.changed = True
             self.issues.pop(key, None)
-            return {'message': 'Lecture vérifiée.' if action == 'source_test' else 'Source mise à jour.'}
+            messages = {'source_test': 'Lecture vérifiée.', 'source_mount': 'Montage vérifié.',
+                        'source_attach': 'Montage vérifié.', 'source_unmount': 'Démontage vérifié.'}
+            return {'message': messages.get(action, 'Source mise à jour.')}
 
     def auto(self):
         # One attempt per service start or explicit request. Never reconnect on a status poll.

@@ -137,6 +137,23 @@ openssl x509 -in cert.new -noout -dates -fingerprint -sha256 -ext subjectAltName
 
 Dopo aver controllato l'IP e il certificato, posizionare i nuovi file sotto i nomi `key` e `cert` (root, `0600` ) e riavviare **solo solo** `nbxweb.service`. Controllare la nuova impronta sul telefono. Se viene utilizzato Jeedom, anche sostituire la copia del certificato pubblico. Limitare il firewall locale ai clienti attesi. Mai reindirizzare questa porta da Internet. In caso di problema, ripristinare la coppia vecchia e `studio.env` insieme, quindi riavviare il ponte.
 
+### Rete e accesso HTTPS
+
+Impostare `NBX_BIND=auto` invece di un indirizzo fisso per avviare Studio anche senza Wi-Fi. Studio segue gli IPv4 privati delle schede Ethernet e Wi-Fi attive anche al cambio di indirizzo. Mantenere le restrizioni di `NBX_ALLOW`. Riservare gli indirizzi e includerli nel certificato, che non viene rigenerato automaticamente.
+
+Installare `nbx_network.py` accanto a `nbxweb.py`. Conservare `NBX_BIND` e `NBX_ALLOW`. Includere entrambi gli IP nel certificato (esempio: `subjectAltName=IP:192.0.2.10,IP:192.0.2.11`) mantenendo i nomi esistenti. Studio non cambia il certificato né le impostazioni di fiducia del client.
+
+La modifica facoltativa richiede una configurazione Debian semplice con `ifupdown` e `iproute2`. Salvare una copia di `/etc/network/interfaces` e mantenere un accesso locale. Le inclusioni non vuote e i profili complessi non sono modificabili. Usare `dhclient` per la metrica DHCP e `resolvconf` con integrazione ifupdown per i DNS.
+
+Il servizio privilegiato è disabilitato per impostazione predefinita. Dopo aver installato i file di proprietà di root, verificare i percorsi nelle unità prima di attivarlo. La scheda con ascolto HTTPS fisso è protetta. Non arrestare il servizio durante la prova.
+
+```sh
+sudo install -o root -g root -m 0644 nbx_net_admin.py /usr/local/lib/nbxweb/
+sudo install -o root -g root -m 0644 deploy/nbx-net-admin.service deploy/nbx-net-admin.socket /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now nbx-net-admin.socket
+```
+
 ## Adattare la macchina
 
 - **Telecomando**: in `/etc/nostalgiabox/config.yaml`, `input.keyboard: true` e `keyboard_name_filter: flirc` mirano al ricevitore predefinito. Trova il nome esatto con `sudo -u nostalgiabox /opt/nostalgiabox/.venv/bin/python -m evdev.evtest` se questo modulo è disponibile, o vedi `/proc/bus/input/devices`. Per un altro ricevitore, specificare una parte specifica del suo nome o un `keyboard_devices` esplicito invece del filtro. Non catturare la tastiera generale. Un ricevitore aggiunto dopo l'avvio può richiedere un riavvio del lettore. Vedere [Giocatore → Telecomando](GUIDE.it.md).

@@ -98,6 +98,7 @@ class Storage:
         self.player = player
         self.state = state
         self.reader = None  # Set by the service for legacy profiles; Sources holds its own session.
+        self.fstab = None
         self.seen = {}  # profile -> (kernel mount ID, device identity), only for known USB mounts
         self.issues = {}
         try:
@@ -143,7 +144,8 @@ class Storage:
                     stale = device != known[1]
                 elif not device or row.device != device[0]:
                     conflict = True
-                if row.kind != profile['fs'] or row.root != '/':
+                if (row.kind != profile['fs'] or row.root != '/'
+                        or any(r.device == row.device and r.target != path for r in rows)):
                     conflict = True
             elif device and any(r.device == device[0] for r in rows):
                 conflict = True
@@ -152,7 +154,12 @@ class Storage:
         else:
             status.update(source=profile['source'])
             types = ('cifs',) if kind == 'smb' else ('nfs', 'nfs4')
-            if row and (row.source != profile['source'] or row.kind not in types):
+            if row and (row.source != profile['source'] or row.kind not in types or row.root != '/'):
+                conflict = True
+        if self.fstab:
+            try:
+                self.fstab.independent(path)
+            except (OSError, Error):
                 conflict = True
         status['conflict'] = conflict
         return status
@@ -176,14 +183,19 @@ class Storage:
             return self._perform(action, profile, automatic)
         path = str(self.root / profile['id'])
         with self.reader.hold(str(self.root), extra=False) as session:
-            self._perform(action, profile, automatic)
-            row = next((r for r in read_mounts() if r.target == path), None)
-            require(bool(row) == (action == 'mount'), 'État du montage à vérifier localement.')
-            session.verify(path, row)
+            row = self._perform(action, profile, automatic, session)
+            try:
+                session.verify(path, row)
+            except (Error, OSError):
+                # Roll back a failed read test only while our exact mount still exists.
+                if row and row in read_mounts():
+                    self._perform('unmount', profile, automatic=True)
+                raise
             session.changed = True
 
-    def _perform(self, action, profile, automatic):
-        item = self._inspect(profile, read_mounts())
+    def _perform(self, action, profile, automatic, session=None):
+        before = read_mounts()
+        item = self._inspect(profile, before)
         require(not item['conflict'], 'Montage étranger ou point occupé. Vérification locale requise.')
         path = item['target']
         mounting = action == 'mount'
@@ -195,6 +207,15 @@ class Storage:
             require(action == 'unmount' and item['mounted'], 'Support non monté.')
             require(automatic or not item.get('reconnect'), 'Désactivez d’abord la reconnexion USB.')
             trusted_dir(self.root)
+            row = next(r for r in before if r.target == path)
+            if session:
+                if item.get('stale'):
+                    session.verify(path, row, probe=False)
+                else:
+                    session.verify(path, row)
+            current = read_mounts()
+            require(row in current and not self._inspect(profile, current)['conflict'],
+                    'Montage étranger ou point occupé. Vérification locale requise.')
             run([UMOUNT, '--no-canonicalize', '--internal-only', '--', path],
                 'Démontage impossible : arrêter la lecture ou vérifier le réseau', timeout=30, capture=False)
         rows = read_mounts()
@@ -205,6 +226,7 @@ class Storage:
                 self._remember(profile, rows)
             else:
                 self.seen.pop(item['id'], None)
+        return next((r for r in rows if r.target == path), None)
 
     def _remember(self, profile, rows):
         row = next(r for r in rows if r.target == str(self.root / profile['id']))

@@ -293,6 +293,12 @@ En **Reproductor → Pantalla del televisor**, elegir el **Sin efecto**, **Nieve
 
 ![Jugador: Bota, caché y guardar posiciones](images/settings.png)
 
+**Sistema → Red**. Como administrador, elija Ethernet o Wi-Fi y luego DHCP o IPv4 fija. Introduzca una IP privada libre, la máscara y, si procede, la puerta de enlace y los DNS. La métrica establece la prioridad de las rutas.
+
+- **Acceso HTTPS automático**. Use `NBX_BIND=auto` en lugar de una dirección fija para iniciar Studio sin Wi-Fi. Studio sigue las IPv4 privadas de las tarjetas Ethernet y Wi-Fi activas aunque cambien. Mantenga las restricciones de `NBX_ALLOW`. Reserve las direcciones e inclúyalas en el certificado, que no se regenera automáticamente.
+- **Acceso HTTPS adicional**. Desde la dirección principal, confirme otra IPv4 privada activa. Resérvela en el router y compruebe el certificado para ambas IP. Los clientes autorizados no cambian. La IP principal sigue siendo necesaria al arrancar. Si cambia la IP, el acceso no se traslada automáticamente.
+- **[IPv4](INSTALLATION.es.md)**. Haga la prueba sin reproducción y con otro acceso disponible. Al reconectar la interfaz, compruebe la dirección y el certificado antes de confirmar en 120 segundos. Sin confirmación, el servicio intenta restaurar los ajustes anteriores. DHCP puede asignar otra dirección.
+
 ## 13 · Seguir la reproducción y los vídeos nuevos
 
 **Sistema → Información** refresca cada cinco segundos cuando la pestaña es visible. **Actualizar** requiere una lectura inmediata. La parte superior indica la emisión y su progresión durante la reproducción. Esta consulta no despierta al reproductor. Un dash indica una medida indisponible, no un valor cero.
@@ -336,6 +342,8 @@ Abrir un registro no inicia una búsqueda. Sin la activación de los registros a
 
 Si el asistente de origen ha sido activado en lugar de los perfiles convencionales, elija un medio autorizado, pruebe la reproducción y luego especifique un modo de nombre y conexión. Eliminar una configuración no elimina los vídeos. Un montaje gestionado por el sistema que es accesible en la escritura de host no puede ser desmantelado por Studio, incluso si el jugador lo ve como sólo lectura.
 
+Al montar una unidad USB autorizada, el asistente comprueba la lectura y guarda la fuente en modo manual. Un recurso compartido del sistema protegido y autorizado se puede montar o desmontar sin añadirlo a Studio. La detección por sí sola no concede permisos.
+
 ![Perfil de demostración Mapas SMB, NFS y USB](images/storage.png)
 
 El agente no instala el uso compartido del servidor y no formatea los medios. En VM, compruebe la transferencia USB. Un perfil ausente es diferente de un soporte ausente: el primero es un problema de política, este último es un hardware o cuestión de conexión.
@@ -344,7 +352,7 @@ El agente no instala el uso compartido del servidor y no formatea los medios. En
 
 **Sistema → Actualizaciones → Jugador.** La versión y el modo de instalación se refieren a la unidad actual. Una copia sin un repositorio Git se actualiza mediante el despliegue de un nuevo archivo, preservando la configuración y los datos. Un clon presente en otro lugar no actualiza esta copia.
 
-**Ver ramas y versiones GitHub.** El repositorio propuesto es `Flobul/NostalgiaBoxStudio`. Si GitHub lo informa en privado o inalcanzable, Studio no cambia automáticamente a otro proyecto. Elige un repositorio y luego lanzar la consulta. Seleccione una rama para ver la fecha de su último compromiso, incluso sin liberación. Las versiones son comunes al repositorio. Esta consulta no instala nada y no permite un nuevo perfil de actualización.
+**Ver ramas y versiones GitHub.** El repositorio propuesto es `Flobul/NostalgiaBox-Studio`. Si GitHub lo informa en privado o inalcanzable, Studio no cambia automáticamente a otro proyecto. Elige un repositorio y luego lanzar la consulta. Seleccione una rama para ver la fecha de su último compromiso, incluso sin liberación. Las versiones son comunes al repositorio. Esta consulta no instala nada y no permite un nuevo perfil de actualización.
 
 **Advertencia: Instalar el proyecto original `landonbtw/NostalgiaBox` en lugar de Studio elimina la interfaz web.** El espectador no cambia el reproductor.
 

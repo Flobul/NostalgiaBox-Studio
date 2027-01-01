@@ -1,0 +1,12 @@
+[Unit]
+Description=NostalgiaBox Studio - local IPv4 control
+
+[Socket]
+ListenStream=/run/nbx-net-admin.sock
+SocketUser=root
+SocketGroup=nbxweb
+SocketMode=0660
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

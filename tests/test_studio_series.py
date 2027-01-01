@@ -90,7 +90,7 @@ def test_github_errors_stop_lookup(monkeypatch, status, state):
         def close(self):
             pass
     monkeypatch.setattr(nbxweb.http.client, 'HTTPSConnection', Connection)
-    repo = 'Flobul/NostalgiaBoxStudio'
+    repo = 'Flobul/NostalgiaBox-Studio'
     assert nbxweb.releases({'repo': repo}) == (200, {'state': state})
     assert calls == [('GET', '/repos/' + repo + '/branches?per_page=100')]
 

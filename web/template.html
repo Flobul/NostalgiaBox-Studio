@@ -322,6 +322,7 @@
           <button type="button" data-family="player" data-view="infra" id="infraTab" aria-controls="infra" hidden data-i18n>Télécommande</button>
           <button type="button" data-family="player" data-view="sleep" id="sleepTab" aria-controls="sleep" hidden data-i18n>Veille</button>
           <button type="button" data-family="system" data-view="access" id="accessTab" aria-controls="access" hidden data-i18n>Accès</button>
+          <button type="button" data-family="system" data-view="network" id="networkTab" aria-controls="network" hidden data-i18n>Réseau</button>
           <button type="button" data-family="system" data-view="integrations" id="integrationsTab" aria-controls="integrations" hidden data-i18n>Intégrations</button>
           <button type="button" data-family="system" data-view="updates" id="updatesTab" aria-controls="updates" hidden data-i18n>Mises à jour</button>
           <button type="button" data-family="system" data-view="information" id="informationTab" aria-controls="information" hidden data-i18n>Informations</button>
@@ -419,6 +420,7 @@
         <p class="accessNote" data-i18n>Pour associer un autre navigateur sans touche OK, ouvrez la page de connexion sur cet appareil et choisissez « Afficher le code sur la TV ». Pour révoquer tous les navigateurs à la fois, utilisez le menu TV. Les clés restent valides.</p>
         <p class="accessNote" data-i18n>La clé de pilotage permet de contrôler la lecture, sans accès aux réglages ni à la maintenance.</p>
       </section>
+      <section id="network" class="stack" aria-labelledby="networkTab" hidden></section>
       <section id="infra" class="stack" aria-labelledby="infraTab" hidden><div class="stack" id="infraContent"></div></section>
       <section id="storage" class="stack" aria-labelledby="storageTab" hidden><div class="stack" id="storageContent"></div></section>
       <section id="updates" class="stack" aria-labelledby="updatesTab" hidden><div class="stack" id="updatesContent"></div><div id="updatesShot"></div></section>
@@ -473,7 +475,9 @@ function input(type,id,val,fn,attrs={}){const el=E('input');el.type=type;if(id)e
 function pick(id,val,choices,fn){const el=E('select');if(id)el.id=id; for(const [v,t] of choices)el.add(new Option(t,String(v)));el.value=val==null?'':String(val);el.addEventListener('change',()=>fn(el.value));return el}
 function flag(name,val,fn,id='',detail=''){let el=E('input');el.type='checkbox';el.checked=val;if(id)el.id=id;el.addEventListener('change',()=>fn(el.checked));return put(E('label','flag'),el,put(E('span','',name),detail?hint(detail):null))}
 async function api(route,body){
-  const session=epoch,ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),8500);pending.add(ctrl);
+  // Leave time for the local service to finish a confirmed network operation.
+  const budget=route==='network'?({apply:27000,confirm:17000,rollback:65000})[body?.action]:null;
+  const session=epoch,ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),budget||8500);pending.add(ctrl);
   try{
     const browser=route==='pair'||route==='display-code'||route==='session'||!!key.id;
     const headers=browser?{'X-NBX-Studio':key.id||route}:{'Authorization':'Bearer '+key};
@@ -494,7 +498,7 @@ function leave(message=''){
   $('mediaDialog')?.close();
   clearStation();stopExtensions();resetNavigation();text('maintenanceMsg','');++epoch;for(const c of pending)c.abort();clearTimeout(timer);clearTimeout(scanTimer);cancelAnimationFrame(frame);
   key='';state=draft=data=null;focusIndex=0;locked=dirty=stale=loading=refreshing=sliding=actionPending=false;view='remote';lastPaint='';
-  cataloguePending=false;for(const id of ['channels','networkError','editError','editStatus','savedRev','number','station','sound','status','tvStatus','tvSound','commandError','level','information',...editorPages])$(id).replaceChildren();
+  cataloguePending=false;for(const id of ['channels','networkError','editError','editStatus','savedRev','number','station','sound','status','tvStatus','tvSound','commandError','level','information','network',...editorPages])$(id).replaceChildren();
   codeNotice();$('sessionsList').replaceChildren();$('pairForm').reset();$('key').value='';$('volume').value='0';resetStudioAccess();
   $('console').hidden=true;$('entry').hidden=false;text('loginError',message);entryBusy(location.protocol!=='https:');
 }
@@ -562,6 +566,7 @@ function openView(name){
   $('editor').hidden=!editorPages.includes(name);controls();
   if(['infra','storage','updates'].includes(name))showExtra(name);
   if(name==='access')listSessions();
+  if(name==='network')openNetwork();else $('network').replaceChildren();
   showStation(name);
   showFeatures();
   if(name==='information'){if(!$('information').children.length)$('information').append(note(t('Lecture de l’état de la box…')));refresh()}
@@ -720,6 +725,237 @@ function drawTimes(root){
  });controls()
 }
 function facts(title,rows){const dl=E('dl');for(const [a,b] of rows)dl.append(put(E('div'),E('dt','',a),E('dd','',b??'—')));return sheet(title,dl)}
+function openNetwork(){
+ const content=block('stack'),status=E('p'),reload=btn(t('Actualiser'),()=>load());
+ status.setAttribute('role','status');
+ $('network').replaceChildren(block('bar',E('h2','',pageName('network')),reload),status,content);
+ async function load(change){
+  if(locked||reload.disabled||!studioAccess||view!=='network'||!content.isConnected)return;
+  reload.disabled=content.inert=true;
+  if(change){locked=true;controls()}
+  status.className='hint';status.textContent=t('Chargement…');
+  try{
+   const data=await api('network',change);
+   if(!content.isConnected)return;
+   drawNetwork(content,data,load,!change);
+   status.textContent=!change||data.ipv4?.pending?'':
+    change.action==='confirm'?t('Réglages IPv4 confirmés.'):
+    change.action==='rollback'?t('Réglages IPv4 précédents rétablis.'):
+    change.action==='apply'?t('Actualisez pour vérifier les réglages IPv4.'):t('Accès HTTPS mis à jour.');
+  }catch(e){
+   if(e.obsolete||!content.isConnected)return;
+   // A lost response is not proof that the write failed. Require a fresh GET.
+   if(change?.action!=='apply'||e.status!==400)content.replaceChildren();
+   status.className='notice';status.textContent=networkFailure(change,e.status);
+  }finally{
+   reload.disabled=content.inert=false;
+   if(change&&content.isConnected){
+    locked=false;controls();
+    const feedback=content.querySelector('.ipv4Pending')||status;
+    feedback.tabIndex=-1;feedback.focus({preventScroll:true});feedback.scrollIntoView({block:'nearest'});
+   }
+  }
+ }
+ load();
+}
+function networkFailure(change,status){
+ if(!status)return t('Connexion interrompue. Ne renvoyez pas la demande. Rouvrez Studio à une adresse couverte par le certificat, puis actualisez. Sans confirmation, attendez 120 s et essayez l’ancienne adresse.');
+ if(change?.action){
+  const reason={
+   400:t('Saisie IPv4 invalide. Vérifiez les paramètres de l’interface.'),
+   403:t('Modification IPv4 non autorisée. Vérifiez les droits sur cette interface.'),
+   409:t('Conflit IPv4 : adresse utilisée, opération en cours ou profil modifié. Actualisez avant de continuer.'),
+   503:t('Service IPv4 indisponible. Vérifiez nbx-net-admin puis actualisez.')
+  };
+  if(reason[status])return reason[status];
+ }
+ if(!change)return t('État du réseau indisponible. Actualisez la page.');
+ const reason={
+  400:t('Sélection indisponible. Actualisez pour vérifier les adresses détectées.'),
+  403:t('Modification non autorisée. Vérifiez l’accès principal et les droits de modification.'),
+  409:t('Adresse ou port indisponible. Vérifiez l’accès HTTPS supplémentaire.')
+ };
+ return reason[status]||t('Modification non confirmée. Actualisez pour vérifier l’état avant de réessayer.');
+}
+function secondaryAccess(d,editable,save){
+ if(d.automatic){
+  const panel=sheet(t('Accès HTTPS automatique'),note(t('Toutes les interfaces locales actives avec une IPv4 privée sont suivies. Les règles d’accès restent inchangées.')));
+  for(const i of d.interfaces.filter(i=>i.eligible||i.listening)){
+   const address=i.listening&&i.covered?'https://'+i.address+':'+d.port:i.address;
+   panel.append(E('bdi','',i.name+' · '+address));
+   if(!i.listening)panel.append(E('p','notice',t('Adresse ou port indisponible.')));
+   if(!i.covered)panel.append(E('p','notice',t('Le certificat ne couvre pas cette adresse. Faites mettre à jour le certificat avant de l’utiliser.')));
+  }
+  return panel;
+ }
+ const current=d.secondary;
+ const matches=i=>i.name===current?.name&&i.address===current.address;
+ const covered=d.interfaces.some(i=>matches(i)&&i.covered);
+ const panel=sheet(t('Accès HTTPS supplémentaire'),note(t('Cet accès ne modifie ni l’adresse principale, ni les règles d’accès, ni les paramètres IPv4.')));
+ const warning=t('Le certificat ne couvre pas cette adresse. Faites mettre à jour le certificat avant de l’utiliser.');
+ if(current){
+  const {name,address,active}=current;
+  const host=address.includes(':')?'['+address+']':address;
+  panel.append(E('strong','',active?t('Accès supplémentaire actif'):t('Accès supplémentaire inactif')),
+   E('bdi','',name+' · '+(active&&covered?'https://'+host+':'+d.port:address)));
+  if(!covered)panel.append(E('p','notice',warning));
+ }else panel.append(E('strong','',t('Aucun accès supplémentaire')));
+ if(!editable)return panel;
+ const choices=d.interfaces.filter(i=>i.eligible&&i.address&&i.address!==d.primary);
+ if(!choices.length&&!current){panel.append(hint(t('Aucune autre adresse disponible.')));return panel}
+ const options=[['',t('Désactivé')],...choices.map((i,n)=>[n,i.name+' · '+i.address])];
+ const index=current?choices.findIndex(matches):'';
+ // A saved interface may have vanished. Allow removal, never select another IP for it.
+ if(index===-1)options.push([-1,current.name+' · '+current.address]);
+ const alert=E('p','notice');alert.setAttribute('role','status');
+ const select=pick('networkSecondary',index,options,value=>{
+  apply.disabled=value===String(index);
+  const selected=choices[value];
+  alert.textContent=selected&&!selected.covered&&!matches(selected)?warning:'';
+ });
+ if(index===-1)select.selectedOptions[0].disabled=true;
+ const apply=btn(t('Modifier l’accès HTTPS'),()=>{
+  const next=choices[select.value];
+  const question=next?t('Utiliser {ip} comme seule adresse supplémentaire ?', {ip:next.address}):t('Retirer l’accès HTTPS supplémentaire ?');
+  if(confirm(question))save({secondary:next?{name:next.name,address:next.address}:null});
+ },'primary','saveSecondary');
+ apply.disabled=true;
+ panel.append(label(t('Adresse supplémentaire'),select,t('Si nécessaire, réservez le bail DHCP de cette adresse sur le routeur.')),alert,apply);
+ return panel;
+}
+function networkWarning(){
+ return t('La connexion peut être interrompue. Vérifiez que le certificat HTTPS couvre la nouvelle adresse. Sans confirmation sous 120 s, les réglages précédents seront rétablis automatiquement.');
+}
+function ipv4Number(value){
+ const octets=value.trim().split('.');
+ if(octets.length!==4||octets.some(x=>!/^(0|[1-9]\d{0,2})$/.test(x)||Number(x)>255))return null;
+ return octets.reduce((ip,x)=>ip*256+Number(x),0);
+}
+function validateIPv4(form){
+ const {mode,address,mask,gateway,dns1,dns2,metric}=form.elements;
+ function invalid(field,message){field.setCustomValidity(message);return field.reportValidity()}
+ if(mode.value==='static'){
+  const ip=ipv4Number(address.value);
+  const [a,b]=address.value.trim().split('.').map(Number);
+  const minimum=a===10?8:a===172&&b>=16&&b<=31?12:a===192&&b===168?16:0;
+  if(ip===null||!minimum)return invalid(address,t('Saisissez une adresse IPv4 privée.'));
+  const bits=ipv4Number(mask.value),hosts=(~bits)>>>0;
+  // The host bits must be contiguous and the subnet must stay inside the private range.
+  if(bits===null||hosts<3||hosts>=2**(32-minimum)||(hosts&(hosts+1)))
+   return invalid(mask,t('Vérifiez le masque décimal, par exemple 255.255.255.0.'));
+  const usable=n=>(n&hosts)!==0&&(n&hosts)!==hosts;
+  if(!usable(ip))return invalid(address,t('Les adresses réseau et de diffusion sont réservées.'));
+  const gw=ipv4Number(gateway.value);
+  if(gateway.value.trim()&&(gw===null||gw===ip||(gw&bits)!==(ip&bits)||!usable(gw)))
+   return invalid(gateway,t('Choisissez une autre adresse du même sous-réseau.'));
+  for(const field of [dns1,dns2]){
+   if(field.disabled||!field.value.trim())continue;
+   const dns=ipv4Number(field.value);
+   if(!dns||dns>=0xe0000000)return invalid(field,t('Vérifiez l’adresse IPv4 du serveur DNS.'));
+  }
+ }
+ const value=metric.value.trim();
+ if(value&&(!/^\d{1,5}$/.test(value)||Number(value)>65535))return invalid(metric,t('Saisissez un entier de 0 à 65535.'));
+ return true;
+}
+function ipv4Form(profile,dnsSupported,save){
+ const form=E('form','fields'),{name,revision}=profile;
+ form.setAttribute('aria-label',name);form.autocomplete='off';
+ const options=[['dhcp',t('Automatique (DHCP)')],['static',t('IP fixe')]];
+ if(profile.mode==='unknown')options.unshift(['',t('Choisir un mode')]);
+ const mode=pick('',profile.mode,options,update);
+ mode.name='mode';mode.required=true;
+ const field=(key,value,attrs={})=>Object.assign(E('input'),{name:key,value:value||'',spellcheck:false},attrs);
+ const address=field('address',profile.address,{required:true});
+ const mask=field('mask',profile.mask,{required:true,placeholder:'255.255.255.0'});
+ const gateway=field('gateway',profile.gateway);
+ const dns1=field('dns1',profile.dns[0],{disabled:!dnsSupported});
+ const dns2=field('dns2',profile.dns[1],{disabled:!dnsSupported});
+ const metric=field('metric',profile.metric,{inputMode:'numeric',placeholder:t('Automatique')});
+ const manual=put(E('fieldset','ipv4Fields'),label(t('IPv4 privée'),address),label(t('Masque de sous-réseau'),mask),
+  label(t('Passerelle (facultative)'),gateway),label(t('DNS principal'),dns1),label(t('DNS secondaire'),dns2));
+ if(!dnsSupported)manual.append(hint(t('Installez resolvconf pour modifier les DNS.')));
+ function update(){manual.hidden=manual.disabled=mode.value!=='static'}
+ form.addEventListener('input',()=>{for(const el of form.querySelectorAll('input'))el.setCustomValidity('')});
+ update();
+ const apply=E('button','primary',t('Appliquer à {name}',{name}));apply.type='submit';
+ form.append(label(t('Mode IPv4'),mode),manual,label(t('Métrique (0–65535, facultative)'),metric,
+  t('La route avec la valeur la plus basse est prioritaire.')),apply);
+ form.addEventListener('submit',event=>{
+  event.preventDefault();
+  if(!validateIPv4(form))return;
+  const fixed=mode.value==='static';
+  const change={action:'apply',name,mode:mode.value,revision,confirm:true,
+   address:fixed?address.value.trim():'',mask:fixed?mask.value.trim():'',gateway:fixed?gateway.value.trim():'',
+   dns:fixed&&dnsSupported?[dns1.value.trim(),dns2.value.trim()].filter(Boolean):[],metric:metric.value.trim()};
+  const target=fixed?change.address:'DHCP';
+  if(confirm(t('Appliquer {target} à {name} ?',{name,target})+'\n'+networkWarning()))save(change);
+ });
+ return form;
+}
+function pendingIPv4(ipv4,verified,load){
+ const {name,address,token,ready,seconds}=ipv4.pending;
+ const panel=sheet(t('Modification en attente · {name}',{name}),note(networkWarning()));
+ panel.classList.add('ipv4Pending');
+ if(address)panel.append(E('strong','',address));
+ const time=E('bdi');
+ const check=btn(t('Vérifier la connexion'),()=>load(),'','networkCheck');
+ const keep=btn(t('Confirmer les réglages'),()=>load({action:'confirm',token}),'primary','networkConfirm');
+ const undo=btn(t('Rétablir les réglages précédents'),()=>load({action:'rollback',token}),'','networkRollback');
+ panel.append(time,note(verified&&ready?t('Vérifiez que le réseau fonctionne avant de confirmer.'):
+  t('Vérifiez la connexion pour pouvoir confirmer.')),block('barwrap',check,keep,undo));
+ // Only a new GET can unlock confirmation. Never resend a write on a timer.
+ const deadline=Date.now()+seconds*1000;
+ function tick(){
+  const left=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+  time.textContent=left?t('Retour automatique dans {seconds} s',{seconds:left}):t('Délai écoulé. Actualisez pour vérifier les réglages.');
+  undo.disabled=!left||!token||!ipv4.available;
+  keep.disabled=undo.disabled||!verified||ready!==true;
+  if(left)setTimeout(()=>{if(panel.isConnected)tick()},1000);
+ }
+ tick();return panel;
+}
+function readonlyIPv4(card,profile,fixed,dnsSupported){
+ if(profile&&profile.mode!=='unknown'){
+  const values=[[t('Mode IPv4'),profile.mode==='static'?t('IP fixe'):t('Automatique (DHCP)')],
+   [t('IPv4 privée'),profile.mode==='static'?profile.address:''],[t('Masque de sous-réseau'),profile.mask],[t('Passerelle'),profile.gateway],
+   ['DNS',profile.dns.join(' · ')],[t('Métrique'),profile.metric]];
+  const list=E('dl');
+  for(const [key,value] of values)if(value)list.append(put(E('div'),E('dt','',key),E('dd','',value)));
+  card.append(list);
+ }
+ if(fixed)card.append(hint(t('IPv4 en lecture seule : l’adresse HTTPS principale est fixe. Utilisez NBX_BIND=auto pour libérer cette interface.')));
+ else card.append(hint(t('IPv4 en lecture seule. Vérifiez le profil ifupdown de cette interface.')));
+ if(!dnsSupported&&profile?.dns.length)card.append(hint(t('Installez resolvconf pour modifier les DNS.')));
+}
+function drawNetwork(root,d,save,verified){
+ const ipv4=d.ipv4,available=ipv4?.available===true;
+ const profiles=new Map((ipv4?.profiles||[]).map(p=>[p.name,p]));
+ const editable=d.editable===true&&(d.automatic===true||d.current===d.primary);
+ const access=facts(t('Accès HTTPS au Studio'),[
+  ...(d.automatic?[]:[[t('Adresse principale'),d.primary]]),[t('Adresse utilisée ici'),d.current],[t('Port HTTPS'),d.port]
+ ]);
+ const interfaces=d.interfaces.map(i=>{
+  const kind=i.kind==='wifi'?'Wi-Fi':i.kind==='ethernet'?'Ethernet':t('Autre interface');
+  const details=[kind,i.up?t('Liaison active'):t('Liaison inactive')];
+  if(i.speed!=null)details.push(withUnit(i.speed,t('Mb/s')));
+  const profile=profiles.get(i.name);
+  const card=sheet(i.name,E('strong','',i.address||t('Sans adresse IP')),note(details.join(' · ')));
+  if(available&&!ipv4.pending){
+   if(profile?.editable===true)card.append(ipv4Form(profile,ipv4.dnsSupported!==false,save));
+   else readonlyIPv4(card,profile,!d.automatic&&d.primary&&i.address===d.primary,ipv4.dnsSupported!==false);
+  }
+  return card;
+ });
+ if(!editable&&!d.automatic)access.append(note(t('Lecture seule pour HTTPS. Utilisez l’accès principal et vérifiez le stockage.')));
+ root.replaceChildren();
+ if(ipv4?.pending)root.append(pendingIPv4(ipv4,verified,save));
+ root.append(E('h3','',t('Interfaces réseau')));
+ if(interfaces.some(card=>card.querySelector('form')))root.append(note(networkWarning()));
+ if(!available)root.append(note(t('IPv4 en lecture seule. Installez ou vérifiez le service nbx-net-admin sur le lecteur.')));
+ root.append(interfaces.length?block('networkCards',...interfaces):note(t('Aucune interface détectée.')),
+  block('split',access,secondaryAccess(d,editable,save)));
+}
 function drawInfo(s){
  const m=s.system||{},c=s.channels.find(v=>v.number===s.channel),now=block('focus',E('span','kicker',words()[s.status]+' · '+(c?channelLabel(c):'')),E('b','',s.standby?t('Lecteur en veille'):s.current||t('En attente d’une vidéo')));
  if(!s.standby){if(s.duration>0&&s.position!=null){const p=E('progress');p.max=s.duration;p.value=s.position;p.setAttribute('aria-label',t('Progression de la vidéo'));now.append(p)}now.append(hint(clock(s.position)+' / '+clock(s.duration)));if(s.next)now.append(hint(t('Ensuite : ')+s.next))}

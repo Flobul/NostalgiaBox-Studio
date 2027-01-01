@@ -137,6 +137,23 @@ openssl x509 -in cert.new -noout -dates -fingerprint -sha256 -ext subjectAltName
 
 After checking the IP and certificate, place the new files under the names `key` and `cert` (root, `0600` ) and restart **only** `nbxweb.service`. Check the new fingerprint on the phone. If Jeedom is used, also replace its copy of the public certificate. Restrict the local firewall to expected customers. Never redirect this port from the Internet. In case of problem, restore the old pair and `studio.env` together, then restart the bridge.
 
+### Network and HTTPS access
+
+Use `NBX_BIND=auto` instead of a fixed address to start without Wi-Fi. Studio tracks private IPv4 addresses of active Ethernet and Wi-Fi adapters across lease changes. Keep `NBX_ALLOW` restricted. Reserve the addresses and include them in the certificate; it is not regenerated automatically.
+
+Install `nbx_network.py` beside `nbxweb.py`. Keep `NBX_BIND` and `NBX_ALLOW`. Include both IPs in the certificate (example: `subjectAltName=IP:192.0.2.10,IP:192.0.2.11`) and retain existing names. Studio cannot change client trust or the certificate.
+
+Optional editing requires a simple Debian setup with `ifupdown` and `iproute2`. Back up `/etc/network/interfaces` and keep local access. Non-empty includes and complex profiles are not editable. Use `dhclient` for DHCP metrics and `resolvconf` with its ifupdown hook for DNS.
+
+The privileged service is disabled by default. After installing the root-owned files, check the unit paths before activation. An adapter serving a fixed HTTPS bind is protected. Do not stop the service during a trial.
+
+```sh
+sudo install -o root -g root -m 0644 nbx_net_admin.py /usr/local/lib/nbxweb/
+sudo install -o root -g root -m 0644 deploy/nbx-net-admin.service deploy/nbx-net-admin.socket /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now nbx-net-admin.socket
+```
+
 ## Adapting the machine
 
 - **Remote control**: in `/etc/nostalgiabox/config.yaml`, `input.keyboard: true` and `keyboard_name_filter: flirc` target the default receiver. Find the exact name with `sudo -u nostalgiabox /opt/nostalgiabox/.venv/bin/python -m evdev.evtest` if this module is available, or see `/proc/bus/input/devices`. For another receiver, specify a specific part of its name or an explicit `keyboard_devices` instead of the filter. Do not capture the general keyboard. A receiver added after boot may require a reboot of the player. See [Player → Remote control](GUIDE.en.md).

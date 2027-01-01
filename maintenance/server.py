@@ -15,6 +15,7 @@ from time import monotonic as clock
 
 from . import sources, updates
 from .policy import Error, decode, load, require, trusted_dir
+from .fstab import Fstab
 from .reader import Reader
 from .storage import Storage
 
@@ -207,6 +208,7 @@ def storage_backend(cfg, actor):
     legacy = Storage(cfg, actor)
     if cfg['mounts']:
         legacy.reader = Reader(actor[0])
+        legacy.fstab = Fstab()
     return legacy, bool(legacy.auto_flags)
 
 

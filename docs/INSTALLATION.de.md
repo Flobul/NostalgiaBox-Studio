@@ -137,6 +137,23 @@ openssl x509 -in cert.new -noout -dates -fingerprint -sha256 -ext subjectAltName
 
 Nach Prüfung der IP und des Zertifikats legen Sie die neuen Dateien unter den Namen `key` und `cert` (root, `0600` ) und starten Sie **nur** `nbxweb.service` neu. Überprüfen Sie den neuen Fingerabdruck auf dem Telefon. Wenn Jeedom verwendet wird, ersetzen Sie auch die Kopie des öffentlichen Zertifikats. Beschränken Sie die lokale Firewall auf erwartete Kunden. leiten Sie diesen Port niemals aus dem Internet um. Stellen Sie im Falle eines Problems das alte Paar und `studio.env` zusammen wieder her, und starten Sie die Brücke neu.
 
+### Netzwerk und HTTPS-Zugriff
+
+Mit `NBX_BIND=auto` statt einer festen Adresse startet Studio auch ohne WLAN und folgt den privaten IPv4-Adressen aktiver Ethernet- und WLAN-Karten bei Adresswechseln. Behalten Sie die Einschränkungen von `NBX_ALLOW` bei. Reservieren Sie die Adressen und nehmen Sie sie ins Zertifikat auf. Es wird nicht automatisch erneuert.
+
+Installieren Sie `nbx_network.py` neben `nbxweb.py`. Behalten Sie `NBX_BIND` und `NBX_ALLOW` bei. Nehmen Sie beide IPs ins Zertifikat auf (Beispiel: `subjectAltName=IP:192.0.2.10,IP:192.0.2.11`) und behalten Sie die bisherigen Namen. Studio ändert weder Zertifikat noch Vertrauenseinstellungen.
+
+Die optionale Bearbeitung erfordert eine einfache Debian-Konfiguration mit `ifupdown` und `iproute2`. `/etc/network/interfaces` sichern und lokalen Zugang behalten. Nicht leere Einbindungen und komplexe Profile sind nicht bearbeitbar. Für DHCP-Metriken `dhclient` und für DNS `resolvconf` mit ifupdown-Integration verwenden.
+
+Der privilegierte Dienst ist standardmäßig deaktiviert. Nach Installation der Dateien mit Eigentümer root vor der Aktivierung die Pfade in den Units prüfen. Die Karte mit fester HTTPS-Bindung ist geschützt. Den Dienst während des Tests nicht stoppen.
+
+```sh
+sudo install -o root -g root -m 0644 nbx_net_admin.py /usr/local/lib/nbxweb/
+sudo install -o root -g root -m 0644 deploy/nbx-net-admin.service deploy/nbx-net-admin.socket /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now nbx-net-admin.socket
+```
+
 ## Anpassung der Maschine
 
 - **Fernbedienung**: in `/etc/nostalgiabox/config.yaml`, `input.keyboard: true` und `keyboard_name_filter: flirc` auf den Standard-Empfänger zielen. Den genauen Namen mit `sudo -u nostalgiabox /opt/nostalgiabox/.venv/bin/python -m evdev.evtest` finden, wenn dieses Modul verfügbar ist, oder siehe `/proc/bus/input/devices`. Für einen anderen Empfänger geben Sie einen bestimmten Teil seines Namens oder einen expliziten `keyboard_devices` anstelle des Filters an. Erfassen Sie nicht die allgemeine Tastatur. Ein nach dem Booten hinzugefügter Empfänger erfordert möglicherweise einen Neustart des Players. siehe [Spieler: Fernbedienung](GUIDE.de.md).

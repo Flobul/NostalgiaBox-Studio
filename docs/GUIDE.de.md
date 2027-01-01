@@ -293,6 +293,12 @@ Wählen Sie in **Player → TV-Anzeige** den Übergang **Kein Effekt**, **Bildra
 
 ![Spieler: Booten, Cache und Speichern von Positionen](images/settings.png)
 
+**System → Netzwerk**. Als Administrator Ethernet oder WLAN wählen, dann DHCP oder eine feste IPv4-Adresse. Für eine feste Adresse eine freie private IP und die Netzmaske sowie optional Gateway und DNS angeben. Die Metrik bestimmt die Routenpriorität.
+
+- **Automatischer HTTPS-Zugriff**. Mit `NBX_BIND=auto` statt einer festen Adresse startet Studio auch ohne WLAN und folgt den privaten IPv4-Adressen aktiver Ethernet- und WLAN-Karten bei Adresswechseln. Behalten Sie die Einschränkungen von `NBX_ALLOW` bei. Reservieren Sie die Adressen und nehmen Sie sie ins Zertifikat auf. Es wird nicht automatisch erneuert.
+- **Zusätzlicher HTTPS-Zugriff**. Bestätigen Sie über die Hauptadresse eine weitere aktive private IPv4-Adresse. Reservieren Sie diese im Router und prüfen Sie das Zertifikat für beide IPs. Die zugelassenen Clients bleiben unverändert. Die Hauptadresse ist beim Start weiterhin nötig. Ein Adresswechsel verschiebt den Zugriff nicht automatisch.
+- **[IPv4](INSTALLATION.de.md)**. Nur außerhalb der Wiedergabe mit einem zweiten Zugang testen. Nach der Neuverbindung Adresse und Zertifikat prüfen und innerhalb von 120 Sekunden bestätigen. Sonst versucht der Dienst, die bisherigen Einstellungen wiederherzustellen. DHCP kann eine andere Adresse vergeben.
+
 ## 13 · Wiedergabe und neue Videos verfolgen
 
 **System → Informationen** wird alle fünf Sekunden aktualisiert, wenn der Reiter sichtbar ist. **Aktualisieren** erfordert eine sofortige Lesung. Die Oberseite zeigt die Sendung und ihren Verlauf während der Wiedergabe an. Diese Konsultation weckt den Spieler nicht auf. Ein Bindestrich zeigt ein nicht verfügbares Maß an, keinen Nullwert.
@@ -336,6 +342,8 @@ Durch das Öffnen eines Datensatzes wird keine Suche gestartet. Ohne Aktivierung
 
 Wenn der Quellassistent anstelle der herkömmlichen Profile aktiviert wurde, wählen Sie ein autorisiertes Medium, testen Sie die Wiedergabe, geben Sie dann einen Namen und einen Verbindungsmodus an. Entfernen einer Konfiguration löscht keine Videos. Ein systemverwaltetes Reittier, das im Hostschreiben zugänglich ist, kann nicht durch Studio demontiert werden, selbst wenn der Player es als schreibgeschützt ansieht.
 
+Beim Einhängen eines zugelassenen USB-Laufwerks prüft der Assistent den Lesezugriff und speichert die Quelle im manuellen Modus. Geschützte, zugelassene Systemfreigaben lassen sich ohne Aufnahme in Studio ein- und aushängen. Die Erkennung allein erlaubt keine Steuerung.
+
 ![Demonstrationsprofilkarten SMB, NFS und USB](images/storage.png)
 
 Der Agent installiert keine Serverfreigabe und formatiert keine Medien. In VM überprüfen Sie die Übertragung USB. Ein abwesendes Profil unterscheidet sich von einer abwesenden Unterstützung: Ersteres ist ein Richtlinienproblem, letzteres ist ein Hardware- oder Verbindungsproblem.
@@ -344,7 +352,7 @@ Der Agent installiert keine Serverfreigabe und formatiert keine Medien. In VM ü
 
 **System → Aktualisierungen → Spieler.** Die Version und der Installationsmodus betreffen das aktuelle Laufwerk. Eine Kopie ohne Git-Repository wird aktualisiert, indem ein neues Archiv bereitgestellt wird, Konfiguration und Daten beibehalten werden. Ein an anderer Stelle vorhandener Klon aktualisiert diese Kopie nicht.
 
-**Siehe Branchs und Releases GitHub.** Das vorgeschlagene Repository ist `Flobul/NostalgiaBoxStudio`. Wenn GitHub es privat oder unerreichbar meldet, wechselt Studio nicht automatisch zu einem anderen Projekt. Wählen Sie ein Repository und starten Sie dann die Konsultation. Wählen Sie einen Branch, um das Datum des letzten Commits zu sehen, auch ohne Veröffentlichung. Releases sind für das Repository üblich. Diese Konsultation installiert nichts und erlaubt kein neues Update-Profil.
+**Siehe Branchs und Releases GitHub.** Das vorgeschlagene Repository ist `Flobul/NostalgiaBox-Studio`. Wenn GitHub es privat oder unerreichbar meldet, wechselt Studio nicht automatisch zu einem anderen Projekt. Wählen Sie ein Repository und starten Sie dann die Konsultation. Wählen Sie einen Branch, um das Datum des letzten Commits zu sehen, auch ohne Veröffentlichung. Releases sind für das Repository üblich. Diese Konsultation installiert nichts und erlaubt kein neues Update-Profil.
 
 **Warnung: Wenn Sie das ursprüngliche `landonbtw/NostalgiaBox`-Projekt anstelle von Studio installieren, wird die Weboberfläche entfernt.** Der Betrachter ändert den Spieler nicht.
 

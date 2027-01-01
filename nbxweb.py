@@ -26,6 +26,7 @@ from pathlib import Path
 if __name__ == '__main__':
     sys.path.append(str(Path(__file__).resolve().parent))
 from nbx_metadata import Metadata, tmdb_language, TMDB_LANGUAGES
+from nbx_network import Network
 
 
 def support(os_id, major, arch, today):
@@ -485,6 +486,37 @@ def reject_number(_):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 8
+    primary_listener = False
+    next_refresh = 0
+
+    def service_actions(self):
+        if self.primary_listener and time.monotonic() >= self.next_refresh:
+            self.next_refresh = time.monotonic() + 3
+            self.network.refresh()
+
+    def server_close(self):
+        if self.primary_listener:
+            self.network.close()
+        super().server_close()
+
+    def add_listener(self, address):
+        extra = listen((address, self.server_port), retries=0)
+        try:
+            # Share the primary's access policy, credentials, worker limit and jobs.
+            for name in ('public_cert', 'networks', 'capacity', 'policy', 'tls', 'page',
+                         'admin', 'automation', 'rpc', 'metadata', 'network'):
+                setattr(extra, name, getattr(self, name))
+            extra.host = '%s:%d' % extra.server_address
+            threading.Thread(target=extra.serve_forever, args=(.1,), daemon=True).start()
+        except BaseException:
+            extra.server_close()
+            raise
+
+        def stop():
+            extra.shutdown()
+            extra.server_close()
+
+        return stop
 
     def verify_request(self, request, address):
         peer = ipaddress.ip_address(address[0])
@@ -616,6 +648,8 @@ class Handler(BaseHTTPRequestHandler):
             ("POST", "/api/logout"): "logout",
             ("GET", "/api/state"): "state",
             ("GET", "/api/information"): "information",
+            ("GET", "/api/network"): "network",
+            ("POST", "/api/network"): "network",
             ("GET", "/api/jeedom-kit"): "jeedom-kit",
             ("GET", "/api/studio"): "studio",
             ("POST", "/api/station"): "station",
@@ -700,6 +734,9 @@ class Handler(BaseHTTPRequestHandler):
                 status, _ = server.rpc(route, dict(data, ip=self.client_address[0]))
                 # Never relay any prompt content or a grant from this endpoint.
                 return self.reply(status if status in (200, 409, 429) else 503, {})
+            if route == 'network':
+                return self.reply(*server.network.request(
+                    server.server_address[0], data if self.command == 'POST' else None))
             if route == 'jeedom-kit':
                 return self.reply(200, {'zip': jeedom_kit(server.public_cert)})
             if route == 'tmdb':
@@ -799,7 +836,14 @@ def create(address, cert, key, admin, automation, page, rpc, networks):
     tls.load_cert_chain(cert, key)
     hashes = script_hashes(page)
     leaf = public_certificate(cert)
-    server = listen(address)
+    if address[0] == 'auto':
+        if not 1 <= address[1] <= 65535:
+            raise ValueError('invalid automatic port')
+        # Unbound coordinator: only the per-address servers accept connections.
+        server = Server(address, Handler, bind_and_activate=False)
+        server.server_port = address[1]
+    else:
+        server = listen(address)
     server.public_cert = leaf
     server.networks = [ipaddress.ip_network(n) for n in networks]
     server.capacity = threading.BoundedSemaphore(10)
@@ -816,6 +860,8 @@ def create(address, cert, key, admin, automation, page, rpc, networks):
     server.automation = "Bearer " + automation
     server.rpc = rpc
     server.metadata = Metadata(rpc,auto_resolver())
+    server.network = Network(server, cert, server.add_listener)
+    server.primary_listener = True
     return server
 
 
@@ -891,6 +937,12 @@ if __name__ == "__main__":
     )
     threading.Thread(target=server.metadata.run, daemon=True).start()
     try:
-        server.serve_forever()
+        if server.network.automatic:
+            while True:
+                server.network.refresh()
+                time.sleep(3)
+        else:
+            server.serve_forever()
     finally:
         server.metadata.stop()
+        server.server_close()

@@ -73,7 +73,7 @@ const empty = {git:[],mounts:[],apt:false,job:null,busy:false};
 
     def test_approved_studio_profile_first(self):
         self.run_js(r'''
-const profiles = ['landonbtw/NostalgiaBox','Flobul/NostalgiaBoxStudio'].map((repo,i)=>({
+const profiles = ['landonbtw/NostalgiaBox','Flobul/NostalgiaBox-Studio'].map((repo,i)=>({
   id:'p'+i, path:'/opt/player', branch:'main', repo:'https://github.com/'+repo+'.git'}));
 const stop = initMaintenance({notice, t:english, api:async route=>route==='information' ? {installation:'git'} : {...empty,git:profiles}});
 await flush();
@@ -88,7 +88,7 @@ stop();
 
     def test_public_github_lookup(self):
         self.run_js(r'''
-const studio = 'Flobul/NostalgiaBoxStudio', original = 'landonbtw/NostalgiaBox';
+const studio = 'Flobul/NostalgiaBox-Studio', original = 'landonbtw/NostalgiaBox';
 const stop = initMaintenance({notice, t:english, api:async (route, body)=>{
   if(route==='information') return {installation:'copy'};
   if(route==='maintenance') return empty;
@@ -172,7 +172,7 @@ const stop = initMaintenance({notice, t:english, api:async(route,body)=>{
 await flush();
 assert.match(updates.textContent,/Git clone detected.*Clone folder.*HTTPS repository.*Source branch/);
 assert.deepEqual(updates.all().filter(n=>n.tag==='option').map(n=>n.textContent),
-  ['Flobul/NostalgiaBoxStudio','landonbtw/NostalgiaBox','Custom repository',profile.path,profile.repo,profile.branch]);
+  ['Flobul/NostalgiaBox-Studio','landonbtw/NostalgiaBox','Custom repository',profile.path,profile.repo,profile.branch]);
 assert.match(updates.textContent,/Lecteur · installed: 1 · candidate: 2.*ffmpeg · not installed · candidate: unknown/);
 assert.ok(updates.textContent.includes(new Date(Date.now()).toLocaleString('en-US')));
 assert.match(updates.textContent,/2 known updates.*partial list \(1 of 2\).*Lecteur · 1 → 2/);
@@ -215,6 +215,7 @@ const stop = initMaintenance({notice, t:english, api:async(route,body)=>{
 await flush();
 assert.match(storage.textContent,/Films.*SMB \(cifs\) · read\/write.*Managed profiles.*Monter · USB.*Not mounted/);
 assert.match(storage.textContent,/USB reconnection: disabled/);
+assert.match(storage.textContent,/standby/);
 await button(storage,/Enable reconnection/).events.click();
 assert.match(questions.pop(),/^Enable reconnection for Monter\?.*15 seconds/);
 assert.deepEqual(clicks,[]);
@@ -309,7 +310,8 @@ assert.deepEqual(clicks,[{action:'unmount',id:'films',confirm:true}]);
 profile.mounted=false;
 await button(storage,/Actualiser/).events.click();
 assert.match(storage.textContent,/\/media\/Films.*cifs.*Profils gérés.*Non monté/);
-assert.ok(button(storage,/Monter/));
+assert.ok(button(storage,/Monter/).disabled);
+assert.match(storage.textContent,/État incohérent/);
 assert.ok(!button(storage,/Démonter/));
 stop();
 ''')
@@ -337,7 +339,7 @@ reader = null;
 await button(storage,/Réessayer/).events.click();
 assert.match(storage.textContent,/Lecteur indisponible/);
 assert.doesNotMatch(storage.textContent,/secret|Aucun montage|Films|Maintenance indisponible/);
-assert.ok(button(storage,/Démonter/));
+assert.ok(button(storage,/Démonter/).disabled);
 for (reader of [{mounted:true},{media_mounts:null}]) {
   await button(storage,/Actualiser/).events.click();
   assert.match(storage.textContent,/Inventaire indisponible/);
@@ -346,6 +348,7 @@ for (reader of [{mounted:true},{media_mounts:null}]) {
 reader = {media_mounts:[]};
 await button(storage,/Actualiser/).events.click();
 assert.match(storage.textContent,/Aucun montage détecté/);
+assert.ok(button(storage,/Démonter/).disabled);
 assert.doesNotMatch(storage.textContent,/indisponible/);
 agent = null;
 await button(storage,/Actualiser/).events.click();
@@ -567,5 +570,59 @@ assert.ok(button(storage,/^Edit source$/));
 assert.ok(button(storage,/^Remove source$/));
 assert.ok(!updates.textContent.includes('Source updated.'));
 assert.equal(storage.all().filter(n=>n.tag==='input' && n.type==='password').length,0);
+stop();
+''')
+
+    def test_explicit_controls_for_approved_fstab_and_usb_without_preferences(self):
+        self.run_js(r'''
+const base = {id:'base',type:'smb',target:'/media/main',mounted:false,wizard:true,fstab:true,
+              direct:true,switchable:true,system_mode:'demand',label:'Main'};
+const extra = {id:'disc',type:'usb',target:'/srv/nostalgiabox/sources/disc',mounted:false,wizard:true,
+               direct:true,available:true,label:'disc',fs:'exfat',uuid:'ABCD-1234'};
+let info = {media_mounts:[{target:'/media/other',fs:'ext4',read_only:true}]};
+let job;
+const stop = initMaintenance({notice, api:async(route,body)=>{
+  if(route==='information') return info;
+  if(body.action==='status') return {...empty,mounts:[base,extra],job};
+  clicks.push(body);
+  const item=body.id===base.id?base:extra;
+  item.mounted=body.action!=='source_unmount';
+  if(body.action==='source_attach') Object.assign(item,{managed:true,mode:'manual'});
+  if(item.mounted) info.media_mounts.push({target:item.target,fs:item.fs||'cifs',read_only:true});
+  else info.media_mounts=info.media_mounts.filter(m=>m.target!==item.target);
+  job={id:'a',action:body.action,state:'done',profile:item.id,result:{message:'Montage vérifié.'}};
+  return {job};
+}});
+await flush();
+const card = name=>storage.all().find(n=>n.tag==='section' && n.children[0]?.textContent===name);
+const main=()=>card('Main · SMB'), usb=()=>card('disc · USB');
+assert.match(storage.textContent,/other.*profil autorisé.*nbx-maint/);
+assert.ok(button(main(),/^Monter$/));
+assert.ok(button(usb(),/^Monter$/));
+await button(main(),/^Monter$/).events.click();
+assert.deepEqual(clicks,[]);
+confirmed=true;
+await button(main(),/^Monter$/).events.click();
+assert.deepEqual(clicks.pop(),{action:'source_mount',id:'base',confirm:true});
+assert.match(questions.pop(),/demande/);
+assert.ok(button(main(),/Confier/));
+await button(main(),/^Démonter$/).events.click();
+assert.deepEqual(clicks.pop(),{action:'source_unmount',id:'base',confirm:true});
+assert.match(questions.pop(),/demande/);
+assert.ok(button(main(),/^Monter$/));
+await button(usb(),/^Monter$/).events.click();
+assert.match(questions.pop(),/lecture seule.*manuelle/);
+assert.deepEqual(clicks.pop(),{action:'source_attach',id:'disc',confirm:true});
+await button(usb(),/^Démonter$/).events.click();
+assert.deepEqual(clicks.pop(),{action:'source_unmount',id:'disc',confirm:true});
+await button(usb(),/^Monter$/).events.click();
+assert.deepEqual(clicks.pop(),{action:'source_mount',id:'disc',confirm:true});
+base.switchable=false;
+extra.conflict=true;
+await stop.refresh();
+assert.match(main().textContent,/ro,nosuid,nodev,noexec/);
+assert.ok(!button(main(),/^Monter$/));
+assert.ok(!button(usb(),/^Démonter$/));
+assert.match(usb().textContent,/étranger/);
 stop();
 ''')

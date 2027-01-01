@@ -293,6 +293,12 @@ In **Player → TV display**, choose the **No effect**, **Static** or **Digital 
 
 ![Player: Boot, cache and save positions](images/settings.png)
 
+**System → Network**. Administrators: select Ethernet or Wi-Fi, then DHCP or static IPv4. For a static address, enter a free private IP, mask and optional gateway and DNS servers. The metric sets route priority.
+
+- **Automatic HTTPS access**. Use `NBX_BIND=auto` instead of a fixed address to start without Wi-Fi. Studio tracks private IPv4 addresses of active Ethernet and Wi-Fi adapters across lease changes. Keep `NBX_ALLOW` restricted. Reserve the addresses and include them in the certificate; it is not regenerated automatically.
+- **Additional HTTPS access**. From the primary address, confirm another active private IPv4 address. Reserve its lease and check the certificate for both addresses. Allowed clients stay the same. The primary IP is still needed at startup. A new lease does not move access to a different IP.
+- **[IPv4](INSTALLATION.en.md)**. Test outside playback with another way to connect. The adapter reconnects: check the new address and certificate before confirming within 120 seconds. Without confirmation the service attempts to restore the previous settings. DHCP may assign a different address.
+
 ## 13 · Track playback and new videos
 
 **System → Information** refreshes every five seconds when the tab is visible. **Refresh** requires an immediate reading. The top indicates the broadcast and its progression during playback. This consultation does not wake up the player. A dash indicates an unavailable measure, not a zero value.
@@ -336,6 +342,8 @@ Opening a record does not start a search. Without activation of the automatic da
 
 If the source wizard has been activated instead of the conventional profiles, choose an authorized medium, test the playback, then specify a name and connection mode. Remove a configuration does not delete videos. A system-managed mount that is accessible in host writing cannot be dismantled by Studio, even if the player sees it as read-only.
 
+In the wizard, mounting an approved USB drive checks read access and saves it in manual mode. You can mount or unmount an approved, protected system share without adding it to Studio. Detection alone does not grant control.
+
 ![Demonstration Profile Maps SMB, NFS and USB](images/storage.png)
 
 The agent does not install server sharing and does not format media. In VM, check the USB transfer. An absent profile is different from an absent support: the former is a policy issue, the latter is a hardware or connection issue.
@@ -344,7 +352,7 @@ The agent does not install server sharing and does not format media. In VM, chec
 
 **System → Updates → Player.** The version and the installation mode concern the current drive. A copy without a Git repository is upgraded by deploying a new archive, preserving configuration and data. A clone present elsewhere does not update this copy.
 
-**See branches and releases GitHub.** The proposed repository is `Flobul/NostalgiaBoxStudio`. If GitHub reports it privately or unobtainable, Studio does not automatically switch to another project. Choose a repository and then launch the consultation. Select a branch to see the date of its last commit, even without release. Releases are common to the repository. This consultation does not install anything and does not allow a new update profile.
+**See branches and releases GitHub.** The proposed repository is `Flobul/NostalgiaBox-Studio`. If GitHub reports it privately or unobtainable, Studio does not automatically switch to another project. Choose a repository and then launch the consultation. Select a branch to see the date of its last commit, even without release. Releases are common to the repository. This consultation does not install anything and does not allow a new update profile.
 
 **Warning: Installing the original `landonbtw/NostalgiaBox` project instead of Studio removes the web interface.** The viewer does not change the player.
 

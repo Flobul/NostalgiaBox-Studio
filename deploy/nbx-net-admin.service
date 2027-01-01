@@ -1,0 +1,22 @@
+[Unit]
+Description=NostalgiaBox Studio - optional ifupdown trials
+Requires=nbx-net-admin.socket
+After=network.target nbx-net-admin.socket
+ConditionFileIsExecutable=/usr/sbin/ifquery
+ConditionFileIsExecutable=/usr/sbin/ifup
+ConditionFileIsExecutable=/usr/sbin/ifdown
+ConditionFileIsExecutable=/usr/sbin/ip
+ConditionPathExists=/etc/network/interfaces
+
+[Service]
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/nbxweb/nbx_net_admin.py
+RuntimeDirectory=nbx-net-admin
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes
+Restart=on-failure
+RestartSec=2s
+# Leave interface daemons managed by ifupdown (dhclient, wpa_supplicant) alive.
+KillMode=process

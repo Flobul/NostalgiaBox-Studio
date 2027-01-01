@@ -64,7 +64,8 @@ class Fstab:
         require(not any(r.target.startswith(path + '/') or (r.target != '/' and path.startswith(r.target + '/'))
                         for r in rows), DENY)
         require(len(autofs) <= int(demand) and all(r.source == 'systemd-1' for r in autofs), DENY)
-        require(len(volumes) <= 1 and all(r.source == p['source'] and r.kind in kinds for r in volumes), DENY)
+        require(len(volumes) <= 1 and all(r.source == p['source'] and r.kind in kinds and r.root == '/'
+                                          for r in volumes), DENY)
         return 'demand' if demand else 'manual'
 
     def switchable(self, p, path):
@@ -89,7 +90,9 @@ class Fstab:
             units.append(stem + '.automount')
         for unit in units:
             _checked(unit, p, path)
-        require([r for r in storage.read_mounts() if r.target == path] == here, DENY)
+        current = storage.read_mounts()
+        require(self.inspect(p, path, current) == mode and self.switchable(p, path)
+                and [r for r in current if r.target == path] == here, DENY)
         # One ordered transaction for both units; no competing mount(8) on this target.
         run([*PREFIX, '--job-mode=fail', 'start' if mounting else 'stop', *units],
             'Commande du montage système', timeout=60, capture=False)

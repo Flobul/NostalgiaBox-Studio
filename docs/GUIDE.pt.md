@@ -293,6 +293,12 @@ Em **Leitor → Ecrã da TV**, escolha a transição **Sem efeito**, **Ruído** 
 
 ![Jogador: Boot, cache e posições de salvamento](images/settings.png)
 
+**Sistema → Rede**. Como administrador, selecione Ethernet ou Wi-Fi e depois DHCP ou IPv4 fixo. Para um endereço fixo, introduza um IP privado livre, a máscara e, opcionalmente, o gateway e os servidores DNS. A métrica define a prioridade das rotas.
+
+- **Acesso HTTPS automático**. Utilize `NBX_BIND=auto` em vez de um endereço fixo para iniciar o Studio sem Wi-Fi. O Studio acompanha os IPv4 privados das placas Ethernet e Wi-Fi ativas mesmo quando mudam. Mantenha as restrições de `NBX_ALLOW`. Reserve os endereços e inclua-os no certificado, que não é regenerado automaticamente.
+- **Acesso HTTPS adicional**. A partir do endereço principal, confirme outro IPv4 privado ativo. Reserve-o no router e verifique o certificado para ambos os IP. Os clientes autorizados não mudam. O IP principal continua a ser necessário no arranque. O acesso não passa automaticamente para um novo IP.
+- **[IPv4](INSTALLATION.pt.md)**. Teste fora da reprodução e com acesso alternativo. Após a reconexão, verifique o endereço e o certificado e confirme em 120 segundos. Sem confirmação, o serviço tenta restaurar as definições anteriores. O DHCP pode atribuir outro endereço.
+
 ## 13 · Acompanhar a reprodução e os novos vídeos
 
 **Sistema → Informações** atualiza a cada cinco segundos quando a aba está visível. **Atualizar** requer uma leitura imediata. O topo indica a transmissão e sua progressão durante a reprodução. Esta consulta não desperta o leitor. Um traço indica uma medida indisponível, não um valor zero.
@@ -336,6 +342,8 @@ A abertura de um registo não inicia uma pesquisa. Sem activação dos registos 
 
 Se o assistente de origem tiver sido activado em vez dos perfis convencionais, escolha um meio autorizado, teste a reprodução, em seguida, especifique um nome e modo de conexão. Remova uma configuração não exclui vídeos. Uma montagem gerida pelo sistema que seja acessível na escrita da máquina não pode ser desmontada em Studio, mesmo que o leitor a veja como somente leitura.
 
+Ao montar uma unidade USB autorizada, o assistente verifica a leitura e guarda a fonte em modo manual. Pode montar ou desmontar uma partilha de sistema protegida e autorizada sem a adicionar ao Studio. A deteção por si só não concede permissões.
+
 ![Mapas de perfil de demonstração SMB, NFS e USB](images/storage.png)
 
 O agente não instala o compartilhamento de servidor e não formata mídia. Na VM, verifique a transferência USB. Um perfil ausente é diferente de um suporte ausente: o primeiro é um problema de política, o último é um problema de hardware ou conexão.
@@ -344,7 +352,7 @@ O agente não instala o compartilhamento de servidor e não formata mídia. Na V
 
 **Sistema → Atualizações → Jogador.** A versão e o modo de instalação dizem respeito à unidade atual. Uma cópia sem um repositório Git é atualizada, implementando um novo arquivo, preservando configurações e dados. Um clone presente em outro lugar não atualiza esta cópia.
 
-**Ver sucursais e libertações GitHub.** O repositório proposto é `Flobul/NostalgiaBoxStudio`. Se GitHub o reportar em particular ou não, Studio não muda automaticamente para outro projeto. Escolha um repositório e então inicie a consulta. Selecione um branch para ver a data de seu último commit, mesmo sem lançamento. As versões são comuns ao repositório. Esta consulta não instala nada e não permite um novo perfil de atualização.
+**Ver sucursais e libertações GitHub.** O repositório proposto é `Flobul/NostalgiaBox-Studio`. Se GitHub o reportar em particular ou não, Studio não muda automaticamente para outro projeto. Escolha um repositório e então inicie a consulta. Selecione um branch para ver a data de seu último commit, mesmo sem lançamento. As versões são comuns ao repositório. Esta consulta não instala nada e não permite um novo perfil de atualização.
 
 **Aviso: Instalar o projeto `landonbtw/NostalgiaBox` original em vez de Studio remove a interface web.** O visualizador não muda o leitor.
 
