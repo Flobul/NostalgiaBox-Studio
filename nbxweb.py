@@ -504,7 +504,7 @@ class Server(ThreadingHTTPServer):
         try:
             # Share the primary's access policy, credentials, worker limit and jobs.
             for name in ('public_cert', 'networks', 'capacity', 'policy', 'tls', 'page',
-                         'admin', 'automation', 'rpc', 'metadata', 'network'):
+                         'admin', 'automation', 'rpc', 'metadata', 'network', 'snapshots', 'health'):
                 setattr(extra, name, getattr(self, name))
             extra.host = '%s:%d' % extra.server_address
             threading.Thread(target=extra.serve_forever, args=(.1,), daemon=True).start()
@@ -667,6 +667,8 @@ class Handler(BaseHTTPRequestHandler):
             ("POST", "/api/episode"): "episode",
             ("POST", "/api/update"): "update",
             ("POST", "/api/restore"): "restore",
+            ("POST", "/api/snapshots"): "snapshots",
+            ("POST", "/api/explore"): "explore",
             ("POST", "/api/portable"): "portable",
             ("POST", "/api/rescan"): "rescan",
             ("POST", "/api/command"): "command",
@@ -741,6 +743,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, {'zip': jeedom_kit(server.public_cert)})
             if route == 'tmdb':
                 return self.reply(*configure_tmdb(data))
+            if route == 'snapshots':
+                return self.reply(*server.snapshots.request(data))
             if route == 'metadata':
                 return self.reply(*server.metadata.request(data))
             if route == 'lookup':
@@ -751,7 +755,8 @@ class Handler(BaseHTTPRequestHandler):
             if route == 'studio' and code == 200 and isinstance(body, dict):
                 body = dict(body, **_tmdb_status())
             if route == 'information' and code == 200 and isinstance(body, dict):
-                body = dict(body, system=system_info())
+                stats = body.get('system') or {}
+                body = dict(body, system={**stats, **system_info()}, health=server.health.sample(stats))
         except (ValueError, RecursionError, OSError):
             return self.reply(503)
         if route == "revoke" and code == 200 and account and account["id"] == data.get("id"):
@@ -858,6 +863,10 @@ def create(address, cert, key, admin, automation, page, rpc, networks):
     server.page = page
     server.admin = "Bearer " + admin
     server.automation = "Bearer " + automation
+    from nbx_snapshots import Snapshots
+    from nbx_health import Health
+    server.health = Health()
+    server.snapshots = Snapshots(os.environ.get('STATE_DIRECTORY'), rpc)
     server.rpc = rpc
     server.metadata = Metadata(rpc,auto_resolver())
     server.network = Network(server, cert, server.add_listener)
@@ -882,7 +891,7 @@ def panel():
     """One static, self-contained document. Only packaged, local files are included."""
     root=Path(__file__).with_name('web')
     page=(root/'template.html').read_text(encoding='utf-8')
-    for tag,asset in (('STYLE','studio.css'),('MAINTENANCE','maintenance.js'),
+    for tag,asset in (('STYLE','studio.css'),('ADMIN','admin.js'),('NETTOOLS','nettools.js'),('MAINTENANCE','maintenance.js'),
                       ('LOCALE','locale.js'),('NAVIGATION','navigation.js'),('CONTROLS','controls.js'),('SAMPLES','tv-samples.js'),('STATION','station.js')):
         marker='__NBX_'+tag+'__'
         if page.count(marker)!=1:
@@ -935,6 +944,7 @@ if __name__ == "__main__":
         bridge,
         os.environ["NBX_ALLOW"].split(","),
     )
+    threading.Thread(target=server.snapshots.run, daemon=True).start()
     threading.Thread(target=server.metadata.run, daemon=True).start()
     try:
         if server.network.automatic:
@@ -944,5 +954,6 @@ if __name__ == "__main__":
         else:
             server.serve_forever()
     finally:
+        server.snapshots.stop.set()
         server.metadata.stop()
         server.server_close()

@@ -13,7 +13,7 @@ import struct
 import threading
 from time import monotonic as clock
 
-from . import sources, updates
+from . import release, sources, updates
 from .policy import Error, decode, load, require, trusted_dir
 from .fstab import Fstab
 from .reader import Reader
@@ -30,6 +30,7 @@ class Controller:
     def __init__(self, cfg, player, storage, loader=load):
         self.cfg, self.player, self.storage = cfg, player, storage
         self.loader = loader
+        self.releases = [p['id'] for p in cfg['git'] if release.repository(p)]
         self.lock = threading.Lock()
         self.busy = False
         self.job = None
@@ -48,11 +49,14 @@ class Controller:
                            expires_in=max(0, int(self.pending['until'] - clock())))
             busy = self.busy
         return 200, dict(git=self.cfg['git'], apt=self.cfg['apt'], mounts=self.storage.list(),
-                         busy=busy, job=job)
+                         busy=busy, job=job, releases=list(self.releases))
 
     def dispatch(self, body):
         if not isinstance(body, dict):
             return BAD_REQUEST
+        if body.get('action') == 'care':
+            from . import care
+            return care.dispatch(self, body)
         if body == {'action': 'status'}:
             return self.status()
         with self.lock:
@@ -68,7 +72,7 @@ class Controller:
                 if not self.pending or body['token'] != self.pending['token']:
                     return 409, {'error': 'Aperçu absent, remplacé ou expiré. Vérifiez à nouveau.'}
                 profile, plan = self.pending['profile'], self.pending['plan']
-                action = 'git_apply' if profile else 'apt_apply'
+                action = self.pending['action']
             elif action == 'apt_preview' and keys == {'action'}:
                 if not self.cfg['apt']:
                     return DENIED
@@ -79,9 +83,11 @@ class Controller:
                 if not profile:
                     return DENIED
                 if action in ('source_edit', 'source_add'):
+                    if body['mode'] == 'insert' and profile['type'] != 'usb':
+                        return BAD_REQUEST
                     plan = dict(mode=body['mode'], label=body['label'])
-            elif action in ('git_preview', 'mount', 'unmount', 'reconnect'):
-                git = action == 'git_preview'
+            elif action in ('git_preview', 'release_preview', 'mount', 'unmount', 'reconnect'):
+                git = action in ('git_preview', 'release_preview')
                 fields = {'action', 'id'}
                 if not git:
                     fields.add('confirm')
@@ -95,6 +101,8 @@ class Controller:
                     return BAD_REQUEST
                 choices = self.cfg['git' if git else 'mounts']
                 profile = next((p for p in choices if p['id'] == body['id']), None)
+                if action == 'release_preview' and body['id'] not in self.releases:
+                    return DENIED
                 if not profile or (action == 'reconnect' and 'reconnect' not in profile):
                     return DENIED
             else:
@@ -120,6 +128,11 @@ class Controller:
             require(self.loader() == self.cfg, 'Politique modifiée : redémarrez le service de maintenance.')
             if action == 'git_preview':
                 result = updates.git_preview(profile, self.player)
+            elif action == 'release_preview':
+                result = updates.release_preview(profile, self.player)
+            elif action == 'release_apply':
+                result = updates.release_apply(profile, self.player, plan, Reader(self.player[0]),
+                                               self.cfg['media_root'])
             elif action == 'apt_preview':
                 result = updates.apt_preview()
             elif action == 'git_apply':
@@ -129,7 +142,8 @@ class Controller:
             else:
                 result = self.storage.change(action, profile, plan if action in sources.ACTIONS else enabled)
             if action.endswith('_preview') and result['count']:
-                pending = dict(plan=result, profile=profile, token=secrets.token_hex(16), until=clock() + TTL)
+                pending = dict(plan=result, profile=profile, action=action.removesuffix('_preview') + '_apply',
+                               token=secrets.token_hex(16), until=clock() + TTL)
             public = {key: value for key, value in result.items() if key != 'digest'}
             finished = dict(job, state='done', result=public)
         except Error as exc:

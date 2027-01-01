@@ -1,4 +1,11 @@
 {
+  "Mettre à jour": "Aktualisieren",
+  "Rechercher une mise à jour": "Nach Player-Updates suchen",
+  "Comparaison avec la version stable impossible.": "Vergleich mit der stabilen Version nicht möglich.",
+  "Version stable : {tag}": "Stabile Version: {tag}",
+  "Mettre à jour par archive · {tag} ↗": "Per Archiv aktualisieren · {tag} ↗",
+  "La version locale est plus récente.": "Die lokale Version ist neuer.",
+  "Studio compare les versions stables du dépôt. Installation manuelle sur la box, sans modification automatique.": "Studio vergleicht die stabilen Versionen des Repositorys. Manuelle Installation auf der Box, keine automatischen Änderungen.",
   "1 commit en avance rapide": "1 Commit per Fast-Forward zu übernehmen",
   "1 mise à jour connue": "1 bekannte Aktualisierung",
   "1 paquet à mettre à jour": "1 Paket zu aktualisieren",
@@ -11,6 +18,7 @@
   "Aperçu incomplet. Vérifiez les mises à jour localement.": "Vorschau unvollständig. Suchen Sie vor Ort nach Aktualisierungen.",
   "Appliquer cette version": "Diese Version übernehmen",
   "Appliquer les mises à jour Linux": "Linux-Aktualisierungen installieren",
+  "Au branchement USB, en veille": "Beim Anschließen eines USB-Geräts im Standby",
   "Au démarrage": "Beim Start",
   "Aucun montage détecté dans le dossier des médias.": "Keine eingehängten Dateisysteme im Medienordner erkannt.",
   "Aucun profil Git autorisé dans Studio.": "In Studio sind keine Git-Profile zugelassen.",
@@ -168,5 +176,16 @@
   "Consulter les branches et releases GitHub": "Branches und veröffentlichte Versionen auf GitHub suchen",
   "Aucune branche publiée sur ce dépôt.": "In diesem Repository wurden keine Branches veröffentlicht.",
   "Liste limitée à 100 branches.": "Nur die ersten 100 Branches werden angezeigt.",
-  "Dépôt personnalisé": "Eigenes Repository"
+  "Dépôt personnalisé": "Eigenes Repository",
+  "Vérifier la release stable": "Stabile Version prüfen",
+  "Installer la release stable": "Stabile Version installieren",
+  "Release stable : {tag} · {asset}": "Stabile Version: {tag} · {asset}",
+  "Installer {tag} depuis {repo} ? Le lecteur redémarrera en veille. En cas d’échec, Studio tentera de restaurer la version précédente.": "{tag} aus {repo} installieren? Der Player startet im Standby neu. Bei einem Fehler versucht Studio, die vorherige Version wiederherzustellen.",
+  "Passez le lecteur en veille puis actualisez pour confirmer.": "Versetzen Sie den Player in den Standby und aktualisieren Sie die Ansicht, um zu bestätigen.",
+  "Vérification de la release et du SHA-256…": "Version und SHA-256 werden geprüft…",
+  "Installation et contrôle du lecteur en veille…": "Player wird im Standby installiert und geprüft…",
+  "Release activée et vérifiée en veille.": "Version im Standby aktiviert und geprüft.",
+  "Release stable ou bundle SHA-256 non vérifiable.": "Die stabile Version oder die SHA-256-Prüfsumme des Bundles konnte nicht geprüft werden.",
+  "Activation impossible. Version précédente restaurée.": "Aktivierung fehlgeschlagen. Vorherige Version wiederhergestellt.",
+  "Restauration non vérifiée. Contrôlez le lecteur localement.": "Wiederherstellung nicht bestätigt. Prüfen Sie den Player vor Ort."
 }

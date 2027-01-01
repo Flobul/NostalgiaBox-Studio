@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import stat
 
+from . import release
 from .commands import APT, GIT, run
 from .policy import require, trusted_dir, valid_branch
 
@@ -115,3 +116,65 @@ def apt_apply(plan):
     run([APT, '--assume-yes', *_UPGRADE], 'Échec APT : vérifier les journaux APT/dpkg',
         timeout=3600, capture=False)
     return {'message': 'Mise à jour APT terminée. Vérifiez si un redémarrage est nécessaire.'}
+
+
+def _version(git, commit):
+    source = git('show', commit + ':nostalgiabox/__init__.py')
+    match = re.search(r'^__version__\s*=\s*["\'](' + release.VERSION + r')["\']\s*$', source, re.M)
+    require(match, release.INVALID)
+    return match[1]
+
+
+def release_preview(profile, player):
+    repo = release.repository(profile)
+    require(repo, release.INVALID)
+    git = _clone(profile, player)
+    branch, current = _current(git)
+    plan = release.latest(repo)
+    head, tag = 'refs/heads/' + profile['branch'], 'refs/tags/' + plan['tag']
+    # Resolve outside the checkout; an annotated tag must be peeled to its commit.
+    output = run(_GIT + ['ls-remote', '--exit-code', profile['repo'], head, tag, tag + '^{}'],
+                 release.INVALID, player=player)
+    refs = {}
+    for line in output.splitlines():
+        oid, _, ref = line.partition('\t')
+        require(ref in (head, tag, tag + '^{}') and ref not in refs and _OID.fullmatch(oid), release.INVALID)
+        refs[ref] = oid
+    require(head in refs and tag in refs, release.INVALID)
+    target = refs.get(tag + '^{}', refs[tag])
+    with release.bundle(plan) as path:
+        git('bundle', 'verify', str(path), label=release.INVALID)
+        require(git('bundle', 'list-heads', str(path), head) == target + ' ' + head, release.INVALID)
+        # Import objects only. No local branch, tag or working file is replaced during preview.
+        git('-c', 'transfer.fsckObjects=true', 'bundle', 'unbundle', str(path), label=release.INVALID)
+    require(git('rev-parse', '--verify', target + '^{commit}') == target, release.INVALID)
+    if refs[head] != target:
+        git('fetch', '--no-tags', '--no-recurse-submodules', '--no-auto-gc', profile['repo'], head)
+        require(git('rev-parse', '--verify', 'FETCH_HEAD^{commit}') == refs[head], _DRIFT)
+        git('merge-base', '--is-ancestor', target, refs[head], label=release.INVALID)
+    git('merge-base', '--is-ancestor', current, target, label=release.INVALID)
+    version, previous = _version(git, target), _version(git, current)
+    require(version == plan['tag'].removeprefix('v') and (current == target or
+            tuple(map(int, previous.split('.'))) < tuple(map(int, version.split('.')))), release.INVALID)
+    return dict(plan, local_branch=branch, current=current, target=target, tag_oid=refs[tag],
+                version=version, previous=previous, count=int(git('rev-list', '--count', current + '..' + target)))
+
+
+def release_apply(profile, player, plan, reader, root):
+    require(plan['count'] and release_preview(profile, player) == plan, _DRIFT)
+    git = _clone(profile, player)
+    before = plan['local_branch'], plan['current']
+    after = plan['local_branch'], plan['target']
+
+    def switch():
+        require(_current(git) == before, _DRIFT)
+        git('merge', '--ff-only', '--no-edit', '--no-overwrite-ignore', plan['target'])
+        require(_current(git) == after, _DRIFT)
+
+    def restore():
+        if _current(git) == after:
+            git('reset', '--keep', plan['current'])
+        require(_current(git) == before, _DRIFT)
+
+    release.activate(reader, root, player, plan, switch, restore)
+    return {'current': plan['target'], 'message': 'Release activée et vérifiée en veille.'}

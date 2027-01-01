@@ -477,6 +477,7 @@ def run(tmp):
                 ir_row('KEY_F4').get_by_text('Rétablir').wait_for(state='detached')
                 assert 'YAML' in ir_row('KEY_F4').inner_text() and 'Informations' in ir_row('KEY_F4').inner_text()
                 tab('programmes');page.wait_for_selector('#folderTree')
+                assert page.locator('#fallbackFolder option').count()>1
                 def folder(name):page.locator('#folderTree button',has_text=name).first.click()
                 folder('Archives');folder('Voyages');assert 'Carnet de route' in page.inner_text('#folderTree')
                 folder('Remonter');folder('Ajouter');assert page.locator('.currentDirs button').count()==2
@@ -500,7 +501,16 @@ def run(tmp):
                             page.click('[data-look='+look+']');looks.add(page.locator('#picture').evaluate('e=>e.toDataURL()'))
                         assert len(looks)==4
                         page.click('#reload');page.wait_for_selector('[data-look=mono]')
+                    if name=='information':
+                        page.wait_for_selector('#exportHealth')
+                        assert page.locator('#healthBars progress').count()==3
+                        with page.expect_download() as report:
+                            page.click('#exportHealth')
+                        assert set(json.loads(report.value.path().read_bytes())) <= {'version','cpu','temperature','memory','disk','uptime','hardware','standby','dropped','interfaces'}
                     if name=='storage':
+                        page.wait_for_selector('#explorer .flat')
+                        page.locator('#explorer .flat').first.click()
+                        page.locator('#explorer').get_by_text('↑ Remonter').wait_for()
                         page.locator('#storageContent').get_by_text('Montages détectés par le lecteur').wait_for()
                         assert 'Profils gérés' in page.inner_text('#storageContent')
                         requests_before = sum(route=='information' for route,_ in seen)
@@ -659,6 +669,9 @@ def run(tmp):
                     if lang=='fr':
                         tab('remote');page.click('#standby');page.wait_for_selector('#standby[aria-pressed=true]')
                         tab('backups');page.wait_for_selector('#portableExport');snapshot('backups')
+                        page.click('#snapshotSave');page.wait_for_selector('.snapshotPreview')
+                        page.locator('.snapshotPreview').first.click();page.wait_for_selector('#portableApply')
+                        page.locator('#portablePreview').get_by_text('Annuler',exact=True).click()
                         with page.expect_download() as downloaded:
                             page.click('#portableExport')
                         source=downloaded.value.path().read_bytes()

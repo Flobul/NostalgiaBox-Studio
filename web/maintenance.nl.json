@@ -1,4 +1,11 @@
 {
+  "Mettre à jour": "Bijwerken",
+  "Rechercher une mise à jour": "Zoeken naar een spelerupdate",
+  "Comparaison avec la version stable impossible.": "Vergelijken met de stabiele versie is niet mogelijk.",
+  "Version stable : {tag}": "Stabiele versie: {tag}",
+  "Mettre à jour par archive · {tag} ↗": "Bijwerken via archief · {tag} ↗",
+  "La version locale est plus récente.": "De lokale versie is nieuwer.",
+  "Studio compare les versions stables du dépôt. Installation manuelle sur la box, sans modification automatique.": "Studio vergelijkt stabiele versies uit de repository. Handmatige installatie op de box, zonder automatische wijzigingen.",
   "1 commit en avance rapide": "1 commit via fast-forward toe te passen",
   "1 mise à jour connue": "1 bekende update",
   "1 paquet à mettre à jour": "1 pakket bij te werken",
@@ -11,6 +18,7 @@
   "Aperçu incomplet. Vérifiez les mises à jour localement.": "Onvolledig voorbeeld. Controleer lokaal op updates.",
   "Appliquer cette version": "Deze versie toepassen",
   "Appliquer les mises à jour Linux": "Linux-updates installeren",
+  "Au branchement USB, en veille": "Bij USB-aansluiting in stand-by",
   "Au démarrage": "Bij het opstarten",
   "Aucun montage détecté dans le dossier des médias.": "Geen aangekoppelde bestandssystemen in de mediamap gedetecteerd.",
   "Aucun profil Git autorisé dans Studio.": "Er zijn geen Git-profielen toegestaan in Studio.",
@@ -168,5 +176,16 @@
   "Consulter les branches et releases GitHub": "Branches en releases op GitHub opzoeken",
   "Aucune branche publiée sur ce dépôt.": "Er zijn geen branches gepubliceerd in deze repository.",
   "Liste limitée à 100 branches.": "Alleen de eerste 100 branches worden getoond.",
-  "Dépôt personnalisé": "Aangepaste repository"
+  "Dépôt personnalisé": "Aangepaste repository",
+  "Vérifier la release stable": "Stabiele versie controleren",
+  "Installer la release stable": "Stabiele versie installeren",
+  "Release stable : {tag} · {asset}": "Stabiele versie: {tag} · {asset}",
+  "Installer {tag} depuis {repo} ? Le lecteur redémarrera en veille. En cas d’échec, Studio tentera de restaurer la version précédente.": "{tag} uit {repo} installeren? De speler start opnieuw in stand-by. Bij een fout probeert Studio de vorige versie te herstellen.",
+  "Passez le lecteur en veille puis actualisez pour confirmer.": "Zet de speler in stand-by en vernieuw de pagina om te bevestigen.",
+  "Vérification de la release et du SHA-256…": "Versie en SHA-256 controleren…",
+  "Installation et contrôle du lecteur en veille…": "Speler in stand-by installeren en controleren…",
+  "Release activée et vérifiée en veille.": "Versie geactiveerd en gecontroleerd in stand-by.",
+  "Release stable ou bundle SHA-256 non vérifiable.": "De stabiele versie of de SHA-256-controlesom van de bundel kon niet worden gecontroleerd.",
+  "Activation impossible. Version précédente restaurée.": "Activeren mislukt. Vorige versie hersteld.",
+  "Restauration non vérifiée. Contrôlez le lecteur localement.": "Herstel niet bevestigd. Controleer de speler lokaal."
 }

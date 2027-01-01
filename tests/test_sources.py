@@ -317,6 +317,13 @@ def test_player_stays_in_standby_and_refuses_scans_during_maintenance(tmp_path, 
         assert local.request('storage', {})[0] == 409
         send(app, Action.POWER)
         assert local.request('storage', {})[1]['root'] == str(tmp_path)
+        marker=local.folder/'standby.once'
+        assert local.request('storage', {'standby_once':1})[0] == 400
+        assert local.request('storage', {'standby_once':True})[0] == 200
+        import json
+        assert json.loads(marker.read_text()) == {k:local.state()[k] for k in ('channel','volume','muted')}
+        assert local.request('storage', {'standby_once':True})[0] == 409
+        marker.unlink()
         assert local.request('storage', {'probe':'/etc'})[0] == 400
         assert local.request('storage', {'probe':str(tmp_path/'../escape')})[0] == 400
         assert local.request('rescan', {})[0] == 409
@@ -639,3 +646,27 @@ def test_system_disk_mounted_twice_and_bound_subfolder_are_not_eligible(rig, mon
         mp.setattr(fstab, '_entries', lambda: [[PRIMARY['source'], ROOT, 'cifs', 'noauto,ro,nodev,nosuid,noexec']])
         with pytest.raises(policy.Error):
             fstab.Fstab().inspect(PRIMARY, ROOT, [volume._replace(root='/other')])
+
+
+def test_usb_reconnect_once_per_insertion_only_when_idle(rig, monkeypatch):
+    r, key = rig, DRIVE['id']
+    assert r.send('edit', 'tv', mode='insert', label='Media') == 400
+    assert r.send('attach', key) == 'done'
+    assert r.send('edit', key, mode='insert', label='Media') == 'done'
+    assert r.send('unmount', key) == 'done'
+    r.ctl.tick()
+    assert not r.table  # manual unmount respected
+    monkeypatch.setattr(storage, 'usb_device', lambda p: None)
+    r.ctl.tick()
+    r.reader.busy = True
+    monkeypatch.setattr(storage, 'usb_device', lambda p: ('8:1', 43))
+    r.ctl.tick()
+    assert not r.table
+    r.reader.busy = False
+    r.ctl.tick()
+    assert len(r.table) == 1
+    r.reader.access = False
+    monkeypatch.setattr(storage, 'usb_device', lambda p: None)
+    r.ctl.tick()
+    assert len(r.table) == 1  # never evict a stale mount automatically
+    assert r.events[-1][0] == MOUNT

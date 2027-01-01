@@ -475,6 +475,9 @@ class LocalTV(Extensions):
                 return self.studio.media.enrichment(body)
             if self.studio and route == "media":
                 return self.studio.media.request(body)
+            if self.studio and route == 'explore':
+                from .explorer import request
+                return request(self.studio, body)
             if self.studio and route == 'storage':
                 from .source_access import request
                 return request(self.studio, body)

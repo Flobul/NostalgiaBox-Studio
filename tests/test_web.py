@@ -88,6 +88,9 @@ def test_isolated_https_panel(tmp_path, monkeypatch):
         import json
         import io, base64, zipfile
         from pathlib import Path
+        for name in ('snapshots', 'explore'):
+            for role, expected in ((None,401),(j,403)):
+                assert req('/api/'+name, role, 'POST', '{}')[0] == expected
         path = '/api/network'
         for role, status in ((None, 401), (j, 403)):
             assert req(path, role)[0] == status

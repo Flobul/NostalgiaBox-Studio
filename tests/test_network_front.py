@@ -76,7 +76,8 @@ def studio(browser):
 
     def visit(lang='fr'):
         page = browser.new_page(locale=lang, viewport={'width': 320, 'height': 800})
-        page.set_default_timeout(3000)
+        # Allow cold Chromium startup on busy hosts; API budgets are tested separately.
+        page.set_default_timeout(10000)
         page.on('pageerror', lambda e: ui.errors.append(str(e)))
         page.route('**/*', intercept)
         page.goto(origin)
@@ -96,6 +97,7 @@ def open_network(studio, lang='fr'):
     assert not studio.calls
     page.click('#networkTab')
     page.wait_for_selector('#network')
+    page.set_default_timeout(3000)
     return page
 
 

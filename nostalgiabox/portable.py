@@ -51,7 +51,7 @@ def _program(local, data, *, exporting):
     # The editor validates all leaves, including selections and schedule IDs.
     # Do not export arbitrary machine paths embedded in local YAML exclusions.
     for row in data['channels']:
-        for name in [*sources(row), *row['exclude']]:
+        for name in [*sources(row), *([row['fallback']] if 'fallback' in row else []), *row['exclude']]:
             require(type(name) is str and not re.search(r'(^/|^~|:|\\|(?:^|/)\.\.(?:/|$))', name))
     return local.studio._plan(data, loading=exporting)
 

@@ -86,6 +86,38 @@ assert.match(updates.textContent,/lose the Studio web interface/);
 stop();
 ''')
 
+    def test_manual_update_and_safe_release_notes(self):
+        self.run_js(r"""
+let version='1.4.0';
+const notes='## Réseau\r\n\r\n- **IPv4** et `DNS`\n- [Guide](https://github.com/x/y)\n\n1. *Lire*\n2. [Piège](javascript:alert)\n\n<img onerror=alert()>\n```sh\n# test\n```';
+const stop=initMaintenance({notice, api:async(route,body)=>{
+  if(route==='information')return {installation:'copy',version};
+  if(route==='maintenance'){assert.equal(body.action,'status');return empty;}
+  assert.equal(route,'releases');clicks.push(body);
+  return {state:'ready',branches:[],items:[{tag:'v2.0.0',pre:true},{tag:'v1.10.0',notes},{tag:'v1.5.0'}]};
+}});
+await flush();
+const check=()=>button(updates,/Rechercher une mise à jour/);
+const find=tag=>updates.all().filter(n=>n.tag===tag);
+await check().events.click();
+assert.equal(clicks.length,1);
+assert.equal(find('h4')[0].textContent,'Réseau');
+for(const tag of ['strong','ul','ol','code','em','pre'])assert.ok(find(tag).length,tag);
+assert.equal(find('li').length,4);
+assert.equal(find('img').length,0);
+assert.equal(find('a').length,2);
+assert.ok(find('a').every(a=>a.href.startsWith('https://github.com/')&&a.rel.includes('noopener')));
+assert.match(find('a')[0].href,/Flobul\/NostalgiaBox-Studio\/releases\/tag\/v1\.10\.0$/);
+assert.match(find('a')[0].textContent,/Mettre à jour par archive/);
+version='1.10.0';await stop.refresh();assert.match(updates.textContent,/Cette version est à jour/);
+version='1.11.0';await stop.refresh();assert.match(updates.textContent,/plus récente/);
+assert.equal(find('a').length,1);
+const field=updates.all().find(n=>n.id==='publicSource');field.value='landonbtw/NostalgiaBox';field.events.change();
+assert.ok(!check());await button(updates,/GitHub/).events.click();
+assert.doesNotMatch(updates.textContent,/plus récente|Mettre à jour par archive/);
+stop();
+""")
+
     def test_public_github_lookup(self):
         self.run_js(r'''
 const studio = 'Flobul/NostalgiaBox-Studio', original = 'landonbtw/NostalgiaBox';
@@ -101,7 +133,7 @@ const stop = initMaintenance({notice, t:english, api:async (route, body)=>{
 }});
 await flush();
 const get = id=>updates.all().find(n=>n.id===id);
-const lookup = ()=>button(updates,/GitHub/).events.click();
+const lookup = ()=>button(updates,/GitHub|Check for a player update/).events.click();
 const choose = async (id, value)=>{const field=get(id); field.value=value; await field.events.change();};
 assert.deepEqual(clicks,[]);
 assert.equal(get('publicSource').value,studio);
@@ -143,12 +175,12 @@ await flush();
 assert.match(updates.textContent,/Updates.*Player · 1\.2.*archive.*Operating system.*APT.*unavailable/);
 assert.ok(updates.all().some(n=>n.tag==='h3' && n.textContent==='Operating system'));
 assert.match(storage.textContent,/Shares and drives.*Mounts detected by the player.*No mounts.*No managed profiles/);
-for (const root of [updates,storage]) assert.deepEqual(root.querySelectorAll().filter(n=>n.id!=='publicSource').map(n=>n.textContent),root===updates?['Refresh','Look up branches and releases on GitHub']:['Refresh']);
+for (const root of [updates,storage]) assert.deepEqual(root.querySelectorAll().filter(n=>n.id!=='publicSource').map(n=>n.textContent),root===updates?['Refresh','Check for a player update']:['Refresh']);
 agent = null;
 await button(storage,/Refresh/).events.click();
 for (const root of [updates,storage]) {
   assert.match(root.textContent,/Maintenance unavailable.*nbx-maint/);
-  assert.deepEqual(root.querySelectorAll().filter(n=>n.id!=='publicSource').map(n=>n.textContent),root===updates?['Look up branches and releases on GitHub','Retry']:['Retry']);
+  assert.deepEqual(root.querySelectorAll().filter(n=>n.id!=='publicSource').map(n=>n.textContent),root===updates?['Check for a player update','Retry']:['Retry']);
 }
 stop();
 ''')
@@ -560,7 +592,7 @@ await button(usb,/^Test read access$/).events.click();
 assert.deepEqual(clicks.pop(),{action:'source_test',id:'usb1',confirm:true});
 const controls = storage.all();
 const mode = controls.find(n=>n.tag==='select');
-assert.deepEqual(mode.children.map(n=>n.value),['manual','demand','startup']);
+assert.deepEqual(mode.children.map(n=>n.value),['manual','demand','startup','insert']);
 mode.value='demand';
 controls.find(n=>n.tag==='input').value='Drive';
 await press(/^Add this source$/);

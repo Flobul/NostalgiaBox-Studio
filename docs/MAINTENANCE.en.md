@@ -6,6 +6,16 @@
 
 The player and remote work without this component. If the socket is unavailable, both administrator tabs report that maintenance is unavailable and offer a retry. There is no fallback via `sudo`.
 
+## Administration in Studio 1.5.0
+
+- **Information**: a dash means no reading. CPU and throughput need two samples. Filtered logs show times, priorities and recognised categories, not raw messages. SMART depends on the drive, permissions and `smartctl`. A missing reading is not a clean bill of health. The Debian package `smartmontools` provides this tool. On-demand checks require no background monitoring.
+- **Services**: restarts are disabled by default. A local administrator can set `NBX_SERVICE_RESTART=1` in the `nbx-maint` environment. Confirm in Studio with the player in standby. Reload and verify the state: acceptance does not guarantee success. Network rollback is excluded.
+- **Storage**: automatic attachment of an approved USB volume waits for an idle player. After manual unmounting, unplug and reconnect it to try again. No forced unmounts. The explorer shows the index, not the whole file system. Expand folders in the tree or select any level of the path. Back and Next remember the page you visited.
+- **Channels**: without an explicit file selection, a separate fallback folder can be used when rebuilding the schedule if all regular folders are offline. Playback does not switch instantly.
+- **Backups**: export manually or every one or seven days. Scheduling is off by default. After a verified write the gateway keeps 1–30 exports (default 7) in its private `snapshots/` directory. Download a separate copy. Exports contain neither media nor a system image. Review the preview before restoring.
+
+See [network tools](NETTOOLS.md) and [player releases](RELEASES.md). A TAR archive alone is insufficient. Install `care.py` and `release.py` with the other agent modules.
+
 ## Local installation (ARM card, PC or VM Linux )
 
 Prerequisites: systemd, Python system ≥ 3.9 with standard library, separate and non-privileged accounts `nostalgiabox` (player) and `nbxweb` (group `nbxweb` ). Reserve the latter account at Bridge HTTPS. Neither of them shall have any administrative rights, access to the container engine or write in units, system executables or policy files.

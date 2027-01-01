@@ -49,10 +49,16 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
   function preview(section, job, profile) {
     const plan = job.result;
     let question;
+    const stable = job.action === 'release_preview';
     if (profile) {
       section.append(text(t('Branche locale : {branch}', {branch: plan.local_branch})), hint(t('Actuelle : {current}', {current: plan.current})),
         hint(t('Proposée : {target}', {target: plan.target})));
-      question = t('Avancer {local} vers {branch} ({target}) dans {path} ?\n{repo}\nLe lecteur devra être redémarré.', {
+      if (stable) {
+        section.append(text(t('Release stable : {tag} · {asset}', {tag: plan.tag, asset: plan.asset})),
+          hint('SHA-256 · ' + plan.sha256));
+        question = t('Installer {tag} depuis {repo} ? Le lecteur redémarrera en veille. En cas d’échec, Studio tentera de restaurer la version précédente.',
+          {tag: plan.tag, repo: profile.repo}) + '\n' + plan.target + '\nSHA-256 · ' + plan.sha256;
+      } else question = t('Avancer {local} vers {branch} ({target}) dans {path} ?\n{repo}\nLe lecteur devra être redémarré.', {
         local: plan.local_branch, branch: profile.branch, target: plan.target, path: profile.path, repo: profile.repo
       });
     } else {
@@ -77,9 +83,14 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
     section.append(el('strong', '', summary));
     if (job.token) {
       const until = new Date(Date.now() + job.expires_in * 1000).toLocaleTimeString(t('fr-FR'));
-      section.append(hint(t('Confirmation valable jusqu’à {until}. Toute nouvelle opération manuelle remplace cet aperçu.', {until})),
-        confirmed(profile ? t('Appliquer cette version') : t('Appliquer les mises à jour Linux'), question,
-          {action: 'apply', token: job.token}));
+      section.append(hint(t('Confirmation valable jusqu’à {until}. Toute nouvelle opération manuelle remplace cet aperçu.', {until})));
+      if (stable && !snapshot.reader?.standby) {
+        section.append(hint(t('Passez le lecteur en veille puis actualisez pour confirmer.')));
+        return;
+      }
+      const label = stable ? t('Installer la release stable') :
+        profile ? t('Appliquer cette version') : t('Appliquer les mises à jour Linux');
+      section.append(confirmed(label, question, {action: 'apply', token: job.token}));
     } else {
       section.append(hint(t('Cet aperçu a expiré. Vérifiez à nouveau avant de confirmer.')));
     }
@@ -95,7 +106,72 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
       ? [feedback(t('Attention : si vous installez la version originale de NostalgiaBox, vous perdrez l’interface web Studio.'), true)] : [];
   }
 
-  function publicReleases(panel) {
+  function externalLink(label, href) {
+    const link = el('a', '', label);
+    link.href = href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    return link;
+  }
+
+  // Public notes are untrusted. Build a small Markdown subset as DOM nodes only.
+  function releaseNotes(notes) {
+    const root = el('div', 'releaseNotes');
+    function inline(node, line) {
+      const tokens = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*|\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/gi;
+      let start = 0;
+      for (const match of line.matchAll(tokens)) {
+        const [raw, code, bold, emphasis, label, href] = match;
+        node.append(line.slice(start, match.index));
+        if (href) node.append(externalLink(label, href));
+        else node.append(el(code ? 'code' : bold ? 'strong' : 'em', '', code || bold || emphasis));
+        start = match.index + raw.length;
+      }
+      node.append(line.slice(start));
+    }
+    let list, kind, block;
+    for (const line of notes.replace(/\r\n?/g, '\n').split('\n')) {
+      if (/^\s*```/.test(line)) {
+        list = null;
+        if (block) block = null;
+        else { block = el('code'); root.append(el('pre', '', block)); }
+        continue;
+      }
+      if (block) { block.append(line + '\n'); continue; }
+      const item = /^\s*([-*+]|\d+\.)\s+(.+)$/.exec(line);
+      if (item) {
+        const tag = item[1].endsWith('.') ? 'ol' : 'ul';
+        if (!list || kind !== tag) { list = el(tag); kind = tag; root.append(list); }
+        const li = el('li');
+        inline(li, item[2]); list.append(li);
+        continue;
+      }
+      list = null;
+      if (!line.trim()) continue;
+      const heading = /^#{1,6}\s+(.+)$/.exec(line);
+      const node = el(heading ? 'h4' : 'p');
+      inline(node, heading ? heading[1] : line);
+      root.append(node);
+    }
+    return root;
+  }
+
+  function archiveUpdate(list, installed, items) {
+    const parse = tag => /^v?(\d{1,9})\.(\d{1,9})\.(\d{1,9})$/.exec(tag)?.slice(1).map(Number);
+    const compare = (a,b) => a[0]-b[0] || a[1]-b[1] || a[2]-b[2];
+    const local = parse(installed);
+    const latest = items.filter(row => !row.pre && parse(row.tag))
+      .sort((a,b) => compare(parse(b.tag),parse(a.tag)))[0];
+    if (!local || !latest) { list.append(hint(t('Comparaison avec la version stable impossible.'))); return; }
+    const diff = compare(parse(latest.tag), local);
+    list.append(text(t('Version stable : {tag}', {tag: latest.tag})));
+    if (diff > 0) {
+      list.append(externalLink(t('Mettre à jour par archive · {tag} ↗', {tag: latest.tag}),
+        `https://github.com/${studioRepo}/releases/tag/${latest.tag}`));
+    } else list.append(feedback(diff ? t('La version locale est plus récente.') : t('Cette version est à jour.')));
+  }
+
+  function publicReleases(panel, reader) {
     const sources = el('select');
     sources.id = 'publicSource';
     for (const value of [studioRepo, originalRepo, '']) {
@@ -107,7 +183,7 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
     const field = el('input');
     field.id = 'publicRepo'; field.value = customRepo; field.maxLength = 170;
     const custom = el('div'), warning = el('div'), list = el('div', 'stack');
-    const commit = el('div');
+    const commit = el('div'), mode = hint('');
     commit.setAttribute('aria-live', 'polite');
     const target = () => source || customRepo.trim();
     const loading = () => hint(t('Consultation de GitHub…'));
@@ -131,7 +207,8 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
       } catch { current.commits.set(branch, {state: 'unavailable'}); }
       if (!stopped && lookup === current && current.branch === branch) drawCommit();
     }
-    const go = button(t('Consulter les branches et releases GitHub'), async () => {
+    const manual = () => reader?.installation === 'copy' && source === studioRepo;
+    const go = button('', async () => {
       const repo = target();
       if (!/^(?:https:\/\/github\.com\/)?[a-zA-Z0-9][a-zA-Z0-9-]{0,38}\/[\w.-]{1,104}\/?$/.test(repo)) {
         list.replaceChildren(hint(t('Saisissez un dépôt GitHub : propriétaire/projet.'))); return;
@@ -151,6 +228,11 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
       if (current.state === 'ready' && current.branch) await selectBranch(current.branch);
     });
     drawLookup = () => {
+      go.textContent = manual() ? t('Rechercher une mise à jour') : t('Consulter les branches et releases GitHub');
+      go.className = manual() ? 'primary' : '';
+      mode.textContent = manual()
+        ? t('Studio compare les versions stables du dépôt. Installation manuelle sur la box, sans modification automatique.')
+        : t('Consultation uniquement. Les releases concernent tout le dépôt. Aucune installation ni vérification de la version locale.');
       warning.replaceChildren(...originalWarning(target()));
       go.disabled = lookup?.state === 'loading' || !!snapshot?.state?.busy;
       list.replaceChildren();
@@ -161,6 +243,7 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
         list.append(hint(lookup.state === 'missing' ? t('Dépôt privé ou introuvable (GitHub 404).')
           : t('Consultation indisponible. Réessayez plus tard.'))); return;
       }
+      if (manual()) archiveUpdate(list, reader.version, lookup.items);
       if (lookup.branch) {
         const branches = el('select');
         branches.id = 'publicBranch';
@@ -179,7 +262,7 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
       if (!lookup.items.length) list.append(text(t('Aucune release publiée sur ce dépôt.')));
       for (const row of lookup.items) {
         const summary = [row.tag, row.date, row.pre ? t('Préversion') : t('Stable')].filter(Boolean).join(' · ');
-        list.append(el('details', '', el('summary', '', summary), el('p', 'releaseNotes', row.notes || t('Notes indisponibles.'))));
+        list.append(el('details', '', el('summary', '', summary), releaseNotes(row.notes || t('Notes indisponibles.'))));
       }
     };
     function showSource() {
@@ -189,8 +272,7 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
     sources.addEventListener('change', () => { source = sources.value; lookup = null; showSource(); });
     field.addEventListener('input', () => { customRepo = field.value; lookup = null; drawLookup(); });
     field.addEventListener('keydown', e => { if (e.key === 'Enter') go.click(); });
-    panel.append(el('label', 'field', t('Dépôt GitHub public'), sources), custom, warning, go,
-      hint(t('Consultation uniquement. Les releases concernent tout le dépôt. Aucune installation ni vérification de la version locale.')), list);
+    panel.append(el('label', 'field', t('Dépôt GitHub public'), sources), custom, warning, go, mode, list);
     showSource();
   }
 
@@ -205,7 +287,7 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
     } else {
       panel.append(text(reader ? t('Mode d’installation inconnu.') : t('Lecteur indisponible.')));
     }
-    publicReleases(panel);
+    publicReleases(panel, reader);
     if (!profiles?.length) {
       if (profiles && !copy) panel.append(hint(t('Aucun profil Git autorisé dans Studio.')));
       return panel;
@@ -239,8 +321,13 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
       choices = choices.filter(p => p[field] === chosen[field]);
     }
     panel.append(fields, ...originalWarning(chosen.repo), hint(t('La vérification récupère les révisions sans modifier les fichiers du lecteur.')),
-      button(t('Vérifier la version'), () => refresh({action: 'git_preview', id: chosen.id})));
-    if (job?.action === 'git_preview' && job.state === 'done' && job.profile === chosen.id) {
+      button(t('Mettre à jour') + ' · ' + t('Vérifier la version'),
+        () => refresh({action: 'git_preview', id: chosen.id}), 'primary'));
+    const stable = reader?.installation === 'git' && snapshot.state?.releases?.includes(chosen.id);
+    if (stable) panel.append(button(t('Vérifier la release stable'),
+      () => refresh({action: 'release_preview', id: chosen.id})));
+    if ((job?.action === 'git_preview' || (stable && job?.action === 'release_preview')) &&
+        job.state === 'done' && job.profile === chosen.id) {
       preview(panel, job, chosen);
     }
     return panel;
@@ -320,7 +407,7 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
       .map(({target, fs, read_only}) => ({target, fs, read_only})) : null;
     const installation = ['copy', 'git'].includes(info.installation) ? info.installation : 'unknown';
     const version = typeof info.version === 'string' ? info.version : '';
-    return {media_mounts, installation, version, system:info.system};
+    return {media_mounts, installation, version, system:info.system, standby:info.standby === true};
   }
 
   function mountLabel({fs, read_only}) {
@@ -345,7 +432,8 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
   }
 
   let kind, editing;
-  const modes = () => ({manual: t('Connexion manuelle'), demand: t('À la demande'), startup: t('Au démarrage')});
+  const modes = item => ({manual: t('Connexion manuelle'), demand: t('À la demande'), startup: t('Au démarrage'),
+    ...(item.type === 'usb' ? {insert: t('Au branchement USB, en veille')} : {})});
 
   function preferences(panel, item) {
     const name = el('input');
@@ -353,7 +441,7 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
     name.maxLength = 48;
     name.value = item.label;
     const mode = el('select');
-    const labels = modes();
+    const labels = modes(item);
     for (const [value, label] of Object.entries(labels)) {
       const option = el('option', '', label);
       option.value = value;
@@ -383,7 +471,7 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
     panel.append(el('strong', '', status), hint(target));
     if (type === 'usb') panel.append(hint(`${item.fs} · UUID ${item.uuid}`));
     if (label !== id) panel.append(hint(id));
-    if (managed) panel.append(text(modes()[item.mode]));
+    if (managed) panel.append(text(modes(item)[item.mode]));
     if (observed) panel.append(hint(t('Vu par le lecteur : {mount}', {mount: mountLabel(observed)})));
     else if (mounted) panel.append(feedback(t('Montage non vérifié en lecture seule dans le lecteur.'), true));
     if (item.issue) panel.append(feedback(sourceError(item.issue), true));
@@ -509,9 +597,21 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
 
   // Translate only the agent’s known success messages. Keep diagnostics verbatim.
   function jobMessage(job) {
+    if (job.action?.startsWith('release_')) {
+      switch (job.error) {
+        case 'Release stable ou bundle SHA-256 non vérifiable.':
+          return t('Release stable ou bundle SHA-256 non vérifiable.');
+        case 'Activation impossible. Version précédente restaurée.':
+          return t('Activation impossible. Version précédente restaurée.');
+        case 'Restauration non vérifiée. Contrôlez le lecteur localement.':
+          return t('Restauration non vérifiée. Contrôlez le lecteur localement.');
+      }
+    }
     if (job.error) return job.action?.startsWith('source_') ? sourceError(job.error) : apiError(job.error);
     const message = job.result?.message;
     switch (message) {
+      case 'Release activée et vérifiée en veille.':
+        return t('Release activée et vérifiée en veille.');
       case 'Lecture vérifiée.':
         return t('Lecture vérifiée.');
       case 'Source mise à jour.':
@@ -559,6 +659,8 @@ window.initMaintenance = function ({api, notice, t, apiError = message => messag
     if (busy) {
       const labels = {
         git_preview: t('Vérification Git en cours…'),
+        release_preview: t('Vérification de la release et du SHA-256…'),
+        release_apply: t('Installation et contrôle du lecteur en veille…'),
         apt_preview: t('Simulation APT en cours…'),
         git_apply: t('Mise à jour du lecteur en cours…'),
         apt_apply: t('Installation des paquets en cours…'),

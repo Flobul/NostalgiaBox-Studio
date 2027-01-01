@@ -20,7 +20,7 @@ NOT_READY = 'Vérifiez la source, son autorisation et son état de montage.'
 def preferences(label, mode):
     return (type(label) is str and 0 < len(label) <= 48 and label.strip() == label
             and label.isprintable() and '/' not in label and '\\' not in label
-            and mode in ('manual', 'demand', 'startup'))
+            and mode in ('manual', 'demand', 'startup', 'insert'))
 
 
 def valid_request(body):
@@ -73,6 +73,7 @@ class Sources:
                     self.saved[key] = pref
         self.startup = {key for key, pref in self.saved.items() if pref['mode'] == 'startup'}
         self.last_demand = {}
+        self.inserted = set()
         self._publish()
 
     def _binding(self, profile):
@@ -208,6 +209,9 @@ class Sources:
                     self._save(p)
             if action != 'source_test':
                 self.startup.discard(key)
+                if p['type'] == 'usb':
+                    # Respect manual detach until a physical absence has been observed.
+                    self.inserted.add(key)
                 self.last_demand[key] = session.demand
                 session.changed = True
             self.issues.pop(key, None)
@@ -219,13 +223,28 @@ class Sources:
         # One attempt per service start or explicit request. Never reconnect on a status poll.
         candidates = [p for p in self.profiles if p['id'] in self.startup or
                       (not p.get('fstab') and self.saved.get(p['id'], {}).get('mode') == 'demand')]
+        arrivals = set()
+        for p in self.profiles:
+            key = p['id']
+            if p['type'] != 'usb' or self.saved.get(key, {}).get('mode') != 'insert':
+                continue
+            try:
+                if not storage.usb_device(p):
+                    self.inserted.discard(key)
+                elif key not in self.inserted:
+                    arrivals.add(key)
+                    candidates.append(p)
+            except OSError:
+                self.issues[key] = NOT_READY
         if not candidates:
             return
         try:
             with self.reader.hold(self.primary) as session:
                 for p in candidates:
                     key = p['id']
-                    if key not in self.startup and (not session.demand or self.last_demand.get(key) == session.demand):
+                    if key in arrivals:
+                        self.inserted.add(key)  # one attempt, even if probing fails
+                    elif key not in self.startup and (not session.demand or self.last_demand.get(key) == session.demand):
                         continue
                     self.startup.discard(key)
                     self.last_demand[key] = session.demand

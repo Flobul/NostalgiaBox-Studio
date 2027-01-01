@@ -1,5 +1,6 @@
 """Local IPv4 diagnostics for Studio. No shell, privilege or NAS file access."""
 import fcntl
+import hashlib
 import ipaddress
 import json
 import tempfile
@@ -10,6 +11,7 @@ import re
 import socket
 import ssl
 import struct
+import subprocess
 import sys
 from pathlib import Path
 
@@ -41,6 +43,23 @@ def certificate_ips(cert):
         return {ip for kind, ip in info.get('subjectAltName', ()) if kind == 'IP Address'}
     except (AttributeError, OSError, ValueError):
         return set()
+
+
+def identity(cert):
+    host = socket.gethostname()
+    tls = {}
+    try:
+        info = ssl._ssl._test_decode_cert(os.fspath(cert))
+        with open(cert, encoding='ascii') as stream:
+            pem = re.search(r'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----',
+                            stream.read(65536), re.S)[0]
+        tls = dict(sha256=hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest(),
+                   expires=info.get('notAfter', ''),
+                   hostnameCovered=any(k == 'DNS' and v.lower() == host.lower()
+                                       for k, v in info.get('subjectAltName', ())))
+    except (AttributeError, OSError, TypeError, ValueError):
+        pass
+    return dict(hostname=host, tls=tls)
 
 
 def interfaces():
@@ -95,7 +114,7 @@ def ipv4_request(data):
             sock.sendall(json.dumps(data).encode() + b'\n')
             # Keep connect and diagnostics short. Rollback may run ifdown (10s),
             # ifup (35s) and two inventory snapshots (up to 4s each).
-            sock.settimeout({'apply': 22, 'confirm': 12, 'rollback': 60}.get(data.get('action'), 4))
+            sock.settimeout({'apply': 22, 'confirm': 12, 'rollback': 60, 'scan': 8, 'wol': 8}.get(data.get('action'), 4))
             with sock.makefile('rb') as stream:
                 code, result = json.loads(stream.readline(65537))
         if code in (200, 400, 403, 409, 503) and isinstance(result, dict):
@@ -165,12 +184,96 @@ def wait_for_wired(root, sleep=time.sleep):
         sleep(1)
 
 
+def default_gateway(cards):
+    routes = []
+    for line in text(Path('/proc/net/route')).splitlines():
+        parts = line.split()
+        if len(parts) < 8 or parts[1] != '00000000' or parts[7] != '00000000':
+            continue
+        try:
+            address = socket.inet_ntoa(bytes.fromhex(parts[2])[::-1])
+            if (int(parts[3], 16) & 3 == 3 and lan(address)
+                    and any(c['name'] == parts[0] and c['up'] for c in cards)):
+                routes.append((int(parts[6]), address))
+        except (OSError, ValueError):
+            continue
+    return min(routes)[1] if routes else ''
+
+
+def probe(args, timeout):
+    try:
+        return subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, env={'LC_ALL': 'C'},
+                              timeout=timeout, text=True, errors='replace')
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def resolve(host):
+    lookup = probe(['/usr/bin/getent', '-s', 'dns', 'ahostsv4', host], 2)
+    if lookup and lookup.returncode == 0:
+        for row in lookup.stdout.splitlines():
+            try:
+                ip = ipaddress.IPv4Address(row.split()[0])
+            except (IndexError, ValueError):
+                continue
+            if ip.is_global and not ip.is_multicast:
+                return str(ip)
+    return None
+
+
+def speed_host():
+    host = os.getenv('NBX_SPEED_HOST', '').lower()
+    if len(host) <= 253 and re.fullmatch(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}', host):
+        return host
+    return ''
+
+
+def measure_speed():
+    host = speed_host()
+    if not host:
+        return 403, {}
+    ip = resolve(host)
+    result = https_probe(host, ip, True) if ip else None
+    if result and result.returncode == 0:
+        try:
+            status, size, seconds = result.stdout.split()
+            if status == '200' and 1048576 <= int(size) <= 16777216 and 0.000001 <= float(seconds) <= 4:
+                return 200, dict(mbps=round(int(size)*8/float(seconds)/1e6, 2))
+        except ValueError:
+            pass
+    return 503, {}
+
+
+def https_probe(host, ip, download=False):
+    # Pin DNS for this transfer. Ignore user configuration, proxy and redirects.
+    return probe(['/usr/bin/curl', '-q', '--silent', '--noproxy', '*', '--resolve',
+                  f'{host}:443:{ip}', '--max-time', '3', '--output', '/dev/null',
+                  '--write-out', '%{http_code} %{size_download} %{time_total}',
+                  *(['--max-filesize', '16777216', '--limit-rate', '16M', f'https://{host}/nbx-speed.bin']
+                    if download else ['--head', f'https://{host}/'])], 4)
+
+
+def diagnose(cards):
+    gateway = default_gateway(cards)
+    ping = probe(['/usr/bin/ping', '-n', '-c', '1', '-W', '1', gateway], 1.5) if gateway else None
+    host = 'example.com'
+    ip = resolve(host)
+    result = https_probe(host, ip) if ip else None
+    return dict(gateway=gateway, ping=(ping.returncode == 0 if ping and ping.returncode in (0, 1) else None),
+                dns=bool(ip), internet=(result.returncode == 0 and result.stdout.startswith('200 ')
+                                        if result else None))
+
+
 class Network:
     def __init__(self, server, cert, start=None):
         self.primary, self.port = server.server_address
         self.automatic = self.primary == 'auto'
         self.listeners = {}
         self.covered = certificate_ips(cert)
+        self.identity = identity(cert)
+        self.leaf = getattr(server, 'public_cert', None)
+        self.probing = threading.Lock()
         self.start = start
         self.lock = threading.Lock()
         self.root = private_state()
@@ -269,33 +372,60 @@ class Network:
             if data is not None:
                 if self.closed or (self.automatic and not access):
                     return 403, {}
-                if set(data) == {'secondary'}:
+                if data == {'action': 'certificate'}:
+                    # The HTTPS service already isolated and re-encoded the leaf; never return a file.
+                    if not self.leaf:
+                        return 503, {}
+                    return 200, dict(pem=self.leaf.decode('ascii'))
+                if set(data) == {'action'} and data['action'] in ('diagnose', 'speed'):
+                    action = data
+                elif set(data) == {'secondary'}:
                     if not editable or self.automatic:
                         return 403, {}
                     status = self._change_listener(data['secondary'], cards)
                     if status != 200:
                         return status, {}
+                elif data.get('action') in ('scan', 'wol'):
+                    if data['action'] == 'wol' and not editable:
+                        return 403, {}
+                    action = data
                 elif data.get('action') in ('apply', 'confirm', 'rollback'):
                     if data['action'] == 'apply':
                         if not isinstance(data.get('name'), str):
                             return 400, {}
+                        if 'tool' in data and not (editable and any(
+                                row.get('kind') == 'ethernet' and row['up'] and row['address'] == current
+                                for row in cards)):
+                            return 403, {}
                         if data['name'] in protected:
                             return 403, {}
                     action = data
                 else:
                     return 400, {}
             secondary = dict(self.target, active=bool(self.stop)) if self.target else None
+        if action.get('action') in ('diagnose', 'speed'):
+            if not self.probing.acquire(False):
+                return 409, {}
+            try:
+                if action['action'] == 'speed':
+                    return measure_speed()
+                return 200, diagnose(cards)
+            finally:
+                self.probing.release()
         code, ipv4 = ipv4_request(action)
         if code != 200:
             if action:
                 return code, {}
             ipv4 = dict(available=False, profiles=[], pending=None)
+        if action.get('action') in ('scan', 'wol'):
+            return 200, ipv4
         for profile in ipv4.get('profiles', []):
             if profile['name'] in protected:
                 profile['editable'] = False
         return 200, dict(current=current, primary=None if self.automatic else self.primary,
                          automatic=self.automatic, port=self.port, interfaces=cards,
-                         editable=editable, secondary=secondary, ipv4=ipv4)
+                         editable=editable, secondary=secondary, ipv4=ipv4,
+                         tools=dict(self.identity, speedHost=speed_host()))
 
 
 if __name__ == '__main__':

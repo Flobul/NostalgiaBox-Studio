@@ -1,4 +1,11 @@
 {
+  "Mettre à jour": "Atualizar",
+  "Rechercher une mise à jour": "Procurar atualizações do leitor",
+  "Comparaison avec la version stable impossible.": "Não é possível comparar com a versão estável.",
+  "Version stable : {tag}": "Versão estável: {tag}",
+  "Mettre à jour par archive · {tag} ↗": "Atualizar por arquivo · {tag} ↗",
+  "La version locale est plus récente.": "A versão local é mais recente.",
+  "Studio compare les versions stables du dépôt. Installation manuelle sur la box, sans modification automatique.": "O Studio compara as versões estáveis do repositório. Instalação manual na box, sem alterações automáticas.",
   "1 commit en avance rapide": "1 commit a integrar por avanço rápido",
   "1 mise à jour connue": "1 atualização conhecida",
   "1 paquet à mettre à jour": "1 pacote a atualizar",
@@ -11,6 +18,7 @@
   "Aperçu incomplet. Vérifiez les mises à jour localement.": "Pré-visualização incompleta. Verifique as atualizações localmente.",
   "Appliquer cette version": "Aplicar esta versão",
   "Appliquer les mises à jour Linux": "Aplicar atualizações do Linux",
+  "Au branchement USB, en veille": "Ao ligar o dispositivo USB em espera",
   "Au démarrage": "No arranque",
   "Aucun montage détecté dans le dossier des médias.": "Não foram detetadas montagens na pasta multimédia.",
   "Aucun profil Git autorisé dans Studio.": "Não há perfis Git autorizados no Studio.",
@@ -168,5 +176,16 @@
   "Consulter les branches et releases GitHub": "Consultar ramos e versões no GitHub",
   "Aucune branche publiée sur ce dépôt.": "Nenhum ramo publicado neste repositório.",
   "Liste limitée à 100 branches.": "São apresentados apenas os primeiros 100 ramos.",
-  "Dépôt personnalisé": "Repositório personalizado"
+  "Dépôt personnalisé": "Repositório personalizado",
+  "Vérifier la release stable": "Verificar versão estável",
+  "Installer la release stable": "Instalar versão estável",
+  "Release stable : {tag} · {asset}": "Versão estável: {tag} · {asset}",
+  "Installer {tag} depuis {repo} ? Le lecteur redémarrera en veille. En cas d’échec, Studio tentera de restaurer la version précédente.": "Instalar {tag} a partir de {repo}? O leitor vai reiniciar em modo de espera. Em caso de falha, o Studio tentará restaurar a versão anterior.",
+  "Passez le lecteur en veille puis actualisez pour confirmer.": "Coloque o leitor em modo de espera e atualize a página para confirmar.",
+  "Vérification de la release et du SHA-256…": "A verificar a versão e o SHA-256…",
+  "Installation et contrôle du lecteur en veille…": "A instalar e a verificar o leitor em modo de espera…",
+  "Release activée et vérifiée en veille.": "Versão ativada e verificada em modo de espera.",
+  "Release stable ou bundle SHA-256 non vérifiable.": "Não foi possível verificar a versão estável ou a soma SHA-256 do pacote.",
+  "Activation impossible. Version précédente restaurée.": "Falha na ativação. Versão anterior restaurada.",
+  "Restauration non vérifiée. Contrôlez le lecteur localement.": "Não foi possível confirmar a recuperação. Verifique o leitor localmente."
 }

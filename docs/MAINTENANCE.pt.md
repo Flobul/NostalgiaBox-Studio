@@ -6,6 +6,16 @@
 
 O leitor e o comando funcionam sem este componente. Se não existir um socket, os dois separadores de administração indicam que a manutenção está indisponível e permitem tentar novamente. Não existe um comando alternativo através de `sudo`.
 
+## Administração no Studio 1.5.0
+
+- **Informações**: um traço indica uma medição indisponível. A CPU e o débito requerem duas medições. Os registos filtrados mostram hora, prioridade e categorias conhecidas, não as mensagens completas. O SMART depende do disco, das permissões e do `smartctl`. A ausência de dados não garante que o disco esteja saudável. O pacote Debian `smartmontools` fornece esta ferramenta. A leitura manual não requer monitorização contínua.
+- **Serviços**: os reinícios estão desativados por predefinição. Um administrador local pode definir `NBX_SERVICE_RESTART=1` no ambiente de `nbx-maint`. Confirme no Studio com o leitor em espera. Atualize a página e verifique o estado: a aceitação não garante o sucesso. A recuperação da rede está excluída.
+- **Armazenamento**: a montagem automática de um volume USB autorizado aguarda que o leitor esteja livre. Depois de o desmontar manualmente, desligue-o e volte a ligá-lo. Não há desmontagem forçada. O explorador mostra apenas o índice. Expanda as pastas na árvore ou escolha um nível do caminho. Voltar e Seguinte guardam a página consultada.
+- **Canais**: sem seleção explícita de ficheiros, uma pasta de reserva distinta pode ser usada ao reconstruir a programação se todas as pastas habituais estiverem desligadas. Não há mudança instantânea durante a reprodução.
+- **Cópias de segurança**: exportação manual, diária ou semanal. O agendamento começa desativado. Após verificar a escrita, o gateway guarda 1 a 30 exportações (7 por predefinição) na pasta privada `snapshots/`. Transfira uma cópia externa. Não inclui conteúdos multimédia nem uma imagem do sistema. Verifique a pré-visualização antes de restaurar.
+
+Consulte as [ferramentas de rede](NETTOOLS.md) e as [versões do leitor](RELEASES.md). Um arquivo TAR não basta. Instale `care.py` e `release.py` com os outros módulos do agente.
+
 ## Instalação local (cartão ARM, PC ou VM Linux )
 
 Pré-requisitos: systemd, sistema Python ≥ 3.9 com biblioteca padrão, contas separadas e não-privilegiadas `nostalgiabox` (leitor) e `nbxweb` (grupo `nbxweb` ). Reserve esta última conta na Ponte HTTPS. Nenhum deles deve ter quaisquer direitos administrativos, acesso ao motor do recipiente ou escrever em unidades, executáveis do sistema ou arquivos de política.

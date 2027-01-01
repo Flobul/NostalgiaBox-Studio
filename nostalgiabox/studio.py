@@ -439,7 +439,7 @@ class Studio:
         self.next_auto=self.app._clock()+60
         self.pending_signature=None
         # Manual refresh changes the editor's index before the lineup is saved.
-        self.applied_signature=(getattr(self.index,'signature',None), self.directories)
+        self.applied_signature=(getattr(self.index,'signature',None), self.directories, frozenset(getattr(self.index,'offline',())))
         self.automatic=False
 
     def rescan(self,automatic=False, *, maintenance=False):
@@ -447,7 +447,7 @@ class Studio:
         from threading import Thread
 
         now = self.app._clock()
-        if self.scanning or (not maintenance and now < self.next_scan) or source_access.locked():
+        if self.scanning or (self.probe and not self.probe.done()) or (not maintenance and now < self.next_scan) or source_access.locked():
             return 409, {
                 "error": "Attendez quelques secondes avant de relancer la recherche."
             }
@@ -487,7 +487,7 @@ class Studio:
             self.pending_signature=None
             return
         if self.automatic:
-            sig=(new.signature,new.directories)
+            sig=(new.signature,new.directories,frozenset(getattr(new,"offline",())))
             if sig==self.applied_signature and self.index.signature==new.signature and self.directories==new.directories:
                 self.pending_signature=None
                 return
@@ -601,7 +601,7 @@ class Studio:
         for row in rows:
             require(
                 isinstance(row, dict)
-                and set(row)-{"additional"}
+                and set(row)-{"additional", "fallback"}
                 == {
                     "number",
                     "name",
@@ -626,6 +626,20 @@ class Studio:
             require(all(valid_source(nm) and (loading or nm in self.directories) for nm in names)
                     and len(names)==len(set(names)),"Dossier inconnu, non autorisé ou en double.")
             group=self.group(row)
+            if 'fallback' in row:
+                reserve = row['fallback']
+                require(valid_source(reserve) and reserve not in names and not selection
+                        and (loading or reserve in self.directories))
+                # Retained catalogue rows are not proof that the mount is online.
+                def available(path):
+                    top = path.split('/')[0]
+                    key = top if top in self.index.roots or top.startswith('@') else None
+                    return key not in self.index.offline
+                online = [name for name in names if available(name)]
+                if not online and available(reserve):
+                    online = [reserve]
+                names = online
+                group = collect(self.index, self.root, names)
             require(
                 type(selection) is list
                 and len(selection) <= 1000
@@ -831,7 +845,7 @@ class Studio:
         local.next_save = app._clock() + self.options["save_interval"]
         app.lineup = lineup
         local.station.configure()
-        self.applied_signature=(getattr(self.index,"signature",None),self.directories)
+        self.applied_signature=(getattr(self.index,"signature",None),self.directories,frozenset(getattr(self.index,"offline",())))
         app.config = cfg
         app.overlay._config = cfg
         app.overlay._ui = cfg.ui

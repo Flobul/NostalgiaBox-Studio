@@ -1,4 +1,11 @@
 {
+  "Mettre à jour": "Aggiorna",
+  "Rechercher une mise à jour": "Cerca aggiornamenti del lettore",
+  "Comparaison avec la version stable impossible.": "Confronto con la versione stabile non disponibile.",
+  "Version stable : {tag}": "Versione stabile: {tag}",
+  "Mettre à jour par archive · {tag} ↗": "Aggiorna da archivio · {tag} ↗",
+  "La version locale est plus récente.": "La versione locale è più recente.",
+  "Studio compare les versions stables du dépôt. Installation manuelle sur la box, sans modification automatique.": "Studio confronta le versioni stabili del repository. Installazione manuale sul dispositivo, senza modifiche automatiche.",
   "1 commit en avance rapide": "1 commit in avanzamento rapido",
   "1 mise à jour connue": "1 aggiornamento noto",
   "1 paquet à mettre à jour": "1 pacchetto da aggiornare",
@@ -11,6 +18,7 @@
   "Aperçu incomplet. Vérifiez les mises à jour localement.": "Anteprima incompleta. Verifica gli aggiornamenti in locale.",
   "Appliquer cette version": "Applica questa versione",
   "Appliquer les mises à jour Linux": "Applica gli aggiornamenti di Linux",
+  "Au branchement USB, en veille": "Al collegamento USB in standby",
   "Au démarrage": "All’avvio",
   "Aucun montage détecté dans le dossier des médias.": "Nessun montaggio rilevato nella cartella multimediale.",
   "Aucun profil Git autorisé dans Studio.": "Nessun profilo Git autorizzato in Studio.",
@@ -168,5 +176,16 @@
   "Consulter les branches et releases GitHub": "Consulta rami e versioni su GitHub",
   "Aucune branche publiée sur ce dépôt.": "Nessun ramo pubblicato in questo repository.",
   "Liste limitée à 100 branches.": "Sono elencati solo i primi 100 rami.",
-  "Dépôt personnalisé": "Repository personalizzato"
+  "Dépôt personnalisé": "Repository personalizzato",
+  "Vérifier la release stable": "Verifica versione stabile",
+  "Installer la release stable": "Installa versione stabile",
+  "Release stable : {tag} · {asset}": "Versione stabile: {tag} · {asset}",
+  "Installer {tag} depuis {repo} ? Le lecteur redémarrera en veille. En cas d’échec, Studio tentera de restaurer la version précédente.": "Installare {tag} da {repo}? Il lettore si riavvierà in standby. In caso di errore, Studio tenterà di ripristinare la versione precedente.",
+  "Passez le lecteur en veille puis actualisez pour confirmer.": "Metti il lettore in standby, poi aggiorna la pagina per confermare.",
+  "Vérification de la release et du SHA-256…": "Verifica della versione e del codice SHA-256…",
+  "Installation et contrôle du lecteur en veille…": "Installazione e verifica del lettore in standby…",
+  "Release activée et vérifiée en veille.": "Versione attivata e verificata in standby.",
+  "Release stable ou bundle SHA-256 non vérifiable.": "Impossibile verificare la versione stabile o il checksum SHA-256 del pacchetto.",
+  "Activation impossible. Version précédente restaurée.": "Attivazione non riuscita. Versione precedente ripristinata.",
+  "Restauration non vérifiée. Contrôlez le lecteur localement.": "Ripristino non verificato. Controlla il lettore in locale."
 }

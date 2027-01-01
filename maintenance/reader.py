@@ -23,7 +23,8 @@ class Reader:
     def __init__(self, uid, gate=GATE):
         self.uid, self.gate = uid, gate
 
-    def _rpc(self, body):
+    def _rpc(self, body, route='storage'):
+        limit = 4194304 if route == 'information' else 2048
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
                 conn.settimeout(5)
@@ -31,15 +32,31 @@ class Reader:
                 cred = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize('3i'))
                 pid, uid, _ = struct.unpack('3i', cred)
                 require(pid > 1 and uid == self.uid, BUSY)
-                conn.sendall(json.dumps(['storage', body]).encode() + b'\n')
+                conn.sendall(json.dumps([route, body]).encode() + b'\n')
                 with conn.makefile('rb') as file:
-                    line = file.readline(2049)
-                require(len(line) <= 2048 and line.endswith(b'\n'), BUSY)
+                    line = file.readline(limit + 1)
+                require(len(line) <= limit and line.endswith(b'\n'), BUSY)
                 code, result = decode(line)
                 require(code == 200 and type(result) is dict, BUSY)
                 return pid, result
         except (OSError, ValueError, TypeError, Error):
             raise Error(INVISIBLE if 'probe' in body else BUSY) from None
+
+    def standby(self, pid, version):
+        owner, info = self._rpc({}, 'information')
+        require(owner == pid and info.get('standby') is True and info.get('installation') == 'git'
+                and info.get('version') == version and type(info.get('channel')) is int
+                and type(info.get('muted')) is bool and type(info.get('volume')) is int
+                and 0 <= info['volume'] <= 100, BUSY)
+        return {key: info[key] for key in ('channel', 'volume', 'muted')}
+
+    def ready(self, root):
+        pid, info = self._rpc({})
+        require(info.get('root') == root, BUSY)
+        return pid
+
+    def refresh(self, pid):
+        require(self._rpc({'refresh': True})[0] == pid, BUSY)
 
     @contextmanager
     def hold(self, root, *, extra=True):

@@ -1,4 +1,11 @@
 {
+  "Mettre à jour": "Update",
+  "Rechercher une mise à jour": "Check for a player update",
+  "Comparaison avec la version stable impossible.": "Cannot compare with the stable release.",
+  "Version stable : {tag}": "Stable release: {tag}",
+  "Mettre à jour par archive · {tag} ↗": "Update from archive · {tag} ↗",
+  "La version locale est plus récente.": "The local version is newer.",
+  "Studio compare les versions stables du dépôt. Installation manuelle sur la box, sans modification automatique.": "Studio compares stable releases from the repository. Install manually on the box. Nothing changes automatically.",
   "1 commit en avance rapide": "1 commit to fast-forward",
   "1 mise à jour connue": "1 known update",
   "1 paquet à mettre à jour": "1 package to update",
@@ -11,6 +18,7 @@
   "Aperçu incomplet. Vérifiez les mises à jour localement.": "Incomplete preview. Check for updates locally.",
   "Appliquer cette version": "Apply this version",
   "Appliquer les mises à jour Linux": "Apply Linux updates",
+  "Au branchement USB, en veille": "On USB insertion while in standby",
   "Au démarrage": "At startup",
   "Aucun montage détecté dans le dossier des médias.": "No mounts detected in the media folder.",
   "Aucun profil Git autorisé dans Studio.": "No Git profiles are authorized in Studio.",
@@ -168,5 +176,16 @@
   "Consulter les branches et releases GitHub": "Look up branches and releases on GitHub",
   "Aucune branche publiée sur ce dépôt.": "No branches published on this repository.",
   "Liste limitée à 100 branches.": "Only the first 100 branches are listed.",
-  "Dépôt personnalisé": "Custom repository"
+  "Dépôt personnalisé": "Custom repository",
+  "Vérifier la release stable": "Check stable release",
+  "Installer la release stable": "Install stable release",
+  "Release stable : {tag} · {asset}": "Stable release: {tag} · {asset}",
+  "Installer {tag} depuis {repo} ? Le lecteur redémarrera en veille. En cas d’échec, Studio tentera de restaurer la version précédente.": "Install {tag} from {repo}? The player will restart in standby. If activation fails, Studio will try to restore the previous version.",
+  "Passez le lecteur en veille puis actualisez pour confirmer.": "Put the player in standby, then refresh to confirm.",
+  "Vérification de la release et du SHA-256…": "Checking the release and SHA-256…",
+  "Installation et contrôle du lecteur en veille…": "Installing and checking the player in standby…",
+  "Release activée et vérifiée en veille.": "Release activated and verified in standby.",
+  "Release stable ou bundle SHA-256 non vérifiable.": "Could not verify the stable release or the bundle’s SHA-256 checksum.",
+  "Activation impossible. Version précédente restaurée.": "Activation failed. Previous version restored.",
+  "Restauration non vérifiée. Contrôlez le lecteur localement.": "Could not verify rollback. Check the player locally."
 }

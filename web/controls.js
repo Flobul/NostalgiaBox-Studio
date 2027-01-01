@@ -44,7 +44,7 @@ function startExtensions(){
 }
 function stopExtensions(){
  cancelLearn();if(maintenanceStop)maintenanceStop();maintenanceStop=null;extraFeatures=featureDraft=null;featureBusy=featureLoading=false;featureConflict=false;
- for(const k of ['featuresContent','infraContent','remotePlus','updatesShot','updatesContent','storageContent'])$(k).replaceChildren();
+ for(const k of ['featuresContent','infraContent','remotePlus','updatesShot','updatesContent','storageContent','explorer'])$(k).replaceChildren();
 }
 function cancelLearn(){
  clearTimeout(learnTimer);learner++;if(key&&$('irLearn')?.dataset.listening==='yes')api('ir',{op:'cancel'}).catch(()=>{});
@@ -435,6 +435,7 @@ function folderPicker(c,sch){
    const next={...c,folder:names[0],additional:names.slice(1)},ids=new Set(files(next).map(e=>e.id));
    const removed=c.selection.filter(id=>!ids.has(id)),lost=sch.filter(s=>s.channel===c.number&&s.episode&&!ids.has(s.episode));
    if((lost.length||removed.length)&&!confirm(t('Retirer {episodes} épisode(s) de la sélection et remettre {times} horaire(s) en lecture de chaîne ?',{episodes:removed.length,times:lost.length})))return;
+   if(names.includes(c.fallback))delete c.fallback;
    c.folder=next.folder;c.additional=next.additional;c.selection=c.selection.filter(id=>ids.has(id));for(const s of lost)s.episode=null;
    change();drawPrograms();
  };

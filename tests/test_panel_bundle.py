@@ -25,6 +25,8 @@ def test_bundle_is_reproducible_complete_and_parses():
     assert b'unsafe-eval' not in bundle and b'sessionStorage' not in bundle
     for k in keys:
         assert bundle.count(b'id="'+k+b'"')==1
+    for marker in (b'appendNetworkTools(', b'healthCards(', b'snapshotList(', b'exploreFolder('):
+        assert marker in bundle
     assert b'initMaintenance' in bundle and b'captureFrame' in bundle
     assert b'__NBX_' not in bundle
     import shutil
@@ -88,7 +90,7 @@ def test_studio_catalog_covers_controls_and_server_validation():
     web = root / 'web'
     en = json.loads((web / 'studio.en.json').read_text(encoding='utf-8'))
     en.update(json.loads((web / 'maintenance.en.json').read_text(encoding='utf-8')))
-    files = ('template.html', 'controls.js', 'navigation.js', 'station.js', 'locale.js')
+    files = ('template.html', 'controls.js', 'navigation.js', 'station.js', 'locale.js', 'admin.js', 'nettools.js')
     source = '\n'.join((web / f).read_text(encoding='utf-8') for f in files)
     settings = re.findall(r"^  (\w+):'([^']+)'", source.split('const settingNames=')[0], re.M)
     assert len(set(k for k, label in settings)) == len(settings) == 56

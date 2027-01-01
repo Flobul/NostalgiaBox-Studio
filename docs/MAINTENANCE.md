@@ -4,6 +4,16 @@
 
 Le lecteur et la télécommande fonctionnent sans ce composant. Sans socket, les deux onglets administrateur indiquent « Maintenance indisponible » et proposent de réessayer. Aucune commande de secours via `sudo`.
 
+## Administration dans Studio 1.5.0
+
+- **Informations** : les mesures indisponibles restent indiquées par un tiret. Le débit et la charge CPU nécessitent deux relevés. Les journaux filtrés montrent les horaires, niveaux et catégories reconnues, pas les messages bruts. La lecture SMART dépend du disque, des permissions et de `smartctl` ; un résultat absent ne prouve pas que le disque est sain. Le paquet Debian `smartmontools` fournit cet outil. La lecture à la demande ne nécessite pas de surveillance permanente.
+- **Services** : le redémarrage est désactivé par défaut. Seul un administrateur local peut l’autoriser par `NBX_SERVICE_RESTART=1` dans l’environnement de `nbx-maint`. Il faut ensuite confirmer dans Studio et laisser le lecteur en veille. Une demande acceptée n’est pas une preuve de redémarrage : recharger la page et vérifier l’état. Le service de retour arrière réseau reste exclu.
+- **Stockage** : pour un volume USB approuvé, le mode « Au branchement USB, en veille » attend que le lecteur soit libre. Après un démontage manuel, débrancher puis rebrancher le volume pour déclencher un nouvel essai. Aucun démontage forcé. L’explorateur affiche le catalogue indexé, pas l’ensemble du système de fichiers. Dépliez les dossiers dans l’arborescence ou sélectionnez un niveau du chemin. Retour et Suivant conservent la page consultée.
+- **Programmes** : pour une chaîne sans sélection explicite de fichiers, choisir un dossier de secours distinct. Il est utilisé à la reconstruction de la programmation si aucun des dossiers ordinaires n’est disponible. Ce n’est pas une bascule instantanée pendant la lecture.
+- **Sauvegardes** : créer un export Studio manuel ou régler l’intervalle sur un ou sept jours. La planification est désactivée par défaut. La passerelle conserve de 1 à 30 exports locaux (7 par défaut), dans son répertoire d’état privé, sous `snapshots/`. La rotation intervient après une écriture vérifiée. Télécharger une copie hors de la box : ces exports ne contiennent ni les médias ni une image du système. Vérifier l’aperçu avant de confirmer la restauration.
+
+Voir aussi les [outils réseau](NETTOOLS.md) et les [mises à jour du lecteur depuis une release compatible](RELEASES.md). Une archive TAR seule ne suffit pas pour ce mode de mise à jour. Pour installer ou actualiser l’agent, copier également `care.py` et `release.py` avec les autres modules comme indiqué ci-dessous.
+
 ## Installation locale (carte ARM, PC ou VM Linux)
 
 Prérequis : systemd, Python système ≥ 3.9 avec bibliothèque standard, comptes distincts et non privilégiés `nostalgiabox` (lecteur) et `nbxweb` (groupe `nbxweb`). Réserver ce dernier compte au pont HTTPS. Aucun des deux ne doit avoir de droits d’administration, d’accès au moteur de conteneurs ni d’écriture dans les unités, les exécutables système ou les fichiers de politique.

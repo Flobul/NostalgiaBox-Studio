@@ -6,6 +6,16 @@
 
 De speler en afstandsbediening werken ook zonder dit onderdeel. Zonder socket melden beide beheertabbladen dat onderhoud niet beschikbaar is en kun je het opnieuw proberen. Er is geen alternatief via `sudo`.
 
+## Beheer in Studio 1.5.0
+
+- **Informatie**: een streepje betekent dat een meting ontbreekt. CPU-belasting en doorvoer vereisen twee metingen. Gefilterde logboeken tonen tijd, prioriteit en herkende categorieën, geen volledige berichten. SMART is afhankelijk van de schijf, rechten en `smartctl`. Een ontbrekende meting zegt niets over de schijfgezondheid. Het Debian-pakket `smartmontools` bevat dit hulpmiddel. Handmatig uitlezen vereist geen permanente bewaking.
+- **Diensten**: opnieuw starten staat standaard uit. Een lokale beheerder kan `NBX_SERVICE_RESTART=1` instellen in de omgeving van `nbx-maint`. Bevestig in Studio met de speler in stand-by. Vernieuw de pagina en controleer de status: acceptatie garandeert geen succes. Netwerkherstel is uitgesloten.
+- **Opslag**: automatisch koppelen van een goedgekeurd USB-volume wacht tot de speler vrij is. Verwijder na handmatig ontkoppelen de stekker en sluit het volume opnieuw aan. Geen gedwongen ontkoppeling. De verkenner toont alleen de index. Klap mappen open of kies een niveau in het pad. Terug en Volgende onthouden de bezochte pagina.
+- **Kanalen**: zonder expliciete bestandskeuze kan bij het opnieuw opbouwen van de programmering een aparte reservemap worden gebruikt als alle gewone mappen offline zijn. Geen directe omschakeling tijdens het afspelen.
+- **Back-ups**: handmatig exporteren of elke dag of week. Planning staat standaard uit. Na gecontroleerd schrijven bewaart de gateway 1–30 exports (standaard 7) in de privémap `snapshots/`. Download een externe kopie. Media en een systeemkopie zijn niet inbegrepen. Bekijk het voorbeeld vóór herstel.
+
+Zie [netwerkhulpmiddelen](NETTOOLS.md) en [spelerreleases](RELEASES.md). Alleen een TAR-archief is onvoldoende. Installeer `care.py` en `release.py` samen met de andere agentmodules.
+
 ## Lokale installatie (ARM-kaart, PC of VM Linux)
 
 Vereisten: systemd, Python systeem ≥ 3.9 met standaard bibliotheek, aparte en niet-geprivilegieerde rekeningen `nostalgiabox` (speler) en `nbxweb` (groep `nbxweb`). Reserveer deze laatste rekening bij Bridge HTTPS. Geen van beide heeft enige administratieve rechten, toegang tot de containermotor of schrijven in eenheden, systeem uitvoerbare bestanden of beleidsdossiers.

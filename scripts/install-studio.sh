@@ -40,10 +40,10 @@ web=$root/usr/local/lib/nbxweb
 install -d -m 755 "$unit" "$app" "$web/web" "$etc" "$root/srv/nostalgiabox/media/Videos" "$root/srv/nostalgiabox/media/_breaks"
 install -m 644 deploy/nbxweb.service deploy/nostalgiabox.service deploy/nbx-wait-wired.service deploy/nbx-net-admin.{service,socket} "$unit/"
 install -m 644 deploy/config.yaml deploy/studio.env "$etc/"
-install -m 644 nbxweb.py nbx_metadata.py nbx_network.py nbx_net_admin.py nbx_public.py "$web/"
+install -m 644 nbxweb.py nbx_health.py nbx_snapshots.py nbx_metadata.py nbx_network.py nbx_net_admin.py nbx_public.py "$web/"
 install -d -m 755 "$web/integrations/jeedom"
 install -m 644 integrations/jeedom/NostalgiaBox.php "$web/integrations/jeedom/"
-install -m 644 web/{template.html,studio.css,maintenance.js,controls.js,tv-samples.js,station.js,navigation.js,locale.js} web/{studio,maintenance}.{en,de,es,it,nl,pt}.json "$web/web/"
+install -m 644 web/{template.html,studio.css,admin.js,nettools.js,maintenance.js,controls.js,tv-samples.js,station.js,navigation.js,locale.js} web/{studio,maintenance}.{en,de,es,it,nl,pt}.json "$web/web/"
 if [[ -z $bundle ]]; then
 install -d -m 755 "$app/nostalgiabox/input" "$app/nostalgiabox/assets/fonts"
 install -m 644 README.md LICENSE pyproject.toml "$app/"

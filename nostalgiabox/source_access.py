@@ -50,6 +50,18 @@ def request(studio, body):
         return 409, {}
     if not body:
         return 200, dict(root=str(studio.root), demand=studio.demand, extra=enabled())
+    if set(body) == {'standby_once'} and body['standby_once'] is True:
+        import json
+        state = local.state()
+        marker = local.folder / 'standby.once'
+        try:
+            with os.fdopen(os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600), 'w') as f:
+                json.dump({key:state[key] for key in ('channel', 'volume', 'muted')}, f)
+                f.flush()
+                os.fsync(f.fileno())
+        except OSError:
+            return 409, {}
+        return 200, {}
     if set(body) == {'refresh'} and body['refresh'] is True:
         studio.refresh_sources = True
         return 200, {}

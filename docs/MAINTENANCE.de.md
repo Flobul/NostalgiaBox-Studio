@@ -6,6 +6,16 @@
 
 Player und Fernbedienung funktionieren auch ohne diese Komponente. Fehlt der Socket, melden beide Administrationsbereiche, dass die Wartung nicht verfügbar ist, und bieten einen neuen Versuch an. Es gibt keinen Ersatzbefehl über `sudo`.
 
+## Verwaltung in Studio 1.5.0
+
+- **Informationen**: Ein Strich steht für fehlende Werte. CPU-Last und Durchsatz brauchen zwei Messungen. Gefilterte Protokolle zeigen Uhrzeit, Priorität und erkannte Kategorien, keine Rohtexte. SMART hängt vom Laufwerk, den Berechtigungen und `smartctl` ab. Fehlende Werte sind keine Entwarnung. Das Debian-Paket `smartmontools` enthält dieses Werkzeug. Eine Abfrage erfordert keine laufende Überwachung.
+- **Dienste**: Neustarts sind standardmäßig gesperrt. Lokale Administratoren können `NBX_SERVICE_RESTART=1` in der Umgebung von `nbx-maint` setzen. Im Standby in Studio bestätigen. Danach neu laden und den Zustand prüfen. Die Annahme garantiert keinen Erfolg. Die Netzwerkwiederherstellung ist ausgeschlossen.
+- **Speicher**: Zugelassene USB-Laufwerke werden erst im Leerlauf automatisch eingebunden. Nach manuellem Aushängen abziehen und erneut anschließen. Kein erzwungenes Aushängen. Der Explorer zeigt nur den Index. Klappen Sie Ordner im Baum auf oder wählen Sie eine Ebene im Pfad. Zurück und Weiter behalten die zuletzt angezeigte Seite bei.
+- **Sender**: Ohne feste Dateiauswahl greift beim Neuaufbau des Programms ein separater Ersatzordner, wenn alle regulären Ordner offline sind. Keine sofortige Umschaltung während der Wiedergabe.
+- **Sicherungen**: Manuell oder alle ein bzw. sieben Tage exportieren. Der Zeitplan ist zunächst aus. Nach geprüftem Schreiben bleiben 1–30 Exporte (Standard: 7) im privaten Gateway-Verzeichnis `snapshots/`. Eine externe Kopie herunterladen. Medien und Systemabbilder fehlen. Vor dem Wiederherstellen die Vorschau prüfen.
+
+Siehe [Netzwerkwerkzeuge](NETTOOLS.md) und [Player-Releases](RELEASES.md). Ein TAR-Archiv allein genügt nicht. `care.py` und `release.py` mit den übrigen Agentenmodulen installieren.
+
 ## Lokale Installation (ARM-Karte, PC oder VM Linux )
 
 Voraussetzungen: systemd, Python System ≥ 3.9 mit Standardbibliothek, separate und nicht privilegierte Konten `nostalgiabox` (Spieler) und `nbxweb` (Gruppe `nbxweb`). Reservieren Sie dieses letzte Konto bei Bridge HTTPS. Beide sollten keine administrativen Rechte haben, Zugriff auf die Containermaschine haben oder Einheiten, Systemausführbarkeiten oder Richtliniendateien einschreiben.

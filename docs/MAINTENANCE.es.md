@@ -6,6 +6,16 @@
 
 El reproductor y el mando funcionan sin este componente. Si no hay socket, ambas pestañas de administración indican que el mantenimiento no está disponible y permiten reintentarlo. No hay órdenes alternativas mediante `sudo`.
 
+## Administración en Studio 1.5.0
+
+- **Información**: un guion indica que no hay datos. La CPU y la velocidad requieren dos mediciones. Los registros filtrados muestran hora, prioridad y categorías conocidas, no mensajes completos. SMART depende del disco, los permisos y `smartctl`. La falta de datos no garantiza que el disco esté sano. El paquete Debian `smartmontools` proporciona esta herramienta. La consulta manual no requiere supervisión continua.
+- **Servicios**: los reinicios están desactivados de forma predeterminada. Un administrador local puede definir `NBX_SERVICE_RESTART=1` en el entorno de `nbx-maint`. Confirma en Studio con el reproductor en espera. Recarga y comprueba el estado: aceptar la solicitud no garantiza el éxito. Se excluye la recuperación de red.
+- **Almacenamiento**: el montaje automático de un USB autorizado espera a que el reproductor esté libre. Tras desmontarlo manualmente, desconéctalo y vuelve a conectarlo. No hay desmontaje forzado. El explorador solo muestra el índice. Despliega carpetas en el árbol o elige un nivel de la ruta. Atrás y Siguiente conservan la página consultada.
+- **Canales**: sin selección explícita de archivos, se puede usar una carpeta de reserva distinta al reconstruir la programación si todas las habituales están desconectadas. No hay cambio instantáneo durante la reproducción.
+- **Copias**: exportación manual o cada uno o siete días. La programación está desactivada inicialmente. Tras verificar la escritura, la pasarela conserva de 1 a 30 exportaciones (7 por defecto) en su directorio privado `snapshots/`. Descarga una copia externa. No incluye medios ni imagen del sistema. Revisa la vista previa antes de restaurar.
+
+Consulta las [herramientas de red](NETTOOLS.md) y las [versiones del reproductor](RELEASES.md). Un archivo TAR no basta. Instala `care.py` y `release.py` con los demás módulos del agente.
+
 ## Instalación local (tarjeta ARM, PC o VM Linux )
 
 Prerrequisitos: systemd, Python sistema ≥ 3.9 con biblioteca estándar, cuentas separadas y no privatizadas `nostalgiabox` (jugador) y `nbxweb` (grupo `nbxweb` ). Reserve la última cuenta en el puente HTTPS. Ninguno de ellos tendrá derechos administrativos, acceso al motor de contenedores o escribir en unidades, ejecutables del sistema o archivos de políticas.
