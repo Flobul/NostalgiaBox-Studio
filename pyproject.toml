@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nostalgiabox"
-version = "1.6.0"
+version = "1.7.0"
 description = "Portable retro TV player and local Studio dashboard for Linux media boxes."
 readme = "README.md"
 requires-python = ">=3.9"

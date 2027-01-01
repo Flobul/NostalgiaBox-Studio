@@ -116,19 +116,21 @@ In **Canali → Canale dinamico**, combina ad esempio Animazione e gli anni dal 
 
 **Esempio: il primo episodio di sabato e domenica alle 10:30** In **Programmazione → Orari**, fare clic su **+ Fascia oraria**, impostare **Ora di inizio** a `10:30`, scegliere **Fine settimana**, canale e titolo in **Programma**. Finire con **Salva bozza**. È anche possibile controllare ogni giorno o applicare **Da lunedì a venerdì** o **Tutti i giorni**.
 
-**In base al canale** segue la sua modalità di riproduzione. Un episodio chiamato ricomincia dall'inizio. La casella prende l'ora locale del sistema; controlla il suo mandrino se un programma inizia al momento sbagliato. La regola cambia programma al momento programmato, senza tempo di fine richiesto. Non sveglia un lettore in standby.
+**In base al canale** segue la modalità di riproduzione del canale. Un episodio specifico riparte dall’inizio. La programmazione usa l’ora locale del lettore e non lo riattiva. Senza un’ora di fine si imposta solo l’inizio. Con una fine, anche dopo mezzanotte, si può interrompere all’ora prevista o lasciar terminare il video. Un trailer dello stesso canale può precedere il programma se la durata è nota. Gli intermezzi locali possono riempire spazi fino a cinque minuti se la durata lo consente.
 
-Un massimo di 96 volte. Due appuntamenti nello stesso giorno allo stesso minuto vengono rifiutati, anche su diversi canali. Cambiando il numero di un canale aggiorna i suoi orari nella bozza. Se un file scompare, scegli un altro episodio o ritorni a **In base al canale**. **Rimuovi** cancella l'appuntamento dopo la conferma e la registrazione.
+Sono ammessi 96 orari. Trascina un programma su un’ora oppure selezionalo con la tastiera o il tocco per impostare i minuti. Lo spostamento di un giorno ricorrente vale ogni settimana. Una data precisa sostituisce le ricorrenze sovrapposte, salvo quelle bloccate. Due date o due ricorrenze non possono sovrapporsi, nemmeno fra canali. Sblocca e salva prima di modificare o eliminare una fascia bloccata.
+
+Nel generatore di bozze copia un giorno o una settimana oppure prepara una settimana automatica, una serata a tema, una maratona, festività o episodi stagionali. Controlla date e titoli nell’anteprima, aggiungili alla bozza e salva. La maratona segue l’ordine del canale, la serata a tema quello di selezione.
 
 ![Un appuntamento del weekend nella settimana tipica](images/horaires.png)
 
 ### Visualizza la griglia e trova un episodio
 
-In **Programmazione → Palinsesto TV**, sfogliare le prossime tre ore, quindi passare a fette da tre ore a +72 ore. Utilizzare **Ora** per tornare in diretta. La linea verticale indica l'ora e le barre mostrano la progressione prevista. La griglia visualizza otto canali per pagina e fino a 120 slot per canale. Al telefono, scorrere la tabella orizzontalmente.
+In **Programmazione → Palinsesto TV**, scegli uno dei prossimi 14 giorni e avanza di tre ore alla volta. **Ora** torna all’ora attuale. Per esportare un canale, scegli 7 o 14 giorni e **Esporta in XMLTV**. Il file inizia adesso, non dal giorno visualizzato. Se la previsione è incompleta, prova con 7 giorni.
 
 Selezionare un programma per visualizzare il suo record sotto la griglia, con l'immagine e il sommario disponibili. Le slot troppo brevi per un pulsante sono nel menu **Programmazione** sotto il nome del canale. Il nome del canale e **Guarda canale** consentono di zap immediatamente, senza programmare un appuntamento.
 
-Il programma è una previsione. Il lettore ricorda le durate osservate e i marcatori di trasmissione continua. **≈** indica una durata stimata; **◆** indica un cut-off pianificato, la cui durata non è inclusa. Gli appuntamenti prioritari appaiono sotto la griglia. Una pausa, cambio manuale del programma o una nuova durata misurata può cambiare le previsioni. Torna a **Ora** per ricalcolarlo.
+**≈** indica una stima e **◆** una pausa di cui si include la durata nota. Pause, cambi di canale e nuove misurazioni possono modificare la previsione. Con la cronologia attiva puoi rivedere dall’inizio i titoli trasmessi ancora disponibili. **Torna alla diretta** tiene conto del tempo trascorso. Cancellando la cronologia si svuota anche l’elenco, non si eliminano i video.
 
 ![Demonstration TV Grid in Chrome con i video di test locali](images/epg.png)
 

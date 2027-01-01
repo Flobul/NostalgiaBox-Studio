@@ -8,7 +8,7 @@ import re
 from .branding import Branding
 from .local_tv import atomic, read_json
 from .programming import Programming
-from .viewing import Viewing
+from .viewing import MEDIA_ID, Viewing
 from .tv_i18n import tr
 from .rotation import MODES, sample
 
@@ -87,12 +87,22 @@ class Station(Viewing, Branding, Programming):
         op = d.get('op')
         if op=='guide' and set(d)<={'op','page','offset'}:
             return self.timetable(d)
+        if op=='forecast' and set(d)=={'op','channel','days'}:
+            return self.forecast(d['days'], d['channel'])
         if op=='search' and len(d)==2:
             return self.search(d.get('q'))
         if op=='sample':
             return self.preview(d)
         if op=='logo':
             return self.logo_request(d)
+        if op == 'replays' and len(d) == 1:
+            return self.replays()
+        if op == 'replay' and set(d) == {'op', 'id', 'channel'}:
+            if type(d['channel']) is not int or type(d['id']) is not str or not MEDIA_ID.fullmatch(d['id']):
+                return 400, {}
+            return self.local.onair.replay(d['channel'], d['id']), {}
+        if op == 'live' and len(d) == 1:
+            return self.local.onair.live(), {}
         if op in ('history','mark','resume','purge'):
             return self.history(op,d)
         if op == 'extra' and len(d)==2 and type(d.get('minutes')) is int and 0<=d['minutes']<=180 and self.v['budget']:
@@ -223,6 +233,7 @@ class Station(Viewing, Branding, Programming):
         return 200
 
     def before_play(self, path):
+        self.logged = None
         ch = self.a.lineup.current
         if self.a._playing_path != path and self.a._playing_path in ch.episodes:
             self.previous[ch.number] = self.a._playing_path

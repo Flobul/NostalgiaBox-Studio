@@ -1,9 +1,13 @@
 """Watch time counts only advancing playback, not wall time, pauses, jumps or interludes."""
 from datetime import datetime, timedelta
 import math
+import re
 import time
 from .local_tv import read_json
 from .tv_i18n import tr
+
+MAX_AIRINGS = 100
+MEDIA_ID = re.compile('[a-f0-9]{20}')
 
 
 class Viewing:
@@ -20,6 +24,16 @@ class Viewing:
                               for f in ('position','duration','date'))
                       and all(type(x) in (int,float) and 0<=x<1e12 for x in v['seconds'].values())
                       } if isinstance(d.get('items'),dict) else {}
+        # A manual mark (including one in an old save) isn't proof of airing.
+        self.airings = {}
+        rows = d.get('airings')
+        if isinstance(rows, list):
+            for row in rows[-MAX_AIRINGS:]:
+                if (isinstance(row, list) and len(row) == 3 and type(row[0]) is int
+                        and type(row[1]) is str and MEDIA_ID.fullmatch(row[1])
+                        and type(row[2]) in (int, float) and 0 < row[2] < 1e12):
+                    self.airings[row[0], row[1]] = row[2]
+        self.logged = None
         self.changed = False
         self.due = self.exempt = 0
         self.last = self.grace = self.warned = None
@@ -32,7 +46,8 @@ class Viewing:
             save(self.cache_file,self.measures)
             self.cache_dirty=False
         if self.changed:
-            save(self.usage,dict(day=self.day,used=self.used,items=self.items))
+            airings = [[n, key, date] for (n, key), date in self.airings.items()]
+            save(self.usage,dict(day=self.day,used=self.used,items=self.items,airings=airings))
             self.changed = False
 
     def allowance(self, wall=None):
@@ -78,6 +93,8 @@ class Viewing:
                 self.allowance()
                 self.used += delta
                 self.changed = True
+            if self.v['history'] and self.logged != key:
+                self.log_airing(key)
             if self.v['history'] and self.elapsed >= 5:
                 i = self.s.media.paths.get(path)
                 if i:
@@ -107,6 +124,31 @@ class Viewing:
             except OSError:
                 pass
 
+    def log_airing(self, key):
+        number, path = key
+        air = self.local.onair
+        if air.trailer or air.replaying:
+            return
+        media_id = self.s.media.paths.get(path)
+        if not media_id or air.resolve(number, media_id) != path:
+            return
+        self.logged = key
+        self.airings.pop((number, media_id), None)
+        self.airings[number, media_id] = time.time()
+        if len(self.airings) > MAX_AIRINGS:
+            del self.airings[next(iter(self.airings))]
+        self.changed = True
+
+    def replays(self):
+        air = self.local.onair
+        rows = []
+        if self.v['history']:
+            for (number, key), date in reversed(self.airings.items()):
+                path = air.resolve(number, key)
+                if path:
+                    rows.append(dict(channel=number, id=key, date=date, title=self.s.media.label(path)))
+        return 200, dict(items=rows, enabled=self.v['history'], replaying=air.replaying)
+
     def record(self,i):
         self.changed = True
         return self.items.setdefault(i,dict(position=0,duration=0,date=0,seen=False,seconds={}))
@@ -114,6 +156,8 @@ class Viewing:
     def history(self,op,d):
         if op=='purge' and len(d)==2 and d.get('confirm') is True:
             self.items.clear()
+            self.airings.clear()
+            self.logged = None
             self.last=None
             self.changed=True
             self.flush()

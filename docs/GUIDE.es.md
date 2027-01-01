@@ -116,19 +116,21 @@ En **Canales → Canal dinámico**, combina por ejemplo Animación y los años 1
 
 **Ejemplo: el primer episodio los sábados y domingos a las 10:30 a.m.** En **Programación → Horarios**, haga clic en **+ Franja horaria**, conjunto **Hora de inicio** a `10:30`, elegir **Fin de semana**, cadena y título en **Programa**. Terminar con **Guardar borrador**. También puede comprobar todos los días o aplicar **De lunes a viernes** o **Todos los días**.
 
-**Según el canal** sigue su modo de reproducción. Un episodio llamado comienza de nuevo desde el principio. La caja toma la hora local del sistema; comprueba su husillo si un programa comienza en el momento equivocado. La regla cambia el programa en el momento programado, sin tiempo final requerido. No despierta un reproductor en espera.
+**Según el canal** respeta su modo de reproducción. Un episodio concreto empieza desde el principio. Se usa la hora local del reproductor sin activarlo si está en reposo. Sin hora final solo se fija el inicio. Si se indica un final, incluso después de medianoche, se puede cortar a esa hora o dejar que acabe el vídeo. Puede emitirse antes un tráiler del mismo canal si se conoce su duración. Los interludios locales pueden cubrir huecos de hasta cinco minutos si caben.
 
-Un máximo de 96 veces. Dos citas en el mismo día a la misma hora se rechazan, incluso en diferentes canales. Cambiar el número de un canal actualiza sus horarios en el borrador. Si un archivo desaparece, elegir otro episodio o volver a **Según el canal**. **Quitar** cancela la cita después de la confirmación y la grabación.
+Se admiten 96 horarios. Arrastre una emisión a una hora o selecciónela con el teclado o la pantalla táctil para ajustar los minutos. Mover un día recurrente lo cambia cada semana. Una fecha concreta sustituye las repeticiones que se solapen, salvo las bloqueadas. Dos fechas o dos repeticiones no pueden solaparse, ni siquiera entre canales. Desbloquee y guarde antes de modificar o eliminar una franja bloqueada.
+
+Desde el generador de borradores, copie un día o una semana o prepare una semana automática, una noche temática, un maratón, días festivos o episodios de temporada. Revise las fechas y los títulos en la vista previa, añádalos al borrador y guarde. El maratón sigue el orden del canal; la noche temática, el de selección.
 
 ![Una cita de fin de semana en la semana típica](images/horaires.png)
 
 ### Ver la cuadrícula y encontrar un episodio
 
-En **Programación → Programación de TV**, navegar por las siguientes tres horas, luego moverse en rebanadas de tres horas a +72 horas. Utilice **Ahora** para volver a la línea directa. La línea vertical indica la hora y las barras muestran la progresión esperada. La rejilla muestra ocho canales por página y hasta 120 ranuras por canal. En el teléfono, desplazar la tabla horizontalmente.
+En **Programación → Programación de TV**, elija uno de los próximos 14 días y avance en intervalos de tres horas. **Ahora** vuelve a la hora actual. Para exportar un canal, elija 7 o 14 días y **Exportar a XMLTV**. El archivo empieza ahora, no el día mostrado. Si la previsión está incompleta, pruebe con 7 días.
 
 Seleccione un programa para mostrar su registro bajo la cuadrícula, con la imagen y el resumen disponibles. Las ranuras demasiado cortas para un botón están en el menú **Programación** bajo el nombre del canal. El nombre del canal y **Ver canal** le permiten zap inmediatamente, sin programar una cita.
 
-El horario es un pronóstico. El jugador recuerda las duraciónes observadas y los marcadores de transmisión continuos. **≈** indica una duración estimada; **◆** indica un corte previsto, cuya duración no está incluida. Los nombramientos prioritarios aparecen debajo de la cuadrícula. Una pausa, cambio manual del programa o una nueva duración medida puede cambiar el pronóstico. Volver a **Ahora** para recalcularlo.
+**≈** indica una estimación y **◆** una pausa cuya duración conocida está incluida. Las pausas, los cambios de canal y las nuevas mediciones pueden alterar la previsión. Con el historial activo puede volver a ver desde el inicio los títulos emitidos que sigan disponibles. **Volver al directo** tiene en cuenta el tiempo transcurrido. Al borrar el historial se borra también la lista, no los vídeos.
 
 ![Demostración TV Grid en Chrome con videos de prueba locales](images/epg.png)
 

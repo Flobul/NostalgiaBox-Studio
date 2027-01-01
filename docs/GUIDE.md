@@ -114,19 +114,21 @@ Dans **Programmes → Chaînes → Chaîne dynamique**, combinez par exemple Ani
 
 **Exemple : le premier épisode le samedi et le dimanche à 10 h 30.** Dans **Programmes → Horaires**, cliquez sur **+ Horaire**, réglez **À partir de** sur `10:30`, choisissez **Week-end**, la chaîne et le titre dans **Programme**. Terminez par **Enregistrer le brouillon**. Vous pouvez aussi cocher chaque jour ou appliquer **Semaine** ou **Tous les jours**.
 
-**Selon la chaîne** suit son mode de lecture. Un épisode nommé repart du début. La box prend l’heure locale du système ; vérifiez son fuseau si un programme démarre au mauvais moment. La règle change de programme à l’heure prévue, sans heure de fin imposée. Elle ne réveille pas un lecteur en veille.
+**Selon la chaîne** suit son mode de lecture. Un épisode choisi repart du début. La programmation utilise l’heure locale du lecteur et ne le réveille pas. Sans heure de fin, seul le départ est imposé. Avec une fin, même après minuit, choisissez entre couper à l’heure prévue et laisser finir la vidéo. Une bande-annonce de la même chaîne peut précéder le départ si sa durée est connue. Les interludes locaux peuvent combler un intervalle de cinq minutes ou moins s’ils tiennent dans le temps restant.
 
-Au maximum 96 horaires. Deux rendez-vous le même jour à la même minute sont refusés, même sur des chaînes différentes. Modifier le numéro d’une chaîne met à jour ses horaires dans le brouillon. Si un fichier disparaît, choisissez un autre épisode ou revenez à **Selon la chaîne**. **Retirer** annule le rendez-vous après confirmation et enregistrement.
+La grille accepte 96 horaires. Glissez une émission sur une heure, ou sélectionnez-la au clavier ou au toucher pour régler la minute. Déplacer un jour récurrent le déplace chaque semaine. Une date précise remplace les répétitions qui la chevauchent, sauf si elles sont verrouillées. Deux dates ou deux répétitions en conflit sont refusées, même entre chaînes. Pour modifier ou retirer un créneau verrouillé, déverrouillez-le et enregistrez avant de le modifier. Si un fichier disparaît, choisissez un autre épisode ou revenez à **Selon la chaîne**.
+
+Dans **Générer le brouillon**, copiez un jour ou une semaine, ou préparez une semaine automatique, une soirée, un marathon, des vacances ou une sélection saisonnière. Vérifiez les titres et les dates dans l’aperçu, ajoutez au brouillon, puis enregistrez. Pour un marathon, les titres suivent l’ordre de la chaîne ; pour une soirée, celui de votre sélection.
 
 ![Un rendez-vous du week-end dans la semaine type](images/horaires.png)
 
 ### Consulter la grille et retrouver un épisode
 
-Dans **Programmes → Grille TV**, parcourez les trois prochaines heures, puis avancez par tranches de trois heures jusqu’à +72 h. Utilisez **Maintenant** pour revenir au direct. La ligne verticale indique l’heure et les barres montrent la progression prévue. La grille affiche huit chaînes par page et jusqu’à 120 créneaux par chaîne. Sur téléphone, faites défiler le tableau horizontalement.
+Dans **Programmes → Grille TV**, choisissez un jour parmi les 14 prochains, puis avancez par tranches de trois heures. **Maintenant** revient à l’heure actuelle. La grille affiche huit chaînes par page. Sur téléphone, faites-la défiler horizontalement. Pour exporter une chaîne, choisissez 7 ou 14 jours, puis **Exporter en XMLTV**. Le fichier part de maintenant, pas du jour affiché. Si la prévision est incomplète, essayez 7 jours.
 
 Sélectionnez un programme pour afficher sa fiche sous la grille, avec l’image et le résumé disponibles. Les créneaux trop courts pour un bouton se trouvent dans le menu **Programmes** sous le nom de la chaîne. Le nom de la chaîne et **Regarder la chaîne** permettent de zapper immédiatement, sans programmer de rendez-vous.
 
-Les horaires sont des prévisions. Le lecteur mémorise les durées observées et les repères de diffusion continue. **≈** signale une durée estimée ; **◆** indique une coupure prévue, dont la durée n’est pas incluse. Les rendez-vous prioritaires apparaissent sous la grille. Une pause, un changement manuel de programme ou une nouvelle durée mesurée peut modifier la prévision. Revenez sur **Maintenant** pour la recalculer.
+**≈** signale une estimation et **◆** une coupure dont la durée connue est incluse. Une pause, un changement de chaîne ou une nouvelle mesure peut décaler la prévision. Avec l’historique actif, **Revoir une émission** relance depuis le début un titre effectivement diffusé et encore disponible. **Retour au direct** tient compte du temps écoulé. Effacer l’historique efface aussi cette liste, sans supprimer les vidéos.
 
 ![Grille TV de démonstration dans Chrome avec des vidéos de test locales](images/epg.png)
 

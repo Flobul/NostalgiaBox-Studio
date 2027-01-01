@@ -116,19 +116,21 @@ Under **Programs → Channels → Dynamic channel**, combine Animation with the 
 
 **Example: the first episode on Saturday and Sunday at 10:30 a.m.** In **Programming → Schedule**, click on **+ Time slot**, set **Start time** to `10:30`, choose **Weekend**, channel and title in **Program**. Finish with **Save draft**. You can also check every day or apply **Weekdays** or **Every day**.
 
-**Follow channel** follows its playback mode. An episode named starts again from the beginning. The box takes the local time of the system; check its spindle if a program starts at the wrong time. The rule changes program at the scheduled time, with no required end time. It does not wake up a player on standby.
+**Follow channel** uses the channel’s playback mode. A specific episode starts from the beginning. Scheduling uses the player’s local time and never wakes it. Without an end time, only the start is fixed. With an end time, even after midnight, choose whether to cut on time or let the video finish. A trailer from the same channel can play beforehand if its duration is known. Local interludes can fill gaps of up to five minutes if they fit.
 
-A maximum of 96 times. Two appointments on the same day at the same minute are refused, even on different channels. Changing the number of a channel updates its schedules in the draft. If a file disappears, choose another episode or return to **Follow channel**. **Remove** cancels the appointment after confirmation and recording.
+The schedule accepts 96 entries. Drag a show onto an hour or select it by keyboard or touch to set the minute. Moving a recurring day changes it every week. A specific date overrides overlapping repeats unless locked. Two dates or two repeats cannot overlap, even across channels. Unlock and save before editing or removing a locked slot.
+
+Use the draft generator to copy a day or week or plan an automatic week, a themed evening, a marathon, holidays or seasonal episodes. Preview the dates and titles, add them to the draft, then save. A marathon follows channel order; a themed evening follows selection order.
 
 ![A weekend appointment in the typical week](images/horaires.png)
 
 ### View the grid and find an episode
 
-In **Programming → TV schedule**, browse the next three hours, then move in slices from three hours to +72 hours. Use **Now** to return to the direct. The vertical line indicates the hour and the bars show the expected progression. The grid displays eight channels per page and up to 120 slots per channel. On the phone, scroll the table horizontally.
+In **Programming → TV schedule**, choose one of the next 14 days and move in three-hour steps. **Now** returns to the current time. To export one channel, choose 7 or 14 days and **Export as XMLTV**. The file starts now, not on the displayed day. Try 7 days if the forecast is incomplete.
 
 Select a program to display its record under the grid, with the image and summary available. The slots too short for a button are in menu **Programming** under the name of the channel. The name of the channel and **Watch channel** allow you to zap immediately, without scheduling an appointment.
 
-The schedule is a forecast. The player remembers the observed durations and the continuous broadcast markers. **≈** indicates an estimated duration; **◆** indicates a planned cut-off, the duration of which is not included. Priority appointments appear below the grid. A pause, manual change of program or a new measured duration may change the forecast. Return to **Now** to recalculate it.
+**≈** marks an estimate. **◆** marks a break whose known duration is included. Pauses, channel changes and new measurements can shift the forecast. With history enabled, replay starts a previously broadcast title from the beginning if it is still available. **Back to live TV** accounts for elapsed time. Clearing history also clears the replay list, not the videos.
 
 ![Demonstration TV Grid in Chrome with local test videos](images/epg.png)
 

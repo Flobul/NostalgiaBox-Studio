@@ -13,7 +13,7 @@ from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 
-from . import smart_rules, source_access, tv_fonts
+from . import planning, smart_rules, source_access, tv_fonts
 from .channel import PlayRequest, build_lineup, detect_season
 from .config import DEFAULT_VIDEO_EXTENSIONS, ChannelConfig
 from .local_tv import atomic, read_json
@@ -355,20 +355,23 @@ def check_options(base, o, devices, fonts):
     )
 
 
-def valid_schedule(rows, available, loading=False):
+def valid_schedule(rows, available, loading=False, *, previous=()):
     require(type(rows) is list and len(rows) <= 96, "96 horaires au maximum.")
-    seen = set()
     result = []
     for item in rows:
         require(
             isinstance(item, dict)
-            and set(item)
-            in ({"time", "channel"}, {"time", "channel", "days", "episode"})
+            and (set(item) == {"time", "channel"} or
+                 set(item) - planning.EXTRA == {"time", "channel", "days", "episode"})
         )
         n = item["channel"]
         hour = item["time"]
         days = item.get("days", [1, 2, 3, 4, 5, 6, 7])
         ep = item.get("episode")
+        # A missing file must not trap a saved slot in its locked state.
+        # Only the exact original row may retain a stale reference on unlock.
+        keep_ids = loading or (item.get('locked') is not True and
+                               dict(item, locked=True) in previous)
         require(
             type(n) is int and n in available, "Un horaire utilise une chaîne absente."
         )
@@ -382,7 +385,7 @@ def valid_schedule(rows, available, loading=False):
             or (
                 type(ep) is str
                 and re.fullmatch("[a-f0-9]{20}", ep)
-                and (loading or ep in available[n])
+                and (keep_ids or ep in available[n])
             ),
             "Épisode programmé absent de la chaîne.",
         )
@@ -392,13 +395,11 @@ def valid_schedule(rows, available, loading=False):
             and all(number(v, 1, 7, True) for v in days),
             "Sélectionnez au moins un jour.",
         )
-        for day in days:
-            require(
-                (day, hour) not in seen,
-                "Deux programmes se chevauchent à " + hour + ".",
-            )
-            seen.add((day, hour))
-        result.append({"time": hour, "days": sorted(days), "channel": n, "episode": ep})
+        require(len(days) == len(set(days)))
+        row = dict(item, days=sorted(days), episode=ep)
+        planning.options(row, available[n], keep_ids)
+        result.append(row)
+    planning.validate(result)
     return sorted(result, key=lambda r: (r["time"], r["days"][0]))
 
 
@@ -809,7 +810,9 @@ class Studio:
             and cfg.start_channel in chosen,
             "Choisissez une chaîne de démarrage valide.",
         )
-        body["schedule"] = valid_schedule(body["schedule"], ids, loading)
+        body["schedule"] = valid_schedule(body["schedule"], ids, loading, previous=self.local.schedule)
+        if not loading:
+            planning.protect(self.local.schedule, body["schedule"])
         body["channels"] = sorted(rows, key=lambda x: x["number"])
         cfg = cfg.with_channels(sorted(channels, key=lambda ch: ch.number))
         lineup = build_lineup(cfg, indexed=chosen)

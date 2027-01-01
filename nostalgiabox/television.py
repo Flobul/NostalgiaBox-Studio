@@ -28,6 +28,7 @@ class Television:
         self._clip_index = 0
         self._sequence = []
         self._custom = False
+        self._filling = False
         self._bedtime = None
         self._picture = Picture(local)
         self._menu = Menu(self)
@@ -130,11 +131,15 @@ class Television:
     def pending_path(self):
         return self._break_request.path if self.in_break else None
 
+    @property
+    def sleep_at_end(self):
+        return self._bedtime is not None and self._enabled('bedtime')
+
     def intercept(self, request: PlayRequest | None) -> bool:
         """Natural EOF only. Never advance the channel a second time."""
         if self.app.standby or self.in_break:
             return False
-        if self._bedtime is not None and self._enabled("bedtime"):
+        if self.sleep_at_end:
             self._sleep()
             # Standby may have saved the final frame. Resume at the next
             # episode on wake, not at the credits or a discarded interlude.
@@ -145,7 +150,11 @@ class Television:
         if request is None or not self.local.break_clips:
             return False
         station = getattr(self.local,'station',None)
-        plan = station.break_plan(self.app.lineup.current) if station else None
+        air = getattr(self.local, 'onair', None)
+        plan = air.fill_plan() if air else None
+        self._filling = plan is not None
+        if plan is None and station:
+            plan = station.break_plan(self.app.lineup.current)
         self._custom = plan is not None
         if plan is not None:
             clips, timeout = plan
@@ -178,12 +187,15 @@ class Television:
             elapsed = self.app._clock() - self._clip_started
             if 0 < elapsed <= 300:
                 self.local.station.measure(self._clip,elapsed)
-        if self.in_break and self._bedtime is not None and self._enabled("bedtime"):
+        if self.in_break and self.sleep_at_end:
             self._sleep()
+            return
+        air = getattr(self.local, 'onair', None)
+        if self.in_break and air and (self.local.station.ended() or air.ended()):
             return
         if (self.in_break and self._custom and self._sequence and self.app._clock()<self._break_until
                 and not self.app.standby and self.app.lineup.current.number==self._break_channel
-                and self.local.station.rule(self.app.lineup.current)['breaks']):
+                and (self._filling or self.local.station.rule(self.app.lineup.current)['breaks'])):
             try:
                 self._clip, self._clip_started = self._sequence.pop(0), self.app._clock()
                 self.app.player.play(self._clip)
@@ -195,7 +207,10 @@ class Television:
             return
         if self.app.lineup.current.number == self._break_channel:
             self._hide()
-            self.app._play_request(request)
+            if air:
+                self.app._play_request(request, continuation=True)
+            else:
+                self.app._play_request(request)
 
     def tick(self, now: float) -> None:
         if self._closed:
@@ -205,7 +220,7 @@ class Television:
             self.cancel()
             return
         self._check_bedtime(now)
-        enabled = (self.local.station.rule(self.app.lineup.current)['breaks']
+        enabled = (self._filling or self.local.station.rule(self.app.lineup.current)['breaks']
                    if self.in_break and self._custom else self._enabled('intermissions'))
         if self.in_break and (not enabled or now >= self._break_until):
             self.finish_break()

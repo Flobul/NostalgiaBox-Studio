@@ -116,19 +116,21 @@ Combineer onder **Zenders → Dynamische zender** bijvoorbeeld Animatie met de j
 
 **Voorbeeld: de eerste aflevering op zaterdag en zondag om 10.30 uur.** In **Programmering → Uitzendschema**, klik op **+ Tijdvak**, set **Begintijd** tot `10:30`, kies **Weekend**, zender en titel in **Programma**. Eindig met **Concept opslaan**. U kunt ook elke dag controleren of van toepassing **Ma–vr** of **Elke dag**.
 
-**Zender volgen** volgt de afspeelmodus. Een aflevering genaamd begint opnieuw vanaf het begin. Het vakje neemt de lokale tijd van het systeem in; vink de spindel aan als een programma op het verkeerde moment begint. De regel verandert het programma op het geplande tijdstip, zonder de vereiste eindtijd. Het maakt een speler niet wakker als hij paraat staat.
+**Zender volgen** gebruikt de afspeelmodus van de zender. Een gekozen aflevering begint vooraan. Het schema gebruikt de lokale tijd van de speler en haalt deze niet uit stand-by. Zonder eindtijd ligt alleen het begin vast. Met een eindtijd, ook na middernacht, kunt u op tijd stoppen of de video laten uitspelen. Een trailer van dezelfde zender kan vooraf worden afgespeeld als de duur bekend is. Passende lokale tussenfilmpjes kunnen gaten van maximaal vijf minuten vullen.
 
-Een maximum van 96 keer. Twee afspraken op dezelfde dag op dezelfde minuut worden geweigerd, zelfs op verschillende kanalen. Het wijzigen van het aantal kanalen updates van de schema's in het ontwerp. Als een bestand verdwijnt, kiest u een andere aflevering of keert terug naar **Zender volgen**. **Verwijderen** annuleert de afspraak na bevestiging en opname.
+U kunt 96 tijden plannen. Sleep een programma naar een uur of selecteer het met het toetsenbord of door het aan te raken om de minuten in te stellen. Een terugkerende dag verplaatsen geldt voor elke week. Een specifieke datum vervangt overlappende herhalingen, behalve vergrendelde. Twee eenmalige uitzendingen of twee herhalingen mogen elkaar ook op verschillende zenders niet overlappen. Ontgrendel en sla op voordat u een vergrendeld tijdvak wijzigt of verwijdert.
+
+Kopieer in de conceptgenerator een dag of week of plan een automatische week, thema-avond, marathon, feestdagen of seizoensafleveringen. Controleer de datums en titels in het voorbeeld, voeg ze toe aan het concept en sla op. Een marathon volgt de zendervolgorde, een thema-avond de selectievolgorde.
 
 ![Een weekend afspraak in de typische week](images/horaires.png)
 
 ### Bekijk het raster en vind een aflevering
 
-In **Programmering → Tv-schema**, blader de volgende drie uur, dan verplaatsen in plakjes van drie uur tot +72 uur. Gebruik **Nu** om terug te keren naar de directe. De verticale lijn geeft het uur en de bars tonen de verwachte progressie. Het raster geeft acht kanalen per pagina en tot 120 slots per kanaal. Op de telefoon, scroll de tabel horizontaal.
+Kies bij **Programmering → Tv-schema** een van de komende 14 dagen en blader in stappen van drie uur. **Nu** toont de huidige tijd. Kies voor één zender 7 of 14 dagen en **Exporteren als XMLTV**. Het bestand begint nu, niet op de getoonde dag. Probeer 7 dagen als de prognose onvolledig is.
 
 Selecteer een programma om de opname onder het raster te tonen, met de afbeelding en samenvatting beschikbaar. De slots te kort voor een knop zijn in menu **Programmering** onder de naam van het kanaal. De naam van het kanaal en **Zender bekijken** kunt u zap onmiddellijk, zonder het plannen van een afspraak.
 
-Het schema is een voorspelling. De speler herinnert zich de waargenomen duur en de continu-uitzending markers. **≈** geeft een geschatte duur aan; **◆** geeft een geplande cut-off aan, waarvan de duur niet inbegrepen is. Prioritaire afspraken verschijnen onder het raster. Een pauze, handmatige wijziging van het programma of een nieuwe gemeten duur kan de prognose wijzigen. Terug naar **Nu** om het opnieuw te berekenen.
+**≈** geeft een schatting aan. Bij **◆** is de bekende duur van de onderbreking meegerekend. Pauzes, zenderwissels en nieuwe metingen kunnen het schema verschuiven. Met ingeschakelde geschiedenis kunt u uitgezonden titels die nog beschikbaar zijn vanaf het begin bekijken. **Terug naar live-tv** houdt rekening met de verstreken tijd. Als u de geschiedenis wist, verdwijnt ook deze lijst, niet de video’s.
 
 ![Demonstratie TV Net in Chrome met lokale test video's](images/epg.png)
 

@@ -252,3 +252,27 @@ img.sampleMark{width:auto;height:auto;max-width:14.07%;max-height:13.9%;min-heig
 .ixPages:empty,.ixMain>.hint:empty{display:none}
 @media(min-width:46rem){.ixLayout{grid-template-columns:minmax(13rem,29%) minmax(0,1fr)}.ixTree{position:sticky;top:1rem;max-height:70vh}}
 @media(max-width:32rem){.ixTools{display:grid;grid-template-columns:1fr 1fr}.ixFile button{width:100%}}
+
+/* Weekly draft: the track spans a whole local day, labels stay in flow. */
+#schedule :is(input[type=date],select){width:100%;min-width:0;max-width:100%}
+#schedule .field{grid-template-columns:minmax(0,1fr)}
+#schedule button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#schedule .pickdays button{padding:0;font-size:.81rem}
+#schedule .slot fieldset{margin:0;padding:0;border:0}
+.planFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));align-items:end;gap:.65rem}
+.planDay{display:grid;grid-template-columns:5.5rem minmax(0,1fr);align-items:center;gap:.35rem .7rem;padding:.45rem 0;border-bottom:1px solid var(--seam)}
+.planDay strong,.planDay small{display:block;color:var(--deep);font:700 .88rem var(--mono)}
+.planDay small{font-weight:500;font-size:.75rem}
+.planTrack{position:relative;display:grid;grid-template-columns:repeat(24,minmax(0,1fr));background:#ebe7d9;border-radius:6px;overflow:hidden}
+.planTrack span{padding:.32rem 0 .72rem;text-align:center;border-inline-start:1px solid #d5cfbf;font:600 .72rem var(--mono);color:var(--deep)}
+.planTrack span:nth-child(odd){background:#f6f3e9}
+.planTrack span.planTarget{background:var(--deep);color:#fff}
+.planTrack i{position:absolute;height:.45rem;bottom:.11rem;min-width:3px;pointer-events:none;background:#276c63;border-radius:3px}
+.planTrack i.planOnce{background:#a74825}
+.planCards{grid-column:2;display:flex;gap:.35rem;flex-wrap:wrap}
+.planCards:empty{display:none}
+#schedule .planEvent{justify-content:flex-start;min-width:0;min-height:44px;text-align:start;padding:.4rem .55rem;box-shadow:none;background:#e4efe5;color:#184d46;border-inline-start:4px solid #276c63;font-size:.84rem}
+#schedule .planEvent[draggable=true]{cursor:grab}
+#schedule .planEvent.planOnce{background:#fbe6d6;border-inline-start-color:#a74825;color:#7f331c}
+#schedule .planEvent:enabled:hover{outline:2px solid currentColor}
+@media(max-width:46rem){.planDay{grid-template-columns:minmax(0,1fr)}.planCards{grid-column:1}.planDay small{display:inline;margin-inline-start:.55rem}.planTrack span:not(:nth-child(4n+1)){color:transparent}.planTrack span{text-align:start;overflow:visible}}

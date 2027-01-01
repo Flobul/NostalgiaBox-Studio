@@ -31,7 +31,16 @@ def test_index_navigation_and_smart(studio, width):
         off = body['offset']
         return route.fulfill(json=dict(files=files[off:off+60], total=len(files), offline=[], scanning=False))
     page.route('**/api/{information,maintenance,explore}', respond)
-    page.fill('#jump', 'Stockage')
+    def search(route):
+        # The catalogue query can fire before the navigation click on a busy host.
+        if route.request.post_data_json in ({'op':'search','q':'Stockage'}, {'op':'search','q':'Informations'}):
+            return route.fulfill(json=dict(channels=[],live=[],media=[]))
+        route.fallback()
+    page.route('**/api/station', search)
+    with page.expect_response(lambda r: r.url.endswith('/api/station') and
+                              r.request.post_data_json == {'op':'search','q':'Stockage'}) as result:
+        page.fill('#jump', 'Stockage')
+    assert result.value.status == 200
     page.locator('#matches button').filter(has_text='Stockage').first.click()
     page.locator('#explorer .ixFolder').filter(has_text='Films').click()
     page.locator('#explorer .ixFolder').filter(has_text='Saison 1').click()

@@ -116,19 +116,21 @@ Unter **Sender → Dynamischer Sender** etwa Animation und die Jahre 1990 bis 19
 
 **Beispiel: die erste Episode am Samstag und Sonntag um 10:30 Uhr.** In **Programmplanung → Sendeplan** klicke auf **+ Zeitfenster**, setze **Startzeit** auf `10:30`, wähle **Wochenende**, Sender und Titel in **Sendung**. Beende mit **Entwurf speichern**. Du kannst auch jeden Tag nachschauen oder **Mo–Fr** oder **Täglich** anwenden.
 
-**Sender folgen** folgt seinem Wiedergabemodus. Eine benannte Episode beginnt wieder von vorne. Die Box nimmt die lokale Zeit des Systems; überprüfen Sie die Spindel, wenn ein Programm zur falschen Zeit startet. Die Regel ändert das Programm zur geplanten Zeit, ohne erforderliche Endzeit. Es weckt keinen Spieler im Bereitschaftszustand auf.
+**Sender folgen** übernimmt den Wiedergabemodus des Senders. Eine bestimmte Folge beginnt von vorn. Der Zeitplan nutzt die Ortszeit des Geräts und weckt es nicht auf. Ohne Endzeit ist nur der Start festgelegt. Mit Endzeit, auch nach Mitternacht, können Sie pünktlich abbrechen oder das Video zu Ende laufen lassen. Ein Trailer desselben Senders mit bekannter Dauer kann vorab laufen. Passende lokale Einspieler können Lücken von bis zu fünf Minuten füllen.
 
-Maximal 96 Mal. Zwei Termine am selben Tag zur gleichen Minute werden abgelehnt, auch auf verschiedenen Kanälen. Ändern der Anzahl eines Kanals aktualisiert seine Zeitpläne im Entwurf. Wenn eine Datei verschwindet, wählen Sie eine andere Episode oder kehren Sie zu **Sender folgen** zurück. **Entfernen** storniert den Termin nach Bestätigung und Aufzeichnung.
+Bis zu 96 Einträge sind möglich. Ziehen Sie eine Sendung auf eine Stunde oder wählen Sie sie per Tastatur oder Touch aus, um die Minute einzustellen. Das Verschieben eines wiederkehrenden Tages gilt jede Woche. Ein konkretes Datum ersetzt überlappende Wiederholungen, sofern diese nicht gesperrt sind. Zwei Einzeltermine oder zwei Wiederholungen dürfen sich auch senderübergreifend nicht überschneiden. Vor dem Ändern oder Löschen erst entsperren und speichern.
+
+Kopieren Sie im Entwurf einen Tag oder eine Woche oder planen Sie eine automatische Woche, einen Themenabend, einen Marathon, Feiertage oder saisonale Folgen. Prüfen Sie Titel und Daten in der Vorschau, fügen Sie sie zum Entwurf hinzu und speichern Sie ihn. Beim Marathon gilt die Senderreihenfolge, beim Themenabend die Auswahlreihenfolge.
 
 ![Ein Wochenendtermin in der typischen Woche](images/horaires.png)
 
 ### Sehen Sie sich das Raster an und finden Sie eine Episode
 
-In **Programmplanung → TV-Sendeplan** blättern Sie in den nächsten drei Stunden und bewegen sich dann in Scheiben von drei Stunden auf +72 Stunden. Verwenden Sie **Jetzt**, um zur Direkten zurückzukehren. Die vertikale Linie zeigt die Stunde an und die Balken zeigen den erwarteten Verlauf. Das Raster zeigt acht Kanäle pro Seite und bis zu 120 Slots pro Kanal an. Am Telefon scrollen Sie den Tisch horizontal.
+Unter **Programmplanung → TV-Sendeplan** wählen Sie einen der nächsten 14 Tage und blättern in Dreistundenschritten. **Jetzt** zeigt die aktuelle Zeit. Wählen Sie für einen Sender 7 oder 14 Tage und **Als XMLTV exportieren**. Die Datei beginnt jetzt, nicht am angezeigten Tag. Bei unvollständiger Vorschau versuchen Sie es mit 7 Tagen.
 
 Wählen Sie ein Programm aus, um seinen Datensatz unter dem Raster mit dem verfügbaren Bild und der Zusammenfassung anzuzeigen. Die Slots, die für einen Button zu kurz sind, befinden sich im Menü **Programmplanung** unter dem Namen der Sender. Der Name des Kanals und **Sender ansehen** erlauben es, sofort zu zappen, ohne einen Termin zu vereinbaren.
 
-Der Zeitplan ist eine Prognose. Der Spieler erinnert sich an die beobachteten Dauern und die kontinuierlichen Sendemarkierungen. **≈** zeigt eine geschätzte Dauer an; **◆** zeigt einen geplanten Cut-off an, dessen Dauer nicht enthalten ist. Prioritätstermine erscheinen unterhalb des Rasters. Eine Pause, ein manueller Programmwechsel oder eine neue gemessene Dauer können die Prognose ändern. Kehren Sie zu **Jetzt** zurück, um sie neu zu berechnen.
+**≈** bedeutet Schätzung. Bei **◆** ist die bekannte Pausendauer eingerechnet. Pausen, Senderwechsel und neue Messungen können die Zeiten verschieben. Bei aktivem Verlauf können Sie bereits ausgestrahlte, noch verfügbare Titel von vorn ansehen. **Zurück zum Live-TV** berücksichtigt die verstrichene Zeit. Beim Löschen des Verlaufs wird auch diese Liste geleert, nicht die Videos.
 
 ![Demonstration TV Grid in Chrome mit lokalen Testvideos](images/epg.png)
 

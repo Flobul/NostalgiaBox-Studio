@@ -43,7 +43,9 @@ async function showStation(name){
   const h=watchEnabled?await stationRequest('history'):{items:[]};if(seq!==stSeq)return;
   watchById=new Map(h.items.map(r=>[r.id,r]));
   if(name==='catalogue'){if((previous||watchEnabled)&&draft&&view===name&&!$('mediaDialog'))drawCatalogue();return}
-  if(name==='watch'){drawHistory(root,d,h.items);return}
+  if(name==='watch'){drawHistory(root,d,h.items);if(watchEnabled)await replayList(root,seq,true);return}
+  if(watchEnabled)await replayList(root,seq,false);
+  if(seq!==stSeq)return;
   if(d.values.controls){
    const keys=block('buttons');
    for(const [action,title] of Object.entries(transportLabels())){
@@ -61,6 +63,29 @@ async function showStation(name){
   if(recent.length)root.append(sheet(t('Continuer à regarder'),...recent.map(historyRow)));
   root.hidden=!root.childElementCount;controls();
  }catch(e){if(seq===stSeq)stationError(e)}
+}
+async function replayList(root,seq,full){
+ const data=await stationRequest('replays');if(seq!==stSeq||!data.enabled)return;
+ async function play(button,op,args){
+  if(actionPending)return;
+  button.disabled=actionPending=true;
+  try{
+   await stationRequest(op,args);
+   if(seq===stSeq)openView('remote');
+  }catch(e){stationError(e)}finally{button.disabled=actionPending=false;refresh()}
+ }
+ if(data.replaying)root.prepend(btn(t('Retour au direct'),e=>play(e.currentTarget,'live',{}),'','stLive'));
+ if(!full||!data.items.length)return;
+ const list=block('stack');let offset=0;
+ function more(){
+  for(const item of data.items.slice(offset,offset+20)){
+   const label=pad(item.channel)+' · '+new Date(1000*item.date).toLocaleString(locale)+' · '+item.title;
+   list.append(btn(label,e=>play(e.currentTarget,'replay',{id:item.id,channel:item.channel}),'stReplay'));
+  }
+  offset+=20;next.hidden=offset>=data.items.length;
+ }
+ const next=btn(t('Voir la suite'),more);more();
+ root.children[0].after(sheet(t('Revoir une émission'),list,next));
 }
 function watchActions(id,r){
  const box=block('watchActions',hint(r?.seen?t('Vu'):r?.position?t('En cours'):t('Non vu')));
@@ -228,6 +253,38 @@ function drawPolicies(d,saved=false){
 }
 
 const tvTime=x=>new Date(x*1000).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',hour12:false});
+function exportGuide(rows,seq){
+ const channel=pick('epgChannel',rows[0].number,rows.map(c=>[c.number,channelLabel(c)]),()=>{});
+ const days=pick('epgDays',7,[[7,t('7 jours')],[14,t('14 jours')]],()=>{});
+ const status=hint('');status.setAttribute('role','status');
+ channel.setAttribute('aria-label',t('Chaînes'));days.setAttribute('aria-label',t('Durée de la prévision'));
+ const save=btn(t('Exporter en XMLTV'),async()=>{
+  save.disabled=channel.disabled=days.disabled=true;status.textContent=t('Chargement…');
+  try{
+   const d=await stationRequest('forecast',{days:+days.value,channel:+channel.value});
+   if(seq!==stSeq)return;
+   if(!d.complete){status.textContent=t('Prévision incomplète. Essayez une période plus courte.');return}
+   const xml=document.implementation.createDocument(null,'tv');
+   function node(parent,name,attributes,value){
+    const el=xml.createElement(name);
+    for(const [k,v] of Object.entries(attributes))el.setAttribute(k,v);
+    if(value!=null)el.textContent=value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,' ');
+    parent.append(el);return el;
+   }
+   const id='nbx.'+d.channel,utc=x=>new Date(x*1000).toISOString().slice(0,19).replace(/\D/g,'')+' +0000';
+   node(node(xml.documentElement,'channel',{id}),'display-name',{},d.name);
+   for(const r of d.items){
+    const start=utc(r.start),stop=utc(r.end);if(start===stop)continue;
+    node(node(xml.documentElement,'programme',{channel:id,start,stop}),'title',{},r.pause?t('Interlude'):r.title);
+   }
+   const link=E('a');link.download='studio-'+d.channel+'-'+days.value+'.xml';
+   link.href=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(xml)],{type:'application/xml'}));
+   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);status.textContent='';
+  }catch(e){if(!e.obsolete)status.textContent=e.message}
+  finally{save.disabled=channel.disabled=days.disabled=false}
+ },'','epgExport');
+ return block('stack',block('buttons',channel,days,save),status);
+}
 async function loadGuide(offset,page){
  clearInterval(epgTimer);const seq=++stSeq,root=$('epg');
  try{
@@ -252,7 +309,7 @@ async function loadGuide(offset,page){
   for(const c of d.rows){
    const lane=block('epgLane'),short=[],head=block('epgName',btn(channelLabel(c),()=>zap(c.number),'flat'));
    for(const r of c.items){
-    const title=(r.estimated?'≈ ':'')+tvTime(r.start)+' · '+r.title+(r.interlude?' ◆':'');
+    const title=(r.estimated?'≈ ':'')+tvTime(r.start)+' · '+r.title+(r.interlude?' ◆ '+(r.break_seconds?clock(r.break_seconds):''):'');
     const left=Math.max(0,x(r.start)),width=Math.max(0,Math.min(100,x(r.end))-left);
     // Keep short clips on the time axis without overlapping neighbouring buttons.
     const compact=width<6;
@@ -276,10 +333,13 @@ async function loadGuide(offset,page){
   }
   update();epgTimer=setInterval(update,10000);
   const go=(label,h,p)=>btn(label,()=>loadGuide(h,p));
-  root.replaceChildren(heading(pageName('epg'),t('Prévision selon la lecture actuelle. ≈ horaire estimé · ◆ coupure prévue, hors durée de la grille.')),
-   block('buttons',offset?go('−3 h',offset-3,page):null,go(t('Maintenant'),0,page),offset<72?go('+3 h',offset+3,page):null,
+  const day=pick('epgDay',Math.floor(offset/24),Array.from({length:14},(_,i)=>[i,new Date(1000*(d.now+i*86400)).toLocaleDateString(locale,{weekday:'short',day:'numeric',month:'short'})]),i=>loadGuide(24*Number(i)+offset%24,page));
+  day.setAttribute('aria-label',t('Jour de diffusion'));root.dataset.offset=String(offset);
+  root.replaceChildren(heading(pageName('epg'),t('≈ Horaire estimé · ◆ Coupure prévue, durée connue incluse.')),
+   block('buttons',day,offset?go('−3 h',offset-3,page):null,go(t('Maintenant'),0,page),offset<333?go('+3 h',offset+3,page):null,
     page?go('‹ '+t('Chaînes'),offset,page-1):null,d.more?go(t('Chaînes')+' ›',offset,page+1):null),
    block('epgScroll',grid),detail);
   if(d.events.length)root.append(sheet(t('Programmations prioritaires'),...d.events.map(e=>note(tvTime(e.time)+' · '+pad(e.channel)+' · '+e.title))));
+  if(d.rows.length)root.append(exportGuide(d.rows,seq));
  }catch(e){if(seq===stSeq)stationError(e)}
 }

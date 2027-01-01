@@ -609,9 +609,120 @@ function validation(){
   if(Object.keys(opt).some(k=>!['start_channel','shuffle_seed'].includes(k)&&opt[k]==null))return t('Réglages : renseignez les valeurs numériques manquantes.');
   if(!opt.video_extensions.length)return t('Analyse : sélectionnez au moins un format vidéo.');
   if(opt.start_offset_min>opt.start_offset_max)return t('Lecture : le décalage minimum dépasse le maximum.');
-  const taken=new Set();for(const r of draft.schedule){if(!r.time||!r.days.length||!nums.includes(r.channel))return t('Horaires : sélectionnez une heure, une chaîne et au moins un jour.');for(const d of r.days){const key=d+':'+r.time;if(taken.has(key))return t('Horaires : deux programmes sont prévus le même jour à ')+r.time+'.';taken.add(key)}}
-  return '';
+  return tvPlanner.validate(draft.schedule);
 }
+const tvPlanner=(()=>{
+ // Civil date arithmetic only. A daylight-saving transition never shifts a slot.
+ const day=86400000,iso=n=>new Date(n*day).toISOString().slice(0,10),weekday=n=>new Date(n*day).getUTCDay()||7;
+ function date(s){
+  if(!/^\d{4}-\d\d-\d\d$/.test(s)||s<'1970-01-01'||s>'9998-12-31')return NaN;
+  const n=Date.parse(s+'T00:00:00Z')/day;
+  return Number.isInteger(n)&&iso(n)===s?n:NaN;
+ }
+ const minutes=s=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s)?Number(s.slice(0,2))*60+Number(s.slice(3)):NaN;
+ const duration=r=>r.end?(minutes(r.end)-minutes(r.time)+1440)%1440:1;
+ const span=(r,n,i)=>{const start=n*1440+minutes(r.time);return {r,n,i,start,stop:start+duration(r)}};
+ const overlaps=(a,b)=>a.start<b.stop&&b.start<a.stop;
+ function media(ch){
+  if(!ch||ch.rule)return [];
+  const list=files(ch);
+  if(!ch.selection?.length)return list;
+  const index=new Map(list.map(e=>[e.id,e]));
+  return ch.selection.map(id=>index.get(id)).filter(Boolean);
+ }
+ function signature(r){return JSON.stringify(r,Object.keys(r).filter(k=>k!=='locked').sort())}
+ const protectedRow=r=>data.schedule.some(old=>old.locked&&signature(old)===signature(r));
+ function validate(rows){
+  if(rows.length>96)return t('96 horaires au maximum.');
+  const keys=new Set(rows.map(signature));
+  if(data.schedule.some(r=>r.locked&&!keys.has(signature(r))))return t('Déverrouillez puis enregistrez avant de modifier cet horaire.');
+  const weekly=[],dated=[],available=new Map();
+  for(const [i,r] of rows.entries()){
+   const prefix=t('HORAIRE ')+pad(i+1)+' · ',ch=draft.channels.find(c=>c.number===r.channel);
+   if(!ch||!Number.isInteger(minutes(r.time))||!r.days?.length||new Set(r.days).size!==r.days.length||r.days.some(d=>!Number.isInteger(d)||d<1||d>7))
+    return prefix+t('Horaires : sélectionnez une heure, une chaîne et au moins un jour.');
+   if('date' in r&&(!Number.isInteger(date(r.date))||r.days.length!==1||r.days[0]!==weekday(date(r.date))))return prefix+t('Vérifiez les dates.');
+   if(('end' in r&&(!Number.isInteger(minutes(r.end))||r.end===r.time))||(!r.end&&(r.fill||r.overrun==='finish'))||('overrun' in r&&!['cut','finish'].includes(r.overrun)))return prefix+t('Heure incorrecte.');
+   if(('label' in r&&(!r.label.trim()||[...r.label].length>80||/[\p{C}\p{Zl}\p{Zp}]/u.test(r.label)))||['locked','fill'].some(k=>k in r&&typeof r[k]!=='boolean'))return prefix+t('Valeur hors limites');
+   for(const id of [r.episode,...('trailer' in r?[r.trailer]:[])].slice(r.episode===null?1:0)){
+    if(!available.has(ch))available.set(ch,new Set(media(ch).map(e=>e.id)));
+    if(!/^[a-f0-9]{20}$/.test(id)||(!available.get(ch).has(id)&&(r.locked||!protectedRow(r))))return prefix+t('Épisode absent · à corriger');
+   }
+   if(r.date)dated.push(span(r,date(r.date),i));
+   else for(const d of r.days)weekly.push(span(r,d,i),span(r,d+7,i)); // Sunday into Monday
+  }
+  for(const {r} of replaced(rows).values())if(r.locked||protectedRow(r))return t('Déverrouillez puis enregistrez avant de modifier cet horaire.');
+  for(const spans of [weekly,dated]){
+   spans.sort((a,b)=>a.start-b.start);
+   for(let j=1;j<spans.length;j++){
+    const a=spans[j-1],b=spans[j];
+    if(overlaps(a,b))return t('HORAIRE ')+pad(a.i+1)+' / '+pad(b.i+1)+' · '+t('Deux programmes se chevauchent à {time}.',{time:b.r.time});
+   }
+  }
+  return '';
+ }
+ const hm=m=>pad(Math.floor(m/60)%24)+':'+pad(m%60);
+ function replaced(rows){
+  const hidden=new Map();
+  for(const once of rows){
+   if(!once.date)continue;
+   const n=date(once.date),exception=span(once,n);
+   // Both the preceding and the following day can be displaced overnight.
+   for(const d of [n-1,n,n+1])rows.forEach((r,i)=>{
+    if(r.date||!r.days.includes(weekday(d)))return;
+    const item=span(r,d,i);
+    if(overlaps(exception,item))hidden.set(i+':'+d,item);
+   });
+  }
+  return hidden;
+ }
+ function windowRows(rows,first,count,hidden=replaced(rows)){
+  const out=[];
+  for(let n=first;n<first+count;n++)rows.forEach((r,i)=>{
+   if((r.date?date(r.date)===n:r.days.includes(weekday(n)))&&!hidden.has(i+':'+n))out.push(span(r,n,i));
+  });
+  return out.sort((a,b)=>a.start-b.start);
+ }
+ function move(rows,i,from,to,time){
+  const r=rows[i];
+  if(!r||r.locked||protectedRow(r)||!r.days.includes(from)||!Number.isInteger(minutes(time)))return null;
+  if(from===to&&time===r.time)return rows;
+  const next=rows.slice(),item={...r,days:[to],time};
+  if(r.end)item.end=hm(minutes(time)+duration(r));
+  if(r.date)item.date=iso(date(r.date)+to-from);
+  if(r.days.length===1)next[i]=item;
+  else{next[i]={...r,days:r.days.filter(d=>d!==from)};next.push(item)}
+  return validate(next)?null:next;
+ }
+ const dated=(r,n)=>({...r,date:iso(n),days:[weekday(n)]});
+ function copy(rows,source,dest,count){
+  if(!Number.isInteger(source)||!Number.isInteger(dest)||![1,7].includes(count))return t('Vérifiez les dates.');
+  const slots=windowRows(rows,source,count);
+  if(slots.length+rows.length>96)return t('96 horaires au maximum.');
+  return slots.map(item=>dated(item.r,dest+item.n-source));
+ }
+ function generate(mode,first,last,time,size,picks,channels,room){
+  const sequence=mode==='theme'||mode==='marathon',start=minutes(time);
+  if(!Number.isInteger(start)||!Number.isInteger(size)||size<1||size>=1440)return t('Heure incorrecte.');
+  if(!Number.isInteger(first)||(!sequence&&mode!=='week'&&(!Number.isInteger(last)||first>last)))return t('Vérifiez les dates.');
+  if(!picks.length&&(sequence||mode==='season'))return t('Choisissez au moins un titre.');
+  const pool=picks.length?picks.slice():channels.map(channel=>({channel,episode:null}));
+  const count=sequence?pool.length:mode==='week'?7:last-first+1;
+  if(!pool.length)return t('Aucune chaîne disponible.');
+  if(count>room)return t('96 horaires au maximum.');
+  if(mode==='marathon'){
+   // Preserve the channel's own catalogue/playlist order, not click order.
+   const order=new Map();let rank=0;
+   for(const ch of draft.channels)if(channels.includes(ch.number))for(const e of media(ch))order.set(ch.number+':'+e.id,rank++);
+   pool.sort((a,b)=>order.get(a.channel+':'+a.episode)-order.get(b.channel+':'+b.episode));
+  }
+  return Array.from({length:count},(_,i)=>{
+   const m=start+i*(sequence?size:1440),{channel,episode}=pool[i%pool.length];
+   return dated({channel,episode,time:hm(m),end:hm(m+size)},first+Math.floor(m/1440));
+  });
+ }
+ return {validate,date,weekday,iso,minutes,duration,media,protectedRow,window:windowRows,replaced,move,hm,copy,generate};
+})();
 async function save(restore=false){
   if(!draft||locked||loading)return;
   if(restore){
@@ -722,24 +833,216 @@ function drawPrograms(){
 }
 function drawTimes(root){
  const rows=draft.schedule,chs=draft.channels,all=[1,2,3,4,5,6,7],days=[t('Lun'),t('Mar'),t('Mer'),t('Jeu'),t('Ven'),t('Sam'),t('Dim')];
+ const P=tvPlanner,group=block('stack'),warning=E('p','notice'),selector=pick('planRow',0,[],v=>edit(+v));
+ warning.setAttribute('role','alert');
  const add=btn(t('+ Horaire'),()=>{
-   rows.push({time:'18:00',days:[...all],channel:chs[focusIndex].number,episode:null});change();drawPrograms();root.querySelector('.slot:last-child input')?.focus()
- },'primary','newTime');add.disabled=rows.length>=96;
- const group=block('ratios');
- root.append(block('bar',E('h3','',t('Semaine type')),add),note(t('Heure locale de la box. À l’heure prévue, la box passe sur la chaîne choisie, sauf si elle est en veille. Un épisode précis repart du début.')),group);
- if(!rows.length)group.append(block('sheet',E('h3','',t('Aucun horaire')),note(t('Ajoutez un rendez-vous, puis choisissez les jours où il se répète.'))));
- rows.forEach((s,i)=>{
-   const ch=chs.find(c=>c.number===s.channel),allVideos=ch?files(ch):[],episodes=ch?.rule?[]:ch?.selection.length?allVideos.filter(e=>ch.selection.includes(e.id)):allVideos;
-   const pickTime=input('time','',s.time,v=>{s.time=v;change()},{step:60,required:true});
-   const station=pick('',s.channel,chs.map(c=>[c.number,channelLabel(c)]),v=>{s.channel=+v;s.episode=null;change();drawPrograms()});
-   const choices=[['',t('Selon la chaîne')],...episodes.map(e=>[e.id,e.title])];if(s.episode&&!episodes.some(e=>e.id===s.episode))choices.push([s.episode,t('Épisode absent · à corriger')]);
-   const ep=pick('',s.episode,choices,v=>{s.episode=v||null;change()});ep.className='pickEpisode';
-   const daysRow=block('pickdays');
-   function paint(){for(const b of daysRow.children)b.setAttribute('aria-pressed',String(s.days.includes(+b.dataset.day)))}
-   for(const d of all){const b=btn(days[d-1],()=>{s.days=s.days.includes(d)?s.days.filter(x=>x!==d):s.days.concat(d);change();paint()});b.dataset.day=d;daysRow.append(b)}paint();
-   const presets=block('chips');for(const [title,values] of [[t('Tous les jours'),all],[t('Semaine'),all.slice(0,5)],[t('Week-end'),[6,7]]])presets.append(btn(title,()=>{s.days=[...values];change();paint()}));
-   group.append(block('slot',block('bar',E('b','',t('HORAIRE ')+pad(i+1)),btn(t('Retirer'),()=>{if(confirm(t('Retirer cet horaire ?'))){rows.splice(i,1);change();drawPrograms()}},'danger')),label(t('À partir de'),pickTime),daysRow,presets,label(t('Chaîne'),station),label(t('Programme'),ep)))
- });controls()
+  if(rows.length>=96)return;
+  rows.push({time:'18:00',days:[...all],channel:chs[focusIndex].number,episode:null});
+  change();edit(rows.length-1);group.querySelector('input[type=time]').focus();
+ },'primary','newTime');
+ const now=new Date(),today=P.date(now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate()));
+ let first=today+1-P.weekday(today),drag=null;
+ const grid=block('planWeek'),mover=block('fields'),exceptions=E('details'),moveError=E('p','notice');
+ moveError.id='planMoveError';moveError.setAttribute('role','alert');
+ const week=input('date','planWeek',P.iso(first),v=>{
+  const n=P.date(v);if(!Number.isInteger(n))return;
+  first=n+1-P.weekday(n);paintWeek();
+ },{min:'1970-01-01',max:'9998-12-31'});
+ function shiftWeek(delta){const n=first+delta;if(Number.isInteger(P.date(P.iso(n)))){first=n;week.value=P.iso(n);paintWeek()}}
+ const titles=new Map();
+ function describe(r){
+  const ch=chs.find(c=>c.number===r.channel);if(!ch)return '—';
+  if(r.episode&&!titles.has(ch))titles.set(ch,new Map(P.media(ch).map(e=>[e.id,e.title])));
+  return [r.label,channelLabel(ch),r.episode&&titles.get(ch).get(r.episode)].filter(Boolean).join(' · ');
+ }
+ function caption(r){return r.time+(r.end?'–'+r.end+(r.end<r.time?' (+1)':''):'')+' · '+describe(r)}
+ function displaced(out,items){
+  out.hidden=!items.length;out.replaceChildren(E('summary','',t('Récurrences remplacées par une date')+' · '+items.length));
+  if(items.length)out.append(block('list',...items.map(x=>hint(P.iso(x.n)+' · '+caption(x.r)))));
+ }
+ function relocate(item,d,time){
+  if(locked||loading||!item||!root.isConnected)return;
+  const i=item.i,next=P.move(rows,i,P.weekday(item.n),d,time);
+  if(!next){moveError.textContent=rows.length===96&&item.r.days.length>1?t('96 horaires au maximum.'):t('Déplacement impossible. Vérifiez les horaires et les conflits.');return}
+  if(next===rows)return;
+  const index=next.length===rows.length?i:next.length-1;
+  rows.splice(0,rows.length,...next);change();edit(index);
+  grid.querySelector('[data-day="'+d+'"] [data-row="'+index+'"]')?.focus();
+ }
+ function chooseEvent(item){
+  edit(item.i);
+  if(item.r.locked||P.protectedRow(item.r)){group.querySelector('.planLock').focus();return}
+  const day=pick('planMoveDay',P.weekday(item.n),all.map(d=>[d,days[d-1]]),()=>{});
+  const time=input('time','planMoveTime',item.r.time,()=>{},{required:true});
+  mover.append(E('strong','',caption(item.r)),block('planFields',label(t('Jour cible'),day),label(t('À partir de'),time),
+   btn(t('Déplacer'),()=>relocate(item,+day.value,time.value),'primary','planMove'),btn(t('Annuler'),()=>{paintWeek();selector.focus()})));
+  mover.hidden=false;day.focus();
+ }
+ function paintWeek(){
+  mover.replaceChildren();mover.hidden=true;moveError.textContent='';grid.replaceChildren();drag=null;
+  const hidden=P.replaced(rows),items=P.window(rows,first-1,8,hidden);
+  displaced(exceptions,[...hidden.values()]);
+  for(const d of all){
+   const n=first+d-1,track=block('planTrack'),cards=block('planCards');
+   track.setAttribute('aria-hidden','true');
+   const line=block('planDay',put(E('strong','',days[d-1]),E('small','',P.iso(n))),track,cards);line.dataset.day=d;
+   for(let h=0;h<24;h++){
+    const target=E('span','',pad(h));target.dataset.hour=h;target.title=days[d-1]+' '+pad(h)+':00';
+    target.ondragover=e=>{if(drag){e.preventDefault();target.classList.add('planTarget');e.dataTransfer.dropEffect='move'}};
+    target.ondragleave=()=>target.classList.remove('planTarget');
+    target.ondrop=e=>{e.preventDefault();target.classList.remove('planTarget');relocate(drag,d,pad(h)+':00');drag=null};
+    track.append(target);
+   }
+   for(const item of items){
+    const {r,start,stop,i}=item,lo=Math.max(0,start-n*1440),hi=Math.min(1440,stop-n*1440);
+    if(hi>lo){const bar=E('i',r.date?'planOnce':'');bar.style.left=lo/14.4+'%';bar.style.width=(hi-lo)/14.4+'%';track.append(bar)}
+    if(item.n!==n)continue;
+    const card=btn((r.locked?'🔒 ':'')+caption(r),()=>chooseEvent(item),'planEvent'+(r.date?' planOnce':''));
+    card.dataset.row=i;card.draggable=!r.locked&&!P.protectedRow(r);
+    card.setAttribute('aria-label',days[d-1]+' '+P.iso(n)+' · '+(r.date?t('Date unique'):t('Semaine type'))+' · '+card.textContent);
+    card.ondragstart=e=>{if(!card.draggable||locked||loading){e.preventDefault();return}drag=item;e.dataTransfer.setData('text/plain',String(i));e.dataTransfer.effectAllowed='move'};
+    card.ondragend=()=>{drag=null;grid.querySelector('.planTarget')?.classList.remove('planTarget')};cards.append(card);
+   }
+   grid.append(line);
+  }
+ }
+ const previewBox=block('fields');previewBox.id='planPreviewBox';previewBox.setAttribute('role','status');
+ function invalidate(){previewBox.replaceChildren();previewBox.hidden=true}
+ function preview(items){
+  invalidate();previewBox.hidden=false;
+  const error=typeof items==='string'?items:!items.length?t('Aucun horaire'):P.validate(rows.concat(items));
+  if(error){previewBox.append(E('p','notice',error));return}
+  const before=P.replaced(rows),after=P.replaced(rows.concat(items)),overrides=E('details');
+  displaced(overrides,[...after].filter(([key])=>!before.has(key)).map(([,value])=>value));overrides.open=true;
+  const apply=btn(t('Ajouter au brouillon'),()=>{
+   if(!apply.isConnected||locked||loading||P.validate(rows.concat(items)))return;
+   const index=rows.length,n=P.date(items[0].date);
+   first=n+1-P.weekday(n);week.value=P.iso(first);
+   rows.push(...items);change();edit(index);week.focus();
+  },'primary','planApply');
+  previewBox.append(E('strong','',t('Horaires')+' · '+(rows.length+items.length)+' / 96'),
+   block('list',...items.map(r=>E('p','planProposed',r.date+' · '+caption(r)))),overrides,block('chips',apply,btn(t('Annuler'),invalidate)));
+ }
+ function tools(){
+  const mode=pick('planMode','copyDay',[
+   ['copyDay',t('Dupliquer un jour')],['copyWeek',t('Dupliquer sept jours')],['week',t('Semaine automatique')],
+   ['theme',t('Soirée thématique')],['marathon',t('Marathon séquentiel')],['holiday',t('Vacances et jours fériés')],['season',t('Épisodes saisonniers')]
+  ],configure);
+  const dateField=(id,n)=>input('date',id,P.iso(n),invalidate,{required:true,min:'1970-01-01',max:'9998-12-31'});
+  const from=dateField('planFrom',today),to=dateField('planTo',today+7),until=dateField('planUntil',today+6);
+  const start=input('time','planStart','20:00',invalidate,{required:true});
+  const size=input('number','planDuration',30,invalidate,{min:1,max:1439,step:1,required:true});
+  const selected=new Map(),list=block('list'),counter=hint(''),guide=hint('');
+  const channel=pick('planSource','',[['',t('Tout')],...chs.map(c=>[c.number,channelLabel(c)])],()=>{selected.clear();loadChoices()});
+  const filter=input('search','planFilter','',()=>renderChoices(45),{autocomplete:'off'});
+  const fields=block('fields',block('planFields',label(t('À partir de'),start),label(t('Durée (min)'),size)),guide,
+   block('planFields',label(t('Chaîne'),channel),label(t('Rechercher un épisode'),filter)),counter,list);
+  let choices=[];
+  function sources(){return chs.filter(ch=>channel.value===''||ch.number===+channel.value)}
+  function loadChoices(){
+   invalidate();choices=[];
+   for(const ch of sources())for(const e of P.media(ch))choices.push({channel:ch.number,episode:e.id,title:channelLabel(ch)+' · '+e.title});
+   renderChoices(45);
+  }
+  function renderChoices(max){
+   const query=filter.value.trim().toLocaleLowerCase(locale);
+   list.replaceChildren();counter.textContent=t('Épisodes')+' · '+selected.size;
+   for(const item of choices){
+    if(query&&!item.title.toLocaleLowerCase(locale).includes(query))continue;
+    if(list.childElementCount>=max){list.append(btn(t('Voir la suite'),()=>renderChoices(max+45)));break}
+    const key=item.channel+':'+item.episode;
+    const box=flag(item.title,selected.has(key),v=>{
+     invalidate();if(v)selected.set(key,item);else selected.delete(key);
+     counter.textContent=t('Épisodes')+' · '+selected.size;
+    });
+    box.querySelector('input').className='planChoice';list.append(box);
+   }
+   if(!list.childElementCount)list.append(hint(t('Aucun résultat.')));
+  }
+  function configure(){
+   invalidate();const m=mode.value,copy=m==='copyDay'||m==='copyWeek';
+   fields.hidden=copy;to.parentElement.hidden=!copy;until.parentElement.hidden=m!=='holiday'&&m!=='season';
+   if(copy)return;
+   guide.textContent=m==='marathon'?t('Titres à la suite, dans l’ordre de la chaîne.'):m==='theme'?t('Titres à la suite, dans l’ordre de sélection.'):m==='season'?t('Un titre sélectionné par jour, en boucle.'):t('Un créneau par jour. Sans titre sélectionné, les chaînes alternent.');
+   loadChoices();
+  }
+  function propose(){
+   const error=P.validate(rows);if(error){preview(error);return}
+   const n=P.date(from.value);
+   if(fields.hidden)preview(P.copy(rows,n,P.date(to.value),mode.value==='copyDay'?1:7));
+   else preview(P.generate(mode.value,n,P.date(until.value),start.value,size.valueAsNumber,[...selected.values()],sources().map(c=>c.number),96-rows.length));
+  }
+  const box=put(E('details'),E('summary','',t('Générer le brouillon')),block('fields',
+   block('planFields',label(t('Type'),mode),label(t('Date de départ'),from),label(t('Copier à partir du'),to),label(t('Dernier jour inclus'),until)),fields,
+   block('chips',btn(t('Prévisualiser'),propose,'','planPreview')),previewBox));
+  box.id='planTools';configure();return box;
+ }
+ root.append(block('bar',E('h3','',t('Semaine type')),add),note(t('Heure locale de la box. À l’heure prévue, la box passe sur la chaîne choisie, sauf si elle est en veille. Un épisode précis repart du début.')),
+  sheet(t('Horaires'),block('barwrap',label(t('Semaine'),week),btn('− 7',()=>shiftWeek(-7)),btn('+ 7',()=>shiftWeek(7))),
+   hint(t('Glissez une émission sur une heure ou touchez-la pour la déplacer à la minute. Un jour récurrent reste hebdomadaire.')),grid,mover,moveError,exceptions),
+  tools(),warning,label(t('À modifier'),selector),group);
+ function rowName(r,i){return pad(i+1)+' · '+(r.date||r.days.map(d=>days[d-1]).join(' '))+' · '+r.time+(r.end?'–'+r.end:'')+' · '+(r.label||channelLabel(chs.find(c=>c.number===r.channel)||{number:r.channel,name:'—'}))}
+ function refreshPlan(){
+  invalidate();warning.textContent=P.validate(rows);add.disabled=rows.length>=96;
+  paintWeek();
+  selector.parentElement.hidden=!rows.length;
+  while(selector.options.length>rows.length)selector.remove(selector.options.length-1);
+  rows.forEach((r,i)=>{if(!selector.options[i])selector.add(new Option('',i));selector.options[i].text=rowName(r,i)});
+ }
+ // Only mount the selected row's media lists, even for a 96-row draft.
+ function edit(i){
+  refreshPlan();selector.value=String(i);group.replaceChildren();
+  if(!rows.length){group.append(sheet(t('Aucun horaire'),note(t('Ajoutez un rendez-vous, puis choisissez les jours où il se répète.'))));return}
+  const s=rows[i],restricted=P.protectedRow(s),frozen=restricted||!!s.locked;
+  const update=()=>{change();refreshPlan()};
+  function set(k,v){if(v)s[k]=v;else delete s[k];update()}
+  function check(name,cls,on,fn){const box=flag(name,on,fn);box.querySelector('input').className=cls;return box}
+  const start=input('time','',s.time,v=>{s.time=v;update()},{step:60,required:true});
+  const endFields=block('planFields');
+  function showEnd(){
+   endFields.replaceChildren();endFields.hidden=!('end' in s);if(endFields.hidden)return;
+   const end=input('time','',s.end,v=>{s.end=v;update()},{required:true,className:'planEnd'});
+   const overrun=pick('',s.overrun||'cut',[['cut',t('Couper à la fin du créneau')],['finish',t('Laisser finir la vidéo')]],v=>set('overrun',v==='finish'?v:null));
+   overrun.className='planOverrun';
+   endFields.append(label(t('Heure de fin'),end),label(t('Dépassement'),overrun),check(t('Combler avec des interludes'),'planFill',s.fill,v=>set('fill',v)));
+  }
+  const limit=check(t('Heure de fin'),'planLimit','end' in s,v=>{
+   if(v)s.end=s.time?pad((Number(s.time.slice(0,2))+1)%24)+s.time.slice(2):'';
+   else{delete s.end;delete s.overrun;delete s.fill}
+   showEnd();update();
+  });showEnd();
+  const daysRow=block('pickdays'),presets=block('chips');
+  function paint(){
+   for(const b of daysRow.children)b.setAttribute('aria-pressed',String(s.days.includes(+b.dataset.day)));
+   for(const b of [...daysRow.children,...presets.children])b.disabled=!!s.date;
+  }
+  function choose(list){s.days=[...list].sort((a,b)=>a-b);paint();update()}
+  for(const d of all){const b=btn(days[d-1],()=>choose(s.days.includes(d)?s.days.filter(x=>x!==d):s.days.concat(d)));b.dataset.day=d;daysRow.append(b)}
+  for(const [title,values] of [[t('Tous les jours'),all],[t('Semaine'),all.slice(0,5)],[t('Week-end'),[6,7]]])presets.append(btn(title,()=>choose(values)));
+  paint();
+  let repeat=s.days;
+  const once=input('date','',s.date,v=>{
+   if(v){if(!s.date)repeat=s.days;s.date=v;s.days=[P.weekday(P.date(v))]}
+   else{delete s.date;s.days=repeat}
+   paint();update();
+  },{className:'planDate',min:'1970-01-01',max:'9998-12-31'});
+  const station=pick('',s.channel,chs.map(c=>[c.number,channelLabel(c)]),v=>{s.channel=+v;s.episode=null;delete s.trailer;change();edit(i);$('planChannel').focus()});station.id='planChannel';
+  const episodes=P.media(chs.find(c=>c.number===s.channel)).map(e=>[e.id,e.title]);
+  function video(k,cls,empty){
+   const choices=[['',empty],...episodes];
+   if(s[k]&&!episodes.some(([id])=>id===s[k]))choices.push([s[k],t('Épisode absent · à corriger')]);
+   const el=pick('',s[k],choices,v=>{if(k==='episode'){s.episode=v||null;update()}else set(k,v)});el.className=cls;return el;
+  }
+  const remove=btn(t('Retirer'),()=>{if(confirm(t('Retirer cet horaire ?'))){rows.splice(i,1);change();edit(Math.max(0,i-1));(rows.length?selector:add).focus()}},'danger');remove.disabled=frozen;
+  const lock=check(t('Verrouiller'),'planLock',s.locked,v=>{set('locked',v);edit(i);group.querySelector('.planLock').focus()});
+  const fields=put(E('fieldset','fields'),block('split',label(t('À partir de'),start),limit),endFields,
+   block('split',block('fields',daysRow,presets),label(t('Date unique'),once)),
+   block('split',label(t('Chaîne'),station),label(t('Programme'),video('episode','pickEpisode',t('Selon la chaîne')))),
+   block('split',label(t('Étiquette')+' · 80',input('text','',s.label,v=>set('label',v),{className:'planLabel',maxLength:80})),label(t('Bande-annonce locale'),video('trailer','planTrailer',t('Désactivé')))));
+  fields.disabled=frozen;
+  group.append(block('slot',block('bar',E('b','',t('HORAIRE ')+pad(i+1)+' / '+rows.length),lock,remove),restricted?hint(t('Déverrouillez puis enregistrez avant de modifier cet horaire.')):null,fields));
+ }
+ edit(0);controls()
 }
 function facts(title,rows){const dl=E('dl');for(const [a,b] of rows)dl.append(put(E('div'),E('dt','',a),E('dd','',b??'—')));return sheet(title,dl)}
 function openNetwork(){

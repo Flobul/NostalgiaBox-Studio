@@ -116,19 +116,21 @@ Em **Canais → Canal dinâmico**, combine por exemplo Animação e os anos de 1
 
 **Exemplo: o primeiro episódio no sábado e domingo às 10:30 da manhã.** Em **Programação → Horários**, clique em **+ Horário**, conjunto **Hora de início** a `10:30`, escolha **Fim de semana**, corda e título em **Programa**. Finalizar com **Guardar rascunho**. Você também pode verificar todos os dias ou aplicar **Dias úteis** ou **Todos os dias**.
 
-O **Seguir o canal** segue o seu modo de reprodução. Um episódio chamado começa de novo desde o início. A caixa toma a hora local do sistema; verifique o seu fuso se um programa inicia na hora errada. A regra muda o programa na hora agendada, sem necessidade de tempo final. Não desperta um leitor em espera.
+**Seguir o canal** usa o modo de reprodução do canal. Um episódio específico começa do início. A programação utiliza a hora local do leitor e não o ativa se estiver em espera. Sem hora de fim, fixa-se apenas o início. Com uma hora de fim, mesmo após a meia-noite, pode interromper à hora prevista ou deixar o vídeo terminar. Um trailer do mesmo canal pode passar antes se a duração for conhecida. Os interlúdios locais podem preencher espaços até cinco minutos se couberem no tempo disponível.
 
-Um máximo de 96 vezes. Duas consultas no mesmo dia no mesmo minuto são recusadas, mesmo em canais diferentes. Mudando o número de um canal atualiza seus horários no rascunho. Se um arquivo desaparece, escolha outro episódio ou retorne para **Seguir o canal**. **Remover** cancela a consulta após confirmação e gravação.
+Pode definir 96 horários. Arraste uma emissão para uma hora ou selecione-a com o teclado ou por toque para ajustar os minutos. Mover um dia recorrente altera todas as semanas. Uma data específica substitui as repetições sobrepostas, salvo se estiverem bloqueadas. Duas datas ou duas repetições não se podem sobrepor, mesmo em canais diferentes. Desbloqueie e guarde antes de alterar ou eliminar uma faixa bloqueada.
+
+No gerador de rascunhos, copie um dia ou uma semana ou prepare uma semana automática, uma noite temática, uma maratona, feriados ou episódios sazonais. Confira as datas e os títulos na pré-visualização, adicione-os ao rascunho e guarde. A maratona segue a ordem do canal; a noite temática segue a ordem de seleção.
 
 ![Um encontro de fim de semana na semana típica](images/horaires.png)
 
 ### Veja a grade e encontre um episódio
 
-Em **Programação → Grelha de TV**, navegue nas próximas três horas, então mova em fatias de três horas para +72 horas. Use **Agora** para retornar ao canal direto. A linha vertical indica a hora e as barras mostram a progressão esperada. A grade exibe oito canais por página e até 120 slots por canal. No telefone, role a tabela horizontalmente.
+Em **Programação → Grelha de TV**, escolha um dos próximos 14 dias e avance em intervalos de três horas. **Agora** regressa à hora atual. Para exportar um canal, escolha 7 ou 14 dias e **Exportar em XMLTV**. O ficheiro começa agora e não no dia apresentado. Se a previsão estiver incompleta, experimente 7 dias.
 
 Seleccione um programa para mostrar o seu registo sob a grelha, com a imagem e o resumo disponíveis. Os slots demasiado curtos para um botão estão no menu **Programação** sob o nome do canal. O nome do canal e **Ver canal** permitem- lhe fazer zap imediatamente, sem agendar uma marcação.
 
-O programa é uma previsão. O leitor lembra- se das durações observadas e dos marcadores de transmissão contínua. **≈** indica uma duração estimada; **◆** indica um ponto de corte planeado, cuja duração não está incluída. As nomeações prioritárias aparecem abaixo da grelha. Uma pausa, mudança manual do programa ou uma nova duração medida podem alterar a previsão. Volte para **Agora** para recalculá- la.
+**≈** assinala uma estimativa e **◆** uma pausa cuja duração conhecida está incluída. As pausas, as mudanças de canal e as novas medições podem alterar a previsão. Com o histórico ativo, pode rever do início títulos já emitidos que ainda estejam disponíveis. **Voltar à emissão em direto** tem em conta o tempo decorrido. Limpar o histórico também limpa esta lista, sem apagar os vídeos.
 
 ![Demonstração de grade de TV no Chrome com vídeos de teste locais](images/epg.png)
 

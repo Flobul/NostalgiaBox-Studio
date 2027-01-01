@@ -378,6 +378,8 @@ class TVApp:
     def tune_current(self, *, show_static: bool = True) -> None:
         """Tune into the currently selected channel."""
         if self.local:
+            if getattr(self.local, 'onair', None):
+                self.local.onair.cancel()
             self.local.tv.cancel()
             if self.local.station and self.local.station.v['controls']:
                 self.local.station.pause_bar(False)
@@ -430,7 +432,13 @@ class TVApp:
         if self.local and self._pending_banner is None:
             self.local.tv.zap()
 
-    def _play_request(self, request: PlayRequest) -> None:
+    def _play_request(self, request: PlayRequest, *, continuation=False) -> None:
+        air = getattr(self.local, 'onair', None)
+        if air:
+            if continuation:
+                air.insert = False
+            else:
+                air.cancel()
         if self.local and self.local.station:
             self.local.station.before_play(request.path)
         self._playing_path = request.path
@@ -594,6 +602,8 @@ class TVApp:
             self._digit_deadline = 0.0
             if self.local:
                 self.local.pending_episode = None
+                if getattr(self.local, 'onair', None):
+                    self.local.onair.cancel()
                 self.local.tv.cancel()
             self._switch_deadline = None
             self._pending_banner = None
@@ -646,7 +656,23 @@ class TVApp:
     def _advance_current(self, *, natural=False) -> None:
         if self.local and self.local.station and self.local.station.ended():
             return
+        air = getattr(self.local, 'onair', None)
+        if air and air.insert and natural and self.local.tv.sleep_at_end:
+            # An insert is outside the rotation. Sleep without consuming a draw
+            # or writing a replay position over either channel's bookmark.
+            point = air.point
+            self.local.tv.intercept(None)
+            if self.standby and point and self.lineup.has_number(point.number):
+                self.lineup.select_number(point.number)
+            return
+        if air and not (natural and self.local.tv.sleep_at_end) and air.ended():
+            return
+        if air and air.insert and self.lineup.current.tune_in_mode != 'broadcast':
+            self.local.upcoming.pop(self.lineup.current.number, None)
+            self.lineup.current.mark_playing(self._playing_path)
         request = self._skip_flagged(self.local.advance() if self.local else self.lineup.current.advance())
+        if air and air.insert and request and request.path == self._playing_path and len(self.lineup.current.episodes) > 1:
+            request = self._skip_flagged(self.lineup.current.advance())
         channel = self.lineup.current
         self._persist_if_in_order(channel)
         if natural and self.local and self.local.tv.intercept(request):
@@ -657,7 +683,7 @@ class TVApp:
         if request is None:
             self._show_no_signal(self.lineup.current)
         else:
-            self._play_request(request)
+            self._play_request(request, continuation=natural)
 
     # -- frozen picture -----------------------------------------------------
     def _arm_stall(self, path: Optional[Path]) -> None:
@@ -759,6 +785,8 @@ class TVApp:
 
     # -- helpers ------------------------------------------------------------
     def _remember_position(self) -> None:
+        if getattr(self.local, 'onair', None) and self.local.onair.insert:
+            return
         if self.local and self.local.tv.in_break:
             return
         if self._switch_deadline is not None:

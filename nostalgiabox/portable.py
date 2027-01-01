@@ -146,6 +146,9 @@ def _plan(local, raw, undo):
         # A local undo may legitimately restore an empty factory channel.
         # Resolve dynamic channels with the incoming opt-in, never import viewing records.
         cfg, lineup = _program(local, doc, exporting=undo, history=values['history'])
+        if undo:
+            from .planning import protect
+            protect(local.schedule, doc['schedule'])
     except ValueError as err:
         raise ValueError(MEDIA) from err
     numbers = {str(c.number) for c in lineup}

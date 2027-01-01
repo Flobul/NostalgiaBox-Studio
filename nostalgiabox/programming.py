@@ -1,9 +1,9 @@
 """Local-only EPG and search. Never open a media file on the control loop."""
-from datetime import datetime, timedelta
+from time import monotonic
 import math
 import time
 import unicodedata
-from . import rotation
+from . import forecast, rotation
 from .branding import token
 from .local_tv import read_json
 
@@ -122,35 +122,22 @@ class Programming:
                 if len(media)==10:break
         return 200,dict(channels=channels[:8],live=live[:8],media=media)
 
+    def forecast(self, days, number):
+        return forecast.export(self, days, number, time.time())
+
     def timetable(self,d):
         offset=d.get('offset',0)
         page=d.get('page',0)
-        if not (type(offset) is int and 0<=offset<=72 and type(page) is int and 0<=page<=1000):
+        if not (type(offset) is int and 0<=offset<=333 and type(page) is int and 0<=page<=1000):
             return 400,{}
         now=time.time()
         start=now+offset*3600
         end=start+10800
         rows=[]
         lineup=list(self.a.lineup)
+        events=list(forecast.events(self,start,end))
+        deadline=monotonic()+0.75
         for ch in lineup[page*8:page*8+8]:
-            current=self.a._playing_path if self.active(ch) else None
-            pos=(self.a.player.get_time_pos() or 0) if current else 0
-            if type(pos) not in (int,float) or not 0<=pos<1e12:
-                pos=0
-            r=self.rule(ch)
-            items=[]
-            for j,(p,t,stop,estimate) in enumerate(rotation.slots(ch,start,end,now,current,pos)):
-                i=self.s.media.paths.get(p)
-                due=(self.counts.get(ch.number,0)+j+1)%r['every']==0
-                items.append(dict(start=t,end=stop,id=i,title=self.s.media.label(p),estimated=estimate,
-                                  interlude=bool(self.clips and r['breaks'] and due)))
-            rows.append(dict(number=ch.number,name=ch.name,items=items))
-        events=[]
-        for date in (datetime.fromtimestamp(start),datetime.fromtimestamp(start)+timedelta(days=1)):
-            for item in self.local.schedule:
-                h,m=map(int,item['time'].split(':'))
-                when=date.replace(hour=h,minute=m,second=0,microsecond=0).timestamp()
-                if start<=when<end and date.isoweekday() in item.get('days',range(1,8)):
-                    i=item.get('episode')
-                    events.append(dict(time=when,channel=item['channel'],title=self.s.media.meta(i).get('title','')))
+            items=forecast.project(self,ch,start,end,now,events,120,deadline)
+            rows.append(dict(number=ch.number,name=ch.name,items=[i for i in items if not i.get('pause')]))
         return 200,dict(rows=rows,events=events,now=now,start=start,end=end,more=len(lineup)>(page+1)*8)

@@ -82,9 +82,12 @@ class LocalTV(Extensions):
             self.portable_preview = None
         self.init_extensions()
         self.station = None
+        self.onair = None
         if self.studio:
             from .station import Station
+            from .onair import OnAir
             self.station = Station(self)
+            self.onair = OnAir(self)
 
     def backup(self):
         path = os.environ.get("NBX_CONFIG_BACKUP")
@@ -176,7 +179,8 @@ class LocalTV(Extensions):
         versioned = self.studio is not None and self.revision > 0
         if not self.positions and not (versioned and self.studio.index):
             return
-        snapshot = {"last": app.lineup.current.number, "positions": self.positions}
+        last = self.onair.point.number if self.onair and self.onair.replaying else app.lineup.current.number
+        snapshot = {"last": last, "positions": self.positions}
         if versioned:
             snapshot["revision"] = self.revision
         payload = json.dumps(snapshot).encode()
@@ -227,7 +231,7 @@ class LocalTV(Extensions):
         pos = app.player.get_time_pos()
         if type(pos) not in (int,float) or not 0<=pos<1e12:
             pos=None
-        if self.studio and pos and pos >= 2:
+        if self.studio and pos and pos >= 2 and not self.onair.replaying:
             self.studio.observe(ch, app._playing_path)
         if key != self.watching or getattr(app.player, "is_paused", lambda: False)() or (self.station and self.station.paused):
             self.watching, self.position, self.since, self.retry = key, pos, now, False
@@ -254,6 +258,7 @@ class LocalTV(Extensions):
             and pos >= 2
             and ch.tune_in_mode == "resume"
             and len(ch.episodes) > 1
+            and not (self.onair and self.onair.insert)
             and ch.number not in self.upcoming
             and (not self.warm or self.warm.done())
         ):
@@ -277,7 +282,7 @@ class LocalTV(Extensions):
         if self.bus:
             self.bus.dispatch(self)
         if self.pending_episode is not None:
-            self._deliver_episode(now)
+            self.onair.deliver(now)
         if now >= self.sample_after:
             self.sample_after = now + 1
             if self.station:
@@ -360,15 +365,9 @@ class LocalTV(Extensions):
         self.revision = rev
         return 200
 
-    def _deliver_episode(self, now):
-        item, limit = self.pending_episode
-        if self.app.standby or now > limit or item not in self.schedule:
-            self.pending_episode = None
-        elif self.app._switch_deadline is None:
-            self.pending_episode = None
-            self.studio.play(item["channel"], item["episode"])
-
     def daily(self, wall):
+        if self.onair:
+            return self.onair.daily(wall)
         key = wall.strftime("%Y-%m-%d %H:%M")
         if key == self.last_minute:
             return
@@ -381,16 +380,7 @@ class LocalTV(Extensions):
                 "days", range(1, 8)
             ):
                 if not self.app.standby:
-                    if self.studio and item.get("episode"):
-                        # Retain this slot until the current switch finishes,
-                        # even if the minute rolls over during the transition.
-                        deadline = self.app._switch_deadline
-                        if deadline is None:
-                            self.studio.play(item["channel"], item["episode"])
-                        else:
-                            self.pending_episode = (item, deadline + 2.0)
-                    else:
-                        self.app.select_channel_number(item["channel"])
+                    self.app.select_channel_number(item["channel"])
                 self.seen.add(key)
                 break
 
