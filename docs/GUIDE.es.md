@@ -33,7 +33,7 @@ Las imágenes de esta guía se han producido con el panel HTTPS y el motor de re
 
 **¿Dónde grabar?** Canales, horarios y ajustes comparten un borrador. La lista de páginas modificadas sigue siendo visible mientras navega. **Guardar borrador** aplica el conjunto, **Volver a cargar el borrador** abandona los cambios en todas estas páginas después de la confirmación. Las opciones de TV tienen sus propios botones, las teclas se guardan uno por uno y los comandos de zapping son inmediatos. Ninguna operación de mantenimiento comienza cuando se registra el borrador.
 
-Para cambiar el idioma, utilice el selector de la banda principal antes de conectarse o, en Administración, en **En directo** o **Sistema → Acceso**. Para cambiar la clave, desconéctese.
+El selector de idioma permanece visible en la cabecera antes de iniciar sesión y en todas las pestañas. Para cambiar la clave de acceso, cierre la sesión.
 
 ### Idioma de los menús de TV
 
@@ -156,7 +156,13 @@ Las siguientes opciones son deshabilitadas al principio. Activar sólo los que t
 - **Historial local de visualización y reanudación**: encontrar los episodios comenzados en **En directo → Seguir viendo**. **Biblioteca → Historial** presenta el progreso, fechas y estadísticas por serie y canal. Marcar un episodio visto o no visto, o borrar la historia. El seguimiento deshabilitado no borra los datos ya registrados.
 - **Limitar el tiempo de visualización**: Establecer los minutos y la semana y fin de semana permitieron rangos por separado, en la hora local del jugador. Ejemplo: `08:00-11:00,16:30-20:00`. Establecer el reset y la advertencia. Los descansos, saltos e interludios no consumen el presupuesto. Al expirar, el jugador estará en espera, posiblemente al final del episodio comenzó. El tiempo restante es visible en **En directo**. Las exenciones de 15 o 60 minutos son temporales y cancelables en **Ajustes de emisión**.
 
-## 06 · Habilitar las 10 opciones de TV
+**Identidad del canal.** Elija Vintage 70, VHS 80, TV 90, Satélite 2000, Moderno o Personalizado. La vista previa no afecta a la emisión. Ajuste la fuente y el color o use colores de temporada. Active el logotipo para animar el PNG o el nombre. La banda aparece al cambiar de canal o pulsar Info. Si se conoce la duración, se anuncia el siguiente programa en los últimos 30 segundos.
+
+El clip de apertura procede de `_breaks` y dura hasta 15 segundos al sintonizar el canal. El barrido y la búsqueda de frecuencia son efectos visuales. Sin programa, elija la carta de ajuste o la pantalla de cierre y escriba hasta 48 caracteres. Desactive el tema para recuperar la vista habitual.
+
+Tras el análisis, elija un vídeo o un archivo de audio (WAV, MP3, FLAC, M4A, OGG) de `_breaks` para la apertura. Los archivos de audio se excluyen de los interludios automáticos.
+
+## 06 · Habilitar las 12 opciones de TV
 
 Todos son **Desactivado al principio**. Compruebe una función para ver su efecto en el objetivo. **Vista previa** le permite comparar las opciones comprobadas o volver a **Solo carta de ajuste**. Los programas son ficticios: la vista previa no controla la televisión y no conecta el servicio de voz.
 
@@ -164,7 +170,9 @@ Todos son **Desactivado al principio**. Compruebe una función para ver su efect
 
 | Opción | Página de ajuste | Utilización |
 | --- | --- | --- |
-| Guía ilustrada | Jugador → TV Ver | **Guía ilustrada** o `KEY_HOME`: mosaico de canales. |
+| Guía ilustrada | Reproductor → Vista de TV | 4 o 6 canales por página, con o sin la sinopsis del programa seleccionado. |
+| Mosaico | Reproductor → Vista de TV | 4 o 6 miniaturas locales por página con el nombre del canal o del programa. No son emisiones simultáneas. |
+| Teletexto | Reproductor → Vista de TV | Paleta clásica o ámbar y texto normal o grande. Use ↑ ↓ para recorrer los canales y ← → para leer las páginas de los programas actual y siguiente. |
 | En emisión | Jugador → TV Ver | **Ahora** o `KEY_EPG`: programa de cada canal. |
 | Siguiente programa al cambiar de canal | Jugador → TV Ver | Banda automática con título actual y siguiente. |
 | Selector de episodios en el televisor | Jugador → TV Ver | **Episodios** o `KEY_F2`: elección en el canal apuntado. |
@@ -179,7 +187,9 @@ Todos son **Desactivado al principio**. Compruebe una función para ver su efect
 
 ## 07 · Mostrar la guía de TV ilustrada
 
-En **En directo**, presione **Guía ilustrada**, o utilice la llave asignada en el control remoto. El menú aparece en la TV. El mosaico aparece directamente si las ilustraciones están listas. Si la primera entrega supera los 350 ms o si la carga falla, la guía permanece en modo de texto hasta que se cierra para evitar alternar entre las dos presentaciones. Cerrar y reabrir la guía para probar de nuevo el mosaico. El botón **Ahora** abre otra vista: la lista de programas por canal. Las flechas corren a través del mosaico, **OK** abre el canal. Para ver sus episodios sin zapper, coloque en su baldosa y luego pulse **Episodios**. El menú se cierra después de un minuto sin interacción.
+En **En directo**, pulse **Guía**, o utilice la llave asignada en el control remoto. El menú aparece en la TV. El mosaico aparece directamente si las ilustraciones están listas. Si la primera entrega supera los 350 ms o si la carga falla, la guía permanece en modo de texto hasta que se cierra para evitar alternar entre las dos presentaciones. Cerrar y reabrir la guía para probar de nuevo el mosaico. El botón **Ahora** abre otra vista: la lista de programas por canal. Las flechas corren a través del mosaico, **OK** abre el canal. Para ver sus episodios sin zapper, coloque en su baldosa y luego pulse **Episodios**. El menú se cierra después de un minuto sin interacción.
+
+Cada vista se configura por separado y se puede previsualizar aunque esté desactivada. Tras aplicar los cambios, **Guía** (`KEY_HOME`) recorre solo las vistas activas en el orden indicado y luego cierra el menú.
 
 El mosaico adapta el tamaño de las miniaturas al número de cuerdas: 2 × 2 para cuatro, 3 × 2 para seis. El contador indica la página. Detalles bajo la selección y la barra de progreso utilizan la información disponible en el jugador.
 

@@ -17,10 +17,21 @@ log = logging.getLogger(__name__)
 DEFAULT = dict(controls=False, jump=15, delay=0, history=False, budget=False,
                weekday=90, weekend=120, reset='05:00', warning=5, finish=False,
                weekdays='00:00-24:00', weekends='00:00-24:00', channels={})
+IDENTITY = dict(theme='off', accent='#42D9FF', face='auto', motion=False, clock=False,
+                banner=False, announce=False, seasonal=False, effect='off', startup='',
+                idle='off', caption='')
 CHANNEL = dict(mode='legacy', block=2, avoid=5, unseen=False, breaks=False, suppress=False,
                every=1, minimum=0, maximum=90, count=2, folder='', intro='', outro='',
-               badge=False, corner='tr', opacity=70)
+               badge=False, corner='tr', opacity=70, **IDENTITY)
 CLOCK = r'(?:[01]\d|2[0-3]):[0-5]\d'
+
+
+def upgrade(values):
+    # Only migrate a complete pre-1.8 channel. Reject partial new rules.
+    if type(values) is dict and type(values.get('channels')) is dict:
+        for rule in values['channels'].values():
+            if type(rule) is dict and rule.keys() == CHANNEL.keys() - IDENTITY.keys():
+                rule.update(IDENTITY)
 
 
 def valid(values):
@@ -43,7 +54,12 @@ def valid(values):
                 and 1 <= r['every'] <= 100 and 1 <= r['count'] <= 12
                 and 0 <= r['minimum'] <= r['maximum'] <= 300 and r['maximum'] >= 1
                 and r['corner'] in ('tl','tr','bl','br') and 1 <= r['opacity'] <= 100
-                and all(re.fullmatch('[a-f0-9]{20}|',r[k]) for k in ('folder','intro','outro'))):
+                and r['theme'] in ('off','vintage','vhs','tv90','satellite','modern','custom')
+                and r['face'] in ('auto','sans','mono','serif')
+                and r['effect'] in ('off','wipe','tuning') and r['idle'] in ('off','pattern','closed')
+                and re.fullmatch('#[0-9a-fA-F]{6}', r['accent'])
+                and len(r['caption']) <= 48 and r['caption'].isprintable()
+                and all(re.fullmatch('[a-f0-9]{20}|',r[k]) for k in ('folder','intro','outro','startup'))):
             return False
     return True
 
@@ -59,6 +75,7 @@ class Station(Viewing, Branding, Programming):
         d = read_json(self.file)
         self.rev = 0
         self.v = deepcopy(DEFAULT)
+        upgrade(d.get('values'))
         if valid(d.get('values')) and type(d.get('revision')) is int:
             self.v, self.rev = d['values'],d['revision']
 
@@ -119,6 +136,10 @@ class Station(Viewing, Branding, Programming):
                 return 409,{}
             if set(v['channels']) - {str(ch.number) for ch in self.a.lineup}:
                 return 400,{}
+            for number, rule in v['channels'].items():
+                clip = rule['startup']
+                if clip and clip not in self.openings and clip != self.v['channels'].get(number, {}).get('startup'):
+                    return 400, {}
             save(self.file,dict(revision=self.rev+1,values=v))
             self.rev += 1
             was_enabled = self.v['controls']
@@ -156,6 +177,7 @@ class Station(Viewing, Branding, Programming):
                          if str(c.number) in v['channels']}
         return dict(values=v,paused=bool(self.paused) if v['controls'] else False,remaining=self.allowance(),revision=self.rev,defaults=CHANNEL.copy(),
                     clips=[dict(id=k,name=p.relative_to(self.s.root).as_posix()) for k,p in self.clips.items()],
+                    sounds=[dict(id=k,name=p.relative_to(self.s.root).as_posix()) for k,p in self.sounds.items()],
                     folders=[dict(id=k,name=p.relative_to(self.s.root).as_posix()) for k,p in self.folders.items()],
                     channels=[dict(number=c.number,name=c.name,logo=self.logo_file(c.number).is_file()) for c in self.a.lineup])
     def duration(self):

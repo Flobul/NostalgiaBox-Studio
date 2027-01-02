@@ -162,6 +162,20 @@ def test_offline_studio_previews():
     keys = {"art_guide", "art_guide_browse", "live_guide", "live_guide_browse", "episode_browser"}
     assert set(LANGS) <= data.keys()
     assert set(data["notices"]) == set(LANGS)
+    assert set(data['pages']) == set(LANGS)
+    styles = {f'{kind}_{size}_{mode}' for size in (4, 6)
+              for kind, choices in [('art_guide', (0, 1)), ('mosaic', ('channel', 'program'))]
+              for mode in choices}
+    styles.update(f'teletext_{palette}_{large}' for palette in ('classic', 'amber') for large in (0, 1))
+    for lang in LANGS:
+        samples = data['pages'][lang]
+        assert set(samples) == styles
+        frames = set()
+        for image_url in samples.values():
+            image = Image.open(io.BytesIO(base64.b64decode(image_url.split(',')[1], validate=True)))
+            assert image.format == 'WEBP' and image.size == (512, 288)
+            frames.add(image.tobytes())
+        assert len(frames) == len(styles)
     seen = set()
     for lang in LANGS:
         assert set(data[lang]) == keys

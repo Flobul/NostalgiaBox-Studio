@@ -33,7 +33,7 @@ The images in this guide have been produced with the HTTPS panel and the TV menu
 
 **Where to record?** Channels, schedules and settings share a draft. The list of modified pages remains visible while browsing. **Save draft** applies the set, **Reload draft** abandons changes on all these pages after confirmation. TV options have their own buttons, keys are saved one by one and zapping commands are immediate. No maintenance operation starts when recording the draft.
 
-To change language, use the headband selector before connecting or, in Administration, on **Live** or **System → Access**. To change key, disconnect.
+The language selector stays in the header before you sign in and on every tab. To change the access key, sign out.
 
 ### TV menu language
 
@@ -156,7 +156,13 @@ The following options are disabled at the start. Activate only those that intere
 - **Local watch history and resume**: Find the episodes started in **Live → Continue watching**. **Library → History** presents the progression, dates and statistics by series and channel. Mark an episode seen or not seen, or erase history. Disable tracking does not erase data already recorded.
 - **Limit viewing time**: Set the minutes and the week and weekend allowed ranges separately, at the player's local time. Example: `08:00-11:00,16:30-20:00`. Set the reset and warning. Breaks, jumps and interludes do not consume the budget. Upon expiry, the player will be on standby, possibly at the end of the episode started. The remaining time is visible in **Live**. The 15 or 60 minute exemptions are temporary and cancelable in **Broadcast settings**.
 
-## 06 · Enable the 10 TV options
+**Channel identity.** Choose Vintage 70, VHS 80, TV 90, Satellite 2000, Modern or Custom. The preview does not affect playback. Pick a font and accent or use seasonal colours. Enable the badge to pulse the PNG or channel name. The banner appears when changing channels or pressing Info. The next show is announced in the final 30 seconds if the duration is known.
+
+The opening clip comes from `_breaks` and plays for up to 15 seconds when tuning in. Wipe and tuning are visual effects. When no show is available, choose a test card or sign-off screen and a message of up to 48 characters. Turn the theme off to restore the usual display.
+
+After scanning, choose a video or audio file (WAV, MP3, FLAC, M4A, OGG) from `_breaks` for the opening. Audio files are excluded from automatic interludes.
+
+## 06 · Enable the 12 TV options
 
 All are **Deactivated at the start**. Check a function to see its effect on the target. **Preview** allows you to compare the checked options or return to **Test pattern only**. The programs are fictitious: the preview does not control the TV and does not connect the voice service.
 
@@ -164,7 +170,9 @@ All are **Deactivated at the start**. Check a function to see its effect on the 
 
 | Option | Adjustment page | Utilisation |
 | --- | --- | --- |
-| Illustrated guide | Player → TV View | **Illustrated guide** or `KEY_HOME`: mosaic of channels. |
+| Illustrated guide | Player → TV View | Show 4 or 6 channels per page, with or without a synopsis of the selected programme. |
+| Mosaic | Player → TV View | Show 4 or 6 local thumbnails per page, labelled with the channel or programme name. These are not simultaneous streams. |
+| Teletext | Player → TV View | Classic or amber palette, regular or large text. Use ↑ ↓ to browse channels and ← → to page through current and next programme summaries. |
 | On now | Player → TV View | **Now** or `KEY_EPG`: program of each channel. |
 | Up next when switching channels | Player → TV View | Automatic headband with current and next title. |
 | TV episode picker | Player → TV View | **Episodes** or `KEY_F2`: choice in the pointed channel. |
@@ -179,7 +187,9 @@ All are **Deactivated at the start**. Check a function to see its effect on the 
 
 ## 07 · Show the illustrated TV guide
 
-In **Live**, press **Illustrated guide**, or use the assigned key on the remote control. The menu appears on the TV. The mosaic appears directly if the illustrations are ready. If the first rendering exceeds 350 ms or if the load fails, the guide remains in text mode until it is closed to avoid alternating between the two presentations. Close and reopen the guide to try again the mosaic. The button **Now** opens another view: the list of programs by channel. The arrows run through the mosaic, **OK** opens the channel. To view its episodes without zapper, place on its tile and then press **Episodes**. The menu closes after about a minute without interaction.
+In **Live**, press **Guide**, or use the assigned key on the remote control. The menu appears on the TV. The mosaic appears directly if the illustrations are ready. If the first rendering exceeds 350 ms or if the load fails, the guide remains in text mode until it is closed to avoid alternating between the two presentations. Close and reopen the guide to try again the mosaic. The button **Now** opens another view: the list of programs by channel. The arrows run through the mosaic, **OK** opens the channel. To view its episodes without zapper, place on its tile and then press **Episodes**. The menu closes after about a minute without interaction.
+
+Try each view in the preview even when it is off. Each has its own settings. Once applied, **Guide** (`KEY_HOME`) cycles through enabled views in the order above, then closes the menu.
 
 The mosaic adapts the size of thumbnails to the number of channels: 2 × 2 for four, 3 × 2 for six. The counter indicates the page. Details under the selection and the progress bar use the information available on the player.
 

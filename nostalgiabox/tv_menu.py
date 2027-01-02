@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import replace
 
 from . import tv_osd as osd
 from .actions import Action
+from .channel import Channel
+from .rotation import slots
 from .tv_i18n import tr, tv_locale
 
-_OPEN = {Action.GUIDE: "art_guide", Action.LIVE_GUIDE: "live_guide", Action.BROWSE: "episode_browser"}
+_OPEN = {Action.LIVE_GUIDE: "live_guide", Action.BROWSE: "episode_browser"}
+_GUIDE = ("art_guide", "mosaic", "teletext")
 _NAV = {Action.NAV_UP, Action.NAV_DOWN, Action.NAV_LEFT, Action.NAV_RIGHT}
 # Stock evdev and CEC backends share channel/volume actions with the D-pad.
 # In a menu, Left should never turn the volume down (or power off at zero).
@@ -38,6 +42,10 @@ class Menu:
             self.page = self._parent = self._lineup = self._channel = None
             self._channels = ()
 
+    def _next_guide(self, kind):
+        start = _GUIDE.index(kind) + 1 if kind in _GUIDE else 0
+        return next((view for view in _GUIDE[start:] if self.tv._enabled(view)), None)
+
     def _active(self):
         if self.page and (not self.tv._enabled(self.page.kind) or self.app.lineup is not self._lineup):
             self.close()
@@ -45,6 +53,16 @@ class Menu:
 
     def handle(self, action):
         active = self._active()
+        if action == Action.GUIDE:
+            current = self.page.kind if active else None
+            kind = self._next_guide(current)
+            if kind:
+                self._open(kind)
+            elif current in _GUIDE:
+                self.close()
+            else:
+                return False
+            return True
         kind = _OPEN.get(action)
         if kind:
             if not self.tv._enabled(kind):
@@ -110,19 +128,27 @@ class Menu:
             return
         delta = -1 if action in (Action.NAV_UP, Action.NAV_LEFT) else 1
         vertical = action in (Action.NAV_UP, Action.NAV_DOWN)
-        grid = page.kind == "art_guide"
+        grid = page.kind in ("art_guide", "mosaic")
+        if page.kind == "teletext":
+            now = self.app._clock()
+            if vertical:
+                self._draw(page.kind, (page.cursor + delta) % page.total, now)
+            else:
+                self._until = now + 60
+                self._present(replace(page, sheet=(page.sheet + delta) % page.pages))
+            return
         if grid and vertical:
             cursor = page.adjacent_row(delta)
         elif not grid and not vertical:
             # Preserve the row on a list page turn.
-            width = osd.PAGE_SIZE
+            width = page.capacity
             row, col = divmod(page.cursor, width)
             rows = (page.total + width - 1) // width
             cursor = min(((row + delta) % rows) * width + col, page.total - 1)
         else:
             cursor = (page.cursor + delta) % page.total
         now = self.app._clock()
-        if (cursor // osd.PAGE_SIZE == page.cursor // osd.PAGE_SIZE
+        if (cursor // page.capacity == page.cursor // page.capacity
                 and now < self._refresh and self._last == self._state()):
             # A highlight move shouldn't copy several whole shuffle bags.
             self._until = now + 60
@@ -148,7 +174,8 @@ class Menu:
 
     def _state(self):
         return (self.app._playing_path, self.tv.in_break, self._lineup.current.number,
-                self.tv._enabled("episode_browser"))
+                self.tv._enabled("episode_browser"), tuple(map(self.tv._enabled, _GUIDE)),
+                getattr(self.local, "pages", {}).copy())
 
     def tick(self, now):
         if not self._active():
@@ -168,22 +195,44 @@ class Menu:
         episodes = kind == "episode_browser"
         source = self._channel.episodes if episodes else self._channels
         cursor = min(cursor, max(0, len(source) - 1))
-        start = cursor - cursor % osd.PAGE_SIZE
-        visible = source[start:start + osd.PAGE_SIZE]
+        options = getattr(self.local, "pages", {})
         heading = tr(kind, self.locale)
+        if kind == "teletext":
+            item, following_summary = self._teletext(source[cursor])
+            large = options.get("teletext_large", False)
+            sheets = osd.text_sheets(item, following_summary, self.locale, large=large)
+            old = self.page
+            sheet = old.sheet if (not interactive and old.selected == item and old.sheets == sheets) else 0
+            self._present(osd.Page(kind, heading, (item,), cursor, len(source),
+                                   self.tv._enabled("episode_browser"), locale=self.locale,
+                                   sheets=sheets, sheet=sheet, large=large,
+                                   palette=options.get("teletext_palette", "classic")))
+            return
+        capacity = osd.PAGE_SIZE
+        if kind in ("art_guide", "mosaic"):
+            key = "guide_size" if kind == "art_guide" else "mosaic_size"
+            if options.get(key) == 4:
+                capacity = 4
+        start = cursor - cursor % capacity
+        visible = source[start:start + capacity]
         if episodes:
             heading += f" · {self._channel.name}"
             items = tuple(self._episode(i, path) for i, path in enumerate(visible, start + 1))
         else:
-            grid = kind == "art_guide"
-            items = tuple(self._station(ch, grid) for ch in visible)
+            summaries = kind != "art_guide" or options.get("guide_summary", True)
+            items = tuple(self._station(ch, kind, summaries) for ch in visible)
         browse = not episodes and self.tv._enabled("episode_browser")
-        self._present(osd.Page(kind, heading, items, cursor, len(source), browse, locale=self.locale))
+        guide_to = self._next_guide(kind) if kind in _GUIDE else None
+        labels = options.get("mosaic_labels", "channel") if kind == "mosaic" else "channel"
+        self._present(osd.Page(kind, heading, items, cursor, len(source), browse,
+                               locale=self.locale, guide_to=guide_to, capacity=capacity, labels=labels))
 
     def _present(self, page):
         if page != self.page:
             self.display.show(page, getattr(self.local.studio, "root", None))
             self.page = page
+        elif page.kind == "mosaic":
+            self.display.refresh_mosaic(page)
 
     def label(self, path):
         if path is None:
@@ -205,17 +254,51 @@ class Menu:
             pass
         return None
 
-    def _station(self, ch, grid):
+    def _preview(self, ch, kind):
+        # Project off-air channels without advancing a shuffle bag or probing
+        # media. Even the initial guide can encounter an uncached broadcast.
+        if isinstance(ch, Channel) and (kind in ("mosaic", "teletext") or
+                                        (ch.tune_in_mode == "broadcast" and ch.air_times is None)):
+            now = time.time()
+            rows = slots(ch, now, float("inf"), now, None, 0, limit=2 if kind == "teletext" else 1)
+            return (rows[0][0] if rows else None, rows[1][0] if len(rows) > 1 else None)
+        return self.local.peek(ch), None
+
+    def _teletext(self, ch):
         live = ch is self._lineup.current
-        path = self.app._playing_path if live else self.local.peek(ch)
+        interlude = live and self.tv.in_break
+        if interlude:
+            path, following = None, self.tv.pending_path
+        elif live:
+            path, following = self.app._playing_path, self.local.peek(ch)
+        else:
+            path, following = self._preview(ch, "teletext")
+        media = getattr(self.local.studio, "media", None)
+
+        def summary(program):
+            return media.detail(program).get("overview", "") if media and program else ""
+
+        detail = tr("interlude", self.locale) if interlude else self.label(path)
+        item = osd.Item(ch.number, ch.name, detail, path, live, summary=summary(path),
+                        following=self.label(following) if following else "")
+        return item, summary(following)
+
+    def _station(self, ch, kind, summaries):
+        grid = kind in ("art_guide", "mosaic")
+        live = ch is self._lineup.current
+        path = self.app._playing_path if live else self._preview(ch, kind)[0]
         interlude = live and self.tv.in_break
         media = getattr(self.local.studio, 'media', None)
         poster = None
         summary = following = ''
-        if media and not interlude:
-            summary = media.detail(path).get('overview','')
+        if media and path and not interlude:
+            fields = media.detail(path)
+            if summaries:
+                summary = fields.get("overview", "")
             try:
-                poster = media.cover(path)
+                if kind == "mosaic" and hasattr(media, "_cover"):
+                    poster = media._cover(fields, "_backdrop") or media._cover(fields, "_banner")
+                poster = poster or media.cover(path)
             except (OSError, RuntimeError):
                 pass
             if live:

@@ -31,8 +31,8 @@ def _encode(data):
 def _clips(local, values, *, exporting):
     # Branding tokens depend on the absolute root. Only resolve against indexed
     # clips; never join, stat or open any path supplied by the file.
-    for key in ('folder', 'intro', 'outro'):
-        index = local.station.folders if key == 'folder' else local.station.clips
+    for key in ('folder', 'intro', 'outro', 'startup'):
+        index = {'folder': local.station.folders, 'startup': local.station.openings}.get(key, local.station.clips)
         names = {i: p.relative_to(local.studio.root).as_posix() for i, p in index.items()}
         lookup = names if exporting else {name: i for i, name in names.items()}
         for rule in values['channels'].values():
@@ -100,9 +100,10 @@ def _export(local):
     values['channels'] = {k:v for k,v in values['channels'].items() if k in numbers}
     ir = dict(keys=local.remote.mapping, pairing_hold=local.remote.pairing_hold)
     require(station.valid(values) and extensions.valid(local.features) and _valid_ir(ir))
+    require(extensions.valid_pages(local.pages))
     _clips(local, values, exporting=True)
     return _encode(dict(data, format=FORMAT, station=values, features=local.features, ir=ir,
-                        logos=_logos(local, numbers)))
+                        pages=local.pages, logos=_logos(local, numbers)))
 
 
 PREVIOUS = 'portable.previous.json'
@@ -125,6 +126,10 @@ def _plan(local, raw, undo):
     doc = json.loads(raw.decode('utf-8'), object_pairs_hook=_unique)
     require(type(doc) is dict and doc.pop('format') == FORMAT)
     flags, values, ir = doc.pop('features'), doc.pop('station'), doc.pop('ir')
+    legacy = extensions.upgrade(flags)
+    pages = extensions.PAGE_DEFAULTS.copy() if legacy else doc.pop('pages')
+    require(extensions.valid_pages(pages))
+    station.upgrade(values)
     logos = doc.pop('logos')
     require(set(doc) == {'channels', 'schedule', 'options'} and extensions.valid(flags) and _valid_ir(ir))
     require(type(values) is dict and type(values['channels']) is dict and len(values['channels']) <= 32)
@@ -156,7 +161,7 @@ def _plan(local, raw, undo):
     require(type(logos) is dict and logos.keys() <= numbers)
     images = {n: _decode_logo(v) for n, v in logos.items()}
     lineup.select_number(cfg.start_channel)
-    return doc, cfg, lineup, values, flags, ir, images
+    return doc, cfg, lineup, values, flags, ir, images, pages
 
 
 def _version(local):
@@ -167,7 +172,7 @@ def _version(local):
 def _preview(local, raw, undo):
     if len(raw) > MAX_FILE:
         return 413, {'error': TOO_LARGE}
-    doc, _, _, values, flags, ir, images = _plan(local, raw, undo)
+    doc, _, _, values, flags, ir, images, _ = _plan(local, raw, undo)
     token = secrets.token_urlsafe(24)
     local.portable_preview = (token, local.app._clock() + 120, _version(local), raw, undo)
     return 200, dict(token=token, channels=[dict(number=c['number'], name=c['name']) for c in doc['channels']],
@@ -208,17 +213,18 @@ def recover(folder):
 
 
 def _commit(local, plan, previous):
-    doc, cfg, lineup, values, flags, ir, images = plan
+    doc, cfg, lineup, values, flags, ir, images, pages = plan
     app, studio, st, remote = local.app, local.studio, local.station, local.remote
     files = {PREVIOUS: previous, 'settings.json': _encode(doc),
              'station.json': _encode(dict(revision=st.rev+1, values=values)),
-             'features.json': _encode(dict(revision=local.feature_rev+1, values=flags)),
+             'features.json': _encode(dict(revision=local.feature_rev+1, values=flags, pages=pages)),
              'remote.json': _encode(dict(revision=remote.revision+1, **ir))}
     folder = local.folder
     journal = folder / JOURNAL
     if journal.is_symlink() or journal.exists():
         raise OSError('Recovery pending')
     old_options, old_cfg, old_flags, old_values = studio.options, app.config, local.features, st.v
+    old_pages = local.pages
     old_doc, old_lineup = studio.settings(), app.lineup
     old_runtime = local.positions, local.upcoming, local.watching, local.next_save, studio.applied_signature
     with TemporaryDirectory(dir=folder) as temp:
@@ -247,11 +253,11 @@ def _commit(local, plan, previous):
                 else:
                     atomic(path, files[name])
             studio.player_options(old_options, doc['options'], cfg)
-            st.v, local.features = values, flags
+            st.v, local.features, local.pages = values, flags, pages
             studio.install_plan(doc, cfg, lineup)
             os.replace(journal, saved)
         except Exception:
-            st.v, local.features = old_values, old_flags
+            st.v, local.features, local.pages = old_values, old_flags, old_pages
             try:
                 recover(folder)
             finally:

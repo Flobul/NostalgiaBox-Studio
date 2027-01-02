@@ -31,7 +31,7 @@ Les images de ce guide ont été produites avec le panneau HTTPS et le moteur de
 
 **Où enregistrer ?** Les chaînes, horaires et réglages partagent un brouillon. La liste des pages modifiées reste visible en naviguant. **Enregistrer le brouillon** applique l’ensemble, **Recharger le brouillon** abandonne les changements de toutes ces pages après confirmation. Les options TV ont leurs propres boutons, les touches sont enregistrées une par une et les commandes de zapping sont immédiates. Aucune opération de maintenance ne part lors de l’enregistrement du brouillon.
 
-Pour changer de langue, utilisez le sélecteur du bandeau avant la connexion ou, en Administration, sur **Direct** ou **Système → Accès**. Pour changer de clé, déconnectez-vous.
+Le sélecteur de langue reste visible dans le bandeau avant la connexion et dans tous les onglets. Pour changer de clé, déconnectez-vous.
 
 ### Langue des menus TV
 
@@ -154,15 +154,23 @@ Les options suivantes sont désactivées au départ. Activez uniquement celles q
 - **Historique local et reprise** : retrouvez les épisodes commencés dans **Direct → Continuer à regarder**. **Médiathèque → Historique** présente la progression, les dates et les statistiques par série et chaîne. Marquez un épisode vu ou non vu, ou effacez l’historique. Désactiver le suivi n’efface pas les données déjà enregistrées.
 - **Limiter le temps de visionnage** : réglez séparément les minutes et les plages autorisées de semaine et de week-end, à l’heure locale du lecteur. Exemple : `08:00-11:00,16:30-20:00`. Fixez la remise à zéro et l’avertissement. Les pauses, les sauts et les interludes ne consomment pas le budget. À expiration, le lecteur passe en veille, éventuellement à la fin de l’épisode commencé. Le temps restant est visible dans **Direct**. Les dérogations de 15 ou 60 minutes sont temporaires et annulables dans **Diffusion**.
 
-## 06 · Activer les dix options TV
+**Habillage par chaîne.** Choisissez Vintage 70, VHS 80, TV 90, Satellite 2000, Moderne ou Personnalisé. L’aperçu ne modifie pas la diffusion. Réglez la police et la couleur, ou laissez la saison choisir la couleur. Activez le logo pour faire pulser le PNG ou le nom. Le bandeau apparaît au changement de chaîne et avec Info. L’annonce du programme suivant utilise les 30 dernières secondes si la durée est connue.
 
-Toutes sont **désactivées au départ**. Cochez une fonction pour voir son effet sur la mire. **Exemple affiché** permet de comparer les options cochées ou de revenir à **Mire seule**. Les programmes sont fictifs : l’aperçu ne commande pas la TV et ne connecte pas le service vocal.
+Le jingle d’ouverture provient de `_breaks` et dure au maximum 15 secondes à l’ouverture de la chaîne. Le balayage et la recherche de fréquence sont des effets visuels. En l’absence de programme, choisissez la mire ou l’écran de fin et saisissez un message de 48 caractères au maximum. Désactivez le thème pour retrouver l’affichage habituel.
+
+Après analyse, vous pouvez choisir une vidéo ou un fichier audio (WAV, MP3, FLAC, M4A, OGG) dans `_breaks` pour le jingle. Les fichiers audio ne passent pas pendant les interludes automatiques.
+
+## 06 · Activer les douze options TV
+
+Toutes sont **désactivées au départ**. Cochez une fonction pour voir son effet sur la mire. **Exemple affiché** permet de comparer les vues du guide, même décochées, ou de revenir à **Bandeau et volume**. Les programmes sont fictifs : l’aperçu ne commande pas la TV et ne connecte pas le service vocal.
 
 **Appliquer les options TV** active sans redémarrage tous les choix en attente, y compris ceux des autres pages indiquées dans la confirmation. Ils sont conservés en changeant de page et restent indépendants du brouillon. **Recharger les options TV** permet de les abandonner après confirmation. Ce bouton relit aussi le statut de la voix.
 
 | Option | Page de réglage | Utilisation |
 | --- | --- | --- |
-| Guide illustré | Lecteur → Affichage TV | **Guide illustré** ou `KEY_HOME` : mosaïque des chaînes. |
+| Guide illustré | Lecteur → Affichage TV | 4 ou 6 chaînes par page. Affichez ou masquez le résumé de l’émission sélectionnée. |
+| Mosaïque | Lecteur → Affichage TV | 4 ou 6 vignettes locales par page, avec le nom de la chaîne ou le titre de l’émission. Ce ne sont pas des flux vidéo simultanés. |
+| Télétexte | Lecteur → Affichage TV | Palette classique ou ambre, texte normal ou agrandi. ↑ ↓ changent de chaîne dans le guide ; ← → feuillettent les résumés du programme en cours et du suivant. |
 | En ce moment | Lecteur → Affichage TV | **En cours** ou `KEY_EPG` : programme de chaque chaîne. |
 | À suivre au zapping | Lecteur → Affichage TV | Bandeau automatique avec le titre actuel et le suivant. |
 | Choix d’épisode sur la TV | Lecteur → Affichage TV | **Épisodes** ou `KEY_F2` : choix dans la chaîne pointée. |
@@ -177,9 +185,11 @@ Toutes sont **désactivées au départ**. Cochez une fonction pour voir son effe
 
 ## 07 · Afficher un guide illustré
 
-Dans **Direct**, appuyez sur **Guide illustré**, ou utilisez la touche attribuée sur la télécommande. Le menu apparaît sur le téléviseur. La mosaïque apparaît directement si les illustrations sont prêtes. Si le premier rendu dépasse 350 ms ou si le chargement échoue, le guide reste en mode texte jusqu’à sa fermeture pour éviter d’alterner entre les deux présentations. Fermez puis rouvrez le guide pour réessayer la mosaïque. Le bouton **En cours** ouvre une autre vue : la liste des programmes par chaîne. Les flèches parcourent la mosaïque, **OK** ouvre la chaîne. Pour consulter ses épisodes sans zapper, placez-vous sur sa tuile puis appuyez sur **Épisodes**. Le menu se ferme après environ une minute sans interaction.
+Dans **Direct**, appuyez sur **Guide**, ou utilisez la touche attribuée sur la télécommande. Le menu apparaît sur le téléviseur. Si le guide illustré est activé et que les images sont prêtes, les vignettes apparaissent directement. Si le premier rendu dépasse 350 ms ou si le chargement échoue, le guide reste en mode texte jusqu’à sa fermeture pour éviter d’alterner entre les deux présentations. Fermez puis rouvrez le guide pour réessayer le rendu illustré. Le bouton **En cours** ouvre une autre vue : la liste des programmes par chaîne. Les flèches parcourent la mosaïque, **OK** ouvre la chaîne. Pour consulter ses épisodes sans zapper, placez-vous sur sa tuile puis appuyez sur **Épisodes**. Le menu se ferme après environ une minute sans interaction.
 
-La mosaïque adapte la taille des vignettes au nombre de chaînes : 2 × 2 pour quatre, 3 × 2 pour six. Le compteur indique la page. Les détails sous la sélection et la barre de progression utilisent les informations disponibles sur le lecteur.
+Essayez chaque vue sur la mire, même si elle est désactivée. Les réglages de chaque vue sont indépendants. Après application, **Guide** (`KEY_HOME`) parcourt uniquement les vues activées dans l’ordre du tableau, puis ferme le menu.
+
+Le guide et la mosaïque adaptent la taille des vignettes au nombre de chaînes par page : 2 × 2 pour quatre, 3 × 2 pour six. Le compteur indique la page. Les détails sous la sélection et la barre de progression utilisent les informations disponibles sur le lecteur.
 
 ![Exemple Studio calculé avec le moteur de rendu de la TV et des vignettes de démonstration](images/guide-preview.png)
 

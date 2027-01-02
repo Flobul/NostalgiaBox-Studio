@@ -21,11 +21,11 @@
 @media(max-width:45.99rem) and (min-aspect-ratio:4/5){.featureLayout .bezel{position:static}}
 @media(min-width:46rem) and (max-width:61rem){.featureLayout .flagsGrid{grid-template-columns:1fr}}
 .flagsGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
-.flagsGrid .flag{position:relative;background:#fffdf6;border:1px solid #d5cfbf;align-items:start;gap:.75rem;padding:.9rem;min-height:86px;border-radius:.9rem;cursor:pointer;font-size:1rem}
-.flagsGrid .flag:has(:checked){background:#e5efdf;border-color:#78998a}
-.flagsGrid .flag input{margin:.16rem 0 0;flex-shrink:0;accent-color:var(--deep)}
-.flagsGrid .flag .hint{font-weight:400;margin:.28rem 0 0}
-.flagsGrid .flag span{min-width:0;overflow-wrap:anywhere}
+.flagsGrid>.flag,.guideView{position:relative;background:#fffdf6;border:1px solid #d5cfbf;align-items:start;gap:.75rem;padding:.9rem;min-height:86px;border-radius:.9rem;cursor:pointer;font-size:1rem}
+.flagsGrid>.flag:has(:checked),.guideView:has(input[type=checkbox]:checked){background:#e5efdf;border-color:#78998a}
+.flagsGrid>.flag input{margin:.16rem 0 0;flex-shrink:0;accent-color:var(--deep)}
+.flagsGrid>.flag .hint{font-weight:400;margin:.28rem 0 0}
+.flagsGrid>.flag span{min-width:0;overflow-wrap:anywhere}
 .tvKeys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.38rem}
 .tvKeys button{padding:.52rem .1rem;min-width:0;font-size:.96rem}
 .frame{width:100%;border-radius:1rem;background:#193c3b;object-fit:contain;display:block;max-height:24rem}
@@ -180,29 +180,35 @@
 .epgName>*{width:100%;min-width:0;padding:.3rem;font-size:.85rem;overflow-wrap:anywhere;text-align:left}
 .epgTick{position:absolute;inset-block:3px;background:#dce9df;box-shadow:inset 1px 0 var(--paper);overflow:hidden}
 .epgTick progress{position:absolute;bottom:0;left:0;width:100%;height:.45rem;accent-color:#ce572e}
-/* One TV monitor for display preferences and enabled TV options. */
+/* One TV monitor for display preferences and local previews, even before activation. */
 #editor.hasDisplay:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:start}
 .hasDisplay #featuresContent{margin:0;padding:0;border:0}
-.hasDisplay :is(.featureScreen,.featurePanel){display:grid;gap:.65rem;order:initial;position:static}
+.hasDisplay .featurePanel{display:grid;gap:.65rem;order:initial}
 .hasDisplay .featureScreen .buttons button{padding:.52rem .7rem;box-shadow:none;font-size:.88rem}
 .hasDisplay :is(#featuresContent,#featureFields,.featureScreen,.featurePanel,#editFields){min-width:0}
 .hasDisplay .saveBar{grid-column:1/-1}
 .hasDisplay .flagsGrid{grid-template-columns:minmax(0,1fr)}
+.guideCycle{font-weight:700;color:var(--deep);line-height:1.45}
+.guideView{display:grid;grid-template-columns:minmax(0,1fr);gap:.45rem;cursor:default;padding-block:.5rem .9rem}
+.guideView .flag{font-size:1rem}
+.guideView .flat{color:var(--deep);border-color:var(--seam);min-height:42px}
+.pageControls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));align-items:end;gap:.65rem;margin-top:.25rem}
+.hasDisplay .featureScreen{display:contents}
+.hasDisplay .featureScreen>*{width:100%;margin-inline:auto}
 @media (min-width:55rem){
  #editor.hasDisplay:not([hidden]){grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
- .hasDisplay :is(#featuresContent,#featureFields){display:contents}
- .hasDisplay #editFields{grid-column:2;grid-row:1/3}
- .hasDisplay #featureFields>.sheet{grid-column:1;grid-row:2}
- .hasDisplay .featureScreen{grid-column:1;grid-row:1;align-self:start}
+ .hasDisplay #editFields{grid-column:2;grid-row:1}
 }
 @media (max-width:54.99rem){
  .hasDisplay :is(#featuresContent,#featureFields){display:contents}
- .hasDisplay #featureFields>.sheet{order:2}
- .hasDisplay .saveBar{order:3;position:static}
- .hasDisplay .featureScreen{display:contents}
- .hasDisplay .featureScreen>*{max-width:36rem;width:100%;margin:auto}
+ .hasDisplay .saveBar{position:static}
+ .hasDisplay .featureScreen>*{max-width:36rem}
 }
-@media (max-width:54.99rem) and (min-height:37rem) and (max-aspect-ratio:4/5){
+@media (max-height:36.99rem){
+ .hasDisplay .featureScreen .bezel{max-width:min(36rem,150vh)}
+}
+@media (min-height:37rem){
+ .hasDisplay #featureFields :is(select,input,button){scroll-margin-block:calc(31vh + 2rem) 7rem}
  .hasDisplay .featureScreen .bezel{position:sticky;top:.3rem;z-index:2;max-width:min(36rem,54vh);box-shadow:0 0 0 .35rem var(--case)}
 }
 .sampleBox{padding:.85rem;border:1px solid #afc9bb;border-radius:.75rem;background:#edf5ee;color:#153a34;display:grid;gap:.72rem;grid-template-columns:minmax(0,1fr)}
@@ -221,6 +227,50 @@
 img.sampleMark{width:auto;height:auto;max-width:14.07%;max-height:13.9%;min-height:0}
 [data-corner^="t"] .sampleMark{top:4.44%}[data-corner^="b"] .sampleMark{bottom:4.44%}
 [data-corner$="l"] .sampleMark{left:2.5%}[data-corner$="r"] .sampleMark{right:2.5%}
+
+/* Channel monitor: the scene controls never change the saved settings. */
+.stMonitor{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;background:var(--paper);padding-block:.35rem;z-index:1}
+.stMonitor .stepper button{flex:1 1 4rem;font-size:.86rem;padding:.45rem;overflow-wrap:anywhere;box-shadow:none}
+.stIdentity .stack{gap:.65rem}
+.stMonitor output{display:inline-flex;align-items:center;gap:.45em;font:600 .85rem var(--mono)}
+.stMonitor output:before{content:'';width:1.15em;height:1.15em;background:var(--swatch);border:1px solid #0004;border-radius:50%}
+@media (min-height:37rem) and (min-width:46rem),(min-height:40rem) and (max-aspect-ratio:4/5){
+ .stMonitor{position:sticky;top:0}
+ .stMonitor .badgeScreen{max-width:54vh;justify-self:center}
+}
+.badgeScreen{isolation:isolate;color:#fff;line-height:1.2;font-family:system-ui,sans-serif}
+.badgeScreen[data-face=serif]{font-family:Georgia,serif}
+.badgeScreen[data-face=mono]{font-family:var(--mono)}
+.badgeScreen:not([data-theme=off]) span.sampleMark{font-family:inherit;font-weight:800;font-size:3.2cqw;
+ max-width:67%;overflow:hidden;text-overflow:ellipsis;color:var(--st-accent);padding:.3em .55em;background:#071624e0;border-radius:.28em}
+.stClock,.stBanner,.stIdle,.stTransition{position:absolute;z-index:1}
+.stClock{top:4.44%;left:2.5%;padding:.28em .54em;font-size:3cqw;font-variant-numeric:tabular-nums;background:#071624ce;border-radius:.22em;border-bottom:.12em solid var(--st-accent)}
+[data-corner=tl] .stClock{left:auto;right:2.5%}
+.stBanner{inset:auto 4% 7%;background:linear-gradient(100deg,#061320f5,#061320d6);border-left:1.1cqw solid var(--st-accent);padding:1.4cqw 2.8cqw;box-shadow:0 1cqw 3cqw #0004}
+.badgeScreen[data-corner^="b"]:has(.sampleMark:not([hidden])) .stBanner{bottom:22%}
+.stBanner bdi{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:3cqw}
+.stBanner bdi:first-child{font-weight:bold;font-size:2.6cqw;color:var(--st-accent)}
+.stBanner bdi:nth-child(2){font-weight:750;font-size:4cqw;margin:.42cqw 0}
+[data-scene=announce] .stBanner bdi:last-child{font-size:3.65cqw;font-weight:bold}
+[data-theme=vintage] .stBanner{border:double .95cqw var(--st-accent);background:#241811ed;text-align:center}
+[data-theme=vhs] .stBanner{background:repeating-linear-gradient(#050f19f2 0 2px,#111828f0 2px 4px);text-shadow:.2cqw 0 #f2528c,-.2cqw 0 #237ddd}
+[data-theme=tv90] .stBanner{background:#161859ed;transform:skew(-6deg);box-shadow:1cqw 1cqw var(--st-accent)}
+[data-theme=satellite] .stBanner{border:0;border-top:.65cqw solid var(--st-accent);background:linear-gradient(#164671ed,#081d37f5)}
+[data-theme=modern] .stBanner{border-radius:1.8cqw}
+.stIdle{inset:0;display:grid;place-content:center;justify-items:center;gap:2cqw;font-size:3.5cqw;background:radial-gradient(ellipse at center,#1d354a,#040b15 78%)}
+.stIdle bdi{font-size:4.6cqw;font-weight:750;line-height:1.14;max-width:88cqw;text-align:center;background:#060b12ef;border-block:.42cqw solid var(--st-accent);padding:1.8cqw 3cqw}
+.stIdle span{letter-spacing:.1em}
+[data-scene=pattern] .stIdle{background:linear-gradient(90deg,#ddd 14.28%,#dfd432 14.28% 28.57%,#25c6c6 28.57% 42.86%,#1fc532 42.86% 57.14%,#c929c7 57.14% 71.43%,#c62324 71.43% 85.71%,#2430c6 85.71%) top/100% 78% no-repeat,linear-gradient(90deg,#131313 25%,#eee 25% 40%,#333 40% 55%,#111 55% 75%,#222 75%)}
+[data-scene=pattern] .stIdle span{display:none}
+.stTransition{inset:0;pointer-events:none;opacity:0}
+@media (prefers-reduced-motion:no-preference){
+ .stMotion .sampleMark{animation:stPulse 2.6s ease-in-out infinite}
+ [data-effect=wipe] .stTransition{background:linear-gradient(105deg,transparent 15%,#081624 46%,var(--st-accent) 51%,transparent 52%);animation:stWipe .85s ease-out}
+ [data-effect=tuning] .stTransition{background:repeating-linear-gradient(0deg,#020c1f 0 2cqw,var(--st-accent) 2cqw 2.5cqw,#07131e 2.5cqw 4cqw);animation:stTuning .95s steps(14)}
+}
+@keyframes stPulse{50%{opacity:calc(var(--alpha) * .6);transform:scale(1.05)}}
+@keyframes stWipe{from{opacity:1;transform:translateX(-100%)}to{opacity:1;transform:translateX(100%)}}
+@keyframes stTuning{from{opacity:.9;background-position:0 23cqw}to{opacity:0;background-position:0 -20cqw}}
 
 /* Indexed media: breadcrumbs remain usable with a collapsed outline. */
 .ixLayout,.ixMain,.ixList,.ixCards{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:.65rem}

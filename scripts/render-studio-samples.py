@@ -5,6 +5,7 @@ python scripts/render-studio-samples.py [directory containing DejaVu*.ttf]
 Only rendered pixels, not system fonts or private frames, are distributed.
 """
 import base64
+from dataclasses import replace
 import io
 import json
 from pathlib import Path
@@ -17,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from nostalgiabox import tv_art, tv_fonts
 from nostalgiabox.tv_i18n import LANGUAGES, tr
-from nostalgiabox.tv_osd import Page, Item
+from nostalgiabox.tv_osd import Page, Item, text_sheets
 
 
 def encoded(image):
@@ -61,6 +62,45 @@ DEMO = {
 }
 
 
+# Keep the sample summary distinct from both the channel and the programme title.
+SUMMARIES = {
+    'fr': 'À l’aube, le premier train quitte la vallée. Au-delà du col, les voyageurs découvrent la mer.',
+    'en': 'At dawn the first train leaves the valley. Beyond the pass, the passengers catch sight of the sea.',
+    'de': 'Im Morgengrauen verlässt der erste Zug das Tal. Hinter dem Pass sehen die Reisenden das Meer.',
+    'es': 'Al amanecer, el primer tren sale del valle. Al cruzar el puerto, los viajeros divisan el mar.',
+    'it': 'All’alba il primo treno lascia la valle. Oltre il valico, i viaggiatori scorgono il mare.',
+    'nl': 'Bij zonsopgang vertrekt de eerste trein uit het dal. Voorbij de bergpas zien de reizigers de zee.',
+    'pt': 'Ao amanhecer, o primeiro comboio sai do vale. Depois da serra, os passageiros avistam o mar.',
+}
+
+
+def preview(page):
+    return encoded(tv_art.render_page(page).resize((512, 288), Image.Resampling.LANCZOS))
+
+
+def page_examples(lang, tiles):
+    names, shows, _ = DEMO[lang]
+    items = tuple(Item(i+1, name, shows[i], None, i == 0, poster=tiles[i],
+                       following='' if i else shows[1], summary='' if i else SUMMARIES[lang],
+                       progress=None if i else 42) for i, name in enumerate(names))
+    for size in (4, 6):
+        visible = items[:size]
+        for summary in (0, 1):
+            cards = visible if summary else (replace(items[0], summary=''), *visible[1:])
+            page = Page('art_guide', tr('art_guide', lang), cards, 0, len(items), locale=lang, capacity=size)
+            yield f'art_guide_{size}_{summary}', preview(page)
+        for labels in ('channel', 'program'):
+            page = Page('mosaic', tr('mosaic', lang), visible, 0, len(items), locale=lang,
+                        capacity=size, labels=labels)
+            yield f'mosaic_{size}_{labels}', preview(page)
+    for large in (False, True):
+        sheets = text_sheets(items[0], '', lang, large=large)
+        for palette in ('classic', 'amber'):
+            page = Page('teletext', tr('teletext', lang), items[:1], 0, len(items), locale=lang,
+                        sheets=sheets, large=large, palette=palette)
+            yield f'teletext_{palette}_{int(large)}', preview(page)
+
+
 def notices(lang):
     shows = DEMO[lang][1]
     return {
@@ -81,8 +121,7 @@ def examples(lang, tiles):
                            progress=42 if not i and kind == 'art_guide' else None) for i in range(6))
         for browse in ([False] if episodes else [False, True]):
             page = Page(kind, title, items, 0, len(items), browse, locale=lang)
-            frame = tv_art.render_page(page).resize((512, 288), Image.Resampling.LANCZOS)
-            yield kind + ('_browse' if browse else ''), encoded(frame)
+            yield kind + ('_browse' if browse else ''), preview(page)
 
 
 def build(fonts):
@@ -93,6 +132,7 @@ def build(fonts):
         with TemporaryDirectory() as folder:
             tiles = [demo_tile(Path(folder), i) for i in range(6)]
             assets = {lang: dict(examples(lang, tiles)) for lang in LANGUAGES}
+            assets['pages'] = {lang: dict(page_examples(lang, tiles)) for lang in LANGUAGES}
     finally:
         tv_art._font = original
     assets['notices'] = {lang: notices(lang) for lang in LANGUAGES}

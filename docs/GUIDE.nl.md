@@ -33,7 +33,7 @@ De afbeeldingen in deze gids zijn geproduceerd met het HTTPS paneel en de TV men
 
 **Waar moet ik opnemen?** Kanalen, schema's en instellingen delen een concept. De lijst van gewijzigde pagina's blijft zichtbaar tijdens het bladeren. **Concept opslaan** past de set toe, **Concept opnieuw laden** geeft wijzigingen op al deze pagina's na bevestiging af. TV-opties hebben hun eigen knoppen, sleutels worden één voor één opgeslagen en zapping commando's zijn onmiddellijk. Er wordt geen onderhoud gestart bij het opnemen van het ontwerp.
 
-Om van taal te veranderen, gebruik je de infobalk selector voordat je verbinding maakt of, in Administratie, op **Live** of **Systeem → Toegang**. Om de sleutel te wijzigen, schakel je los.
+De taalkeuze blijft vóór het aanmelden en op elk tabblad bovenaan zichtbaar. Meld je af om de toegangssleutel te wijzigen.
 
 ### Taal van de tv-menu’s
 
@@ -156,7 +156,13 @@ De volgende opties zijn uitgeschakeld aan het begin. Activeer alleen degenen die
 - **Lokale kijkgeschiedenis en hervatten**: Zoek de afleveringen gestart in **Live → Verder kijken**. **Bibliotheek → Geschiedenis** presenteert de progressie, data en statistieken per serie en zender. Markeer een episode gezien of niet gezien, of wissen geschiedenis. Schakel tracking niet wissen reeds opgenomen gegevens.
 - **Kijktijd beperken**: Stel de minuten en de week en het weekend toegestane reeksen afzonderlijk, op de lokale tijd van de speler. Voorbeeld: `08:00-11:00,16:30-20:00`. Stel de reset en waarschuwing. Breken, sprongen en interludes niet verbruiken het budget. Na afloop, de speler zal stand-by, mogelijk aan het einde van de aflevering gestart. De resterende tijd is zichtbaar in **Live**. De 15 of 60 minuten vrijstellingen zijn tijdelijk en te annuleren in **Uitzendinstellingen**.
 
-## 06 · De 10 tv-opties inschakelen
+**Vormgeving per zender.** Kies Vintage 70, VHS 80, TV 90, Satelliet 2000, Modern of Aangepast. Het voorbeeld wijzigt de uitzending niet. Kies een lettertype en kleur of gebruik seizoenskleuren. Schakel het logo in om de PNG of naam te laten pulseren. De balk verschijnt bij het zappen en via Info. Als de duur bekend is, wordt het volgende programma in de laatste 30 seconden aangekondigd.
+
+Het openingsfilmpje uit `_breaks` duurt bij het inschakelen van de zender maximaal 15 seconden. De veegbeweging en het zoeken naar een frequentie zijn visuele effecten. Kies bij gebrek aan programma’s het testbeeld of het eindscherm met een tekst van maximaal 48 tekens. Schakel het thema uit voor de normale weergave.
+
+Kies na de scan een video- of audiobestand (WAV, MP3, FLAC, M4A, OGG) uit `_breaks` als opening. Audiobestanden worden niet automatisch tijdens pauzes afgespeeld.
+
+## 06 · De 12 tv-opties inschakelen
 
 Allen zijn **Uitgeschakeld bij het begin**. Controleer een functie om het effect op het doel te zien. **Getoond voorbeeld** kunt u de aangevinkte opties te vergelijken of terug te keren naar **Alleen testbeeld**. De programma's zijn fictief: de preview heeft geen controle over de tv en sluit de spraakdienst niet aan.
 
@@ -164,7 +170,9 @@ Allen zijn **Uitgeschakeld bij het begin**. Controleer een functie om het effect
 
 | Optie | Pagina aanpassen | Gebruik |
 | --- | --- | --- |
-| Geïllustreerde handleiding | Speler → TV-weergave | **Geïllustreerde handleiding** of `KEY_HOME`: mozaïek van kanalen. |
+| Geïllustreerde gids | Speler → TV-weergave | 4 of 6 zenders per pagina, met of zonder samenvatting van het gekozen programma. |
+| Mozaïek | Speler → TV-weergave | 4 of 6 lokale afbeeldingen per pagina met de zendernaam of programmatitel. Dit zijn geen gelijktijdige videostreams. |
+| Teletekst | Speler → TV-weergave | Klassiek of amberkleurig, met normale of grote tekst. Met ↑ ↓ kies je een zender, met ← → blader je door de samenvattingen van het huidige en volgende programma. |
 | Nu op tv | Speler → TV-weergave | **Nu** of `KEY_EPG`: programma van elk kanaal. |
 | Volgend programma tonen bij het zappen | Speler → TV-weergave | Automatische infobalk met huidige en volgende titel. |
 | Afleveringen kiezen op tv | Speler → TV-weergave | **Afleveringen** of `KEY_F2`: keuze in het puntige kanaal. |
@@ -179,7 +187,9 @@ Allen zijn **Uitgeschakeld bij het begin**. Controleer een functie om het effect
 
 ## 07 · De geïllustreerde tv-gids openen
 
-In **Live**, druk op **Geïllustreerde handleiding**, of gebruik de toegewezen sleutel op de afstandsbediening. Het menu verschijnt op de tv. Het mozaïek verschijnt direct als de illustraties klaar zijn. Als de eerste weergave groter is dan 350 ms of als de lading mislukt, blijft de gids in tekstmodus totdat het gesloten is om afwisselend tussen de twee presentaties te voorkomen. Sluit en heropenen van de gids om opnieuw te proberen het mozaïek. De knop **Nu** opent een ander beeld: de lijst van programma's per kanaal. De pijlen lopen door het mozaïek, **OK** opent het kanaal. Om de afleveringen zonder rits te bekijken, plaatst u op de tegel en drukt u op **Afleveringen**. Het menu sluit na ongeveer een minuut zonder interactie.
+Druk in **Live** op **Gids**, of gebruik de toegewezen sleutel op de afstandsbediening. Het menu verschijnt op de tv. Het mozaïek verschijnt direct als de illustraties klaar zijn. Als de eerste weergave groter is dan 350 ms of als de lading mislukt, blijft de gids in tekstmodus totdat het gesloten is om afwisselend tussen de twee presentaties te voorkomen. Sluit en heropenen van de gids om opnieuw te proberen het mozaïek. De knop **Nu** opent een ander beeld: de lijst van programma's per kanaal. De pijlen lopen door het mozaïek, **OK** opent het kanaal. Om de afleveringen zonder rits te bekijken, plaatst u op de tegel en drukt u op **Afleveringen**. Het menu sluit na ongeveer een minuut zonder interactie.
+
+Elke weergave heeft eigen instellingen en een voorbeeld, ook als ze uit staat. Na het toepassen doorloopt **Gids** (`KEY_HOME`) alleen de ingeschakelde weergaven in de volgorde hierboven en sluit daarna het menu.
 
 Het mozaïek past de grootte van miniaturen aan het aantal zenders: 2 × 2 voor vier, 3 × 2 voor zes. De teller geeft de pagina aan. De details onder de selectie en de voortgangsbalk gebruiken de informatie die beschikbaar is op de speler.
 

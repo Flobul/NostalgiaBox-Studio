@@ -9,9 +9,31 @@ from pathlib import Path
 from .actions import Action, InputEvent
 
 FLAGS = ('art_guide','live_guide','now_next','episode_browser','intermissions',
-         'crt_remote','bedtime','mixed_channels','auto_scan','google_home')
+         'crt_remote','bedtime','mixed_channels','auto_scan','google_home','mosaic','teletext')
+PAGE_DEFAULTS = dict(guide_size=6, guide_summary=True, mosaic_size=6,
+                     mosaic_labels='channel', teletext_palette='classic', teletext_large=False)
 TV_KEYS = ('guide','live_guide','browse','nav_up','nav_down','nav_left','nav_right',
            'back','crt','bedtime','enter')
+
+
+def upgrade(values):
+    """Migrate complete legacy flag sets only; never enable a previously hidden page."""
+    legacy = set(FLAGS) - {'mosaic', 'teletext'}
+    if type(values) is not dict or values.keys() not in (legacy, legacy | {'retro_pages'}):
+        return False
+    if not all(type(v) is bool for v in values.values()):
+        return False
+    active = values.pop('retro_pages', False) and values['art_guide']
+    values.update(mosaic=active, teletext=active)
+    return True
+
+
+def valid_pages(pages):
+    return (type(pages) is dict and pages.keys() == PAGE_DEFAULTS.keys()
+            and all(type(pages[k]) is type(v) for k, v in PAGE_DEFAULTS.items())
+            and pages['guide_size'] in (4, 6) and pages['mosaic_size'] in (4, 6)
+            and pages['mosaic_labels'] in ('channel', 'program')
+            and pages['teletext_palette'] in ('classic', 'amber'))
 
 
 def valid(values):
@@ -30,7 +52,11 @@ class Extensions:
         data=read_json(self.feature_file)
         self.features=dict.fromkeys(FLAGS,False)
         self.feature_rev=0
+        self.pages=PAGE_DEFAULTS.copy()
+        upgrade(data.get('values'))
         if valid(data.get('values')) and type(data.get('revision')) is int:
+            if valid_pages(data.get('pages')):
+                self.pages=data['pages']
             self.features=data['values']
             self.feature_rev=data['revision']
         self.remote=Bindings(self.folder,self.app.input.backends,self.app._clock)
@@ -46,19 +72,21 @@ class Extensions:
     def options_request(self,d):
         from .local_tv import atomic
         if d:
-            if (set(d)!={'values','revision'} or type(d['revision']) is not int
-                or not valid(d['values'])):
+            pages = d.get('pages', self.pages)
+            if (set(d) - {'pages'} != {'values','revision'} or type(d['revision']) is not int
+                or not valid(d['values']) or not valid_pages(pages)):
                 return 400,{}
             if d['revision']!=self.feature_rev:
                 return 409,{'error':'Options modifiées dans une autre session.'}
-            data={'revision':self.feature_rev+1,'values':dict(d['values'])}
+            data={'revision':self.feature_rev+1,'values':dict(d['values']), 'pages':dict(pages)}
             atomic(self.feature_file,json.dumps(data).encode())
             self.feature_rev+=1
             self.features=data['values']
+            self.pages=data['pages']
             self.voice.sync()
             self.tv.tick(self.app._clock())
         return 200,{'revision':self.feature_rev,'values':dict(self.features),
-                    'voice':self.voice.status(),'clips':len(self.break_clips)}
+                    'pages':dict(self.pages),'voice':self.voice.status(),'clips':len(self.break_clips)}
 
     def peek(self,ch):
         # Never consume a shuffle item, mutate the broadcast epoch or advance a cursor.

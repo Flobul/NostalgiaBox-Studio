@@ -33,7 +33,7 @@ Le immagini di questa guida sono state prodotte con il pannello HTTPS e il motor
 
 **Dove registrare?** Catene, orari e impostazioni condividono una bozza. L'elenco delle pagine modificate rimane visibile durante la navigazione. **Salva bozza** applica il set, **Ricarica bozza** abbandona le modifiche di tutte queste pagine dopo la conferma. Le opzioni TV hanno i propri pulsanti, le chiavi vengono salvate una per una e i comandi di zapping sono immediati. Non viene avviata alcuna operazione di manutenzione quando il progetto viene registrato.
 
-Per cambiare lingua, utilizzare il selettore della fascia prima di connettersi o, in Amministrazione, su **In diretta** o **Sistema → Accesso**. Per cambiare chiave, scollegare.
+Il selettore della lingua rimane visibile nella barra superiore prima di accedere e in tutte le schede. Per cambiare la chiave di accesso, disconnettersi.
 
 ### Lingua dei menu TV
 
@@ -156,7 +156,13 @@ Le seguenti opzioni sono disabilitate all'inizio. Attiva solo quelle che ti inte
 - **Cronologia di visione locale e ripresa**: Trova gli episodi iniziati nel **In diretta → Continua a guardare**. **Libreria → Cronologia** presenta la progressione, le date e le statistiche per serie e canale. Segna un episodio visto o non visto, o cancella la storia. Disabilita il tracciamento non cancella i dati già registrati.
 - **Limita il tempo di visione**: Impostare i minuti e la settimana e il fine settimana consentiti variano separatamente, all'ora locale del lettore. Esempio: `08:00-11:00,16:30-20:00`. Impostare il reset e l'avvertenza. Le pause, i salti e gli interludi non consumano il budget. Alla scadenza, il lettore sarà in standby, eventualmente alla fine dell'episodio iniziato. Il tempo rimanente è visibile nel **In diretta**. Le esenzioni 15 o 60 minuti sono temporanee e annullabili nel **Impostazioni di trasmissione**.
 
-## 06 · Abilitare le 10 opzioni TV
+**Identità del canale.** Scegli Vintage 70, VHS 80, TV 90, Satellite 2000, Moderno o Personalizzato. L’anteprima non modifica la trasmissione. Regola carattere e colore oppure usa i colori stagionali. Attiva il logo per animare il PNG o il nome. Il banner appare cambiando canale o premendo Info. Se la durata è nota, il programma successivo viene annunciato negli ultimi 30 secondi.
+
+Il video di apertura proviene da `_breaks` e dura fino a 15 secondi quando si seleziona il canale. Scorrimento e ricerca della frequenza sono effetti visivi. In assenza di programmi, scegli il monoscopio o la schermata di chiusura e scrivi fino a 48 caratteri. Disattiva il tema per ripristinare la vista abituale.
+
+Dopo la scansione, scegli un video o un file audio (WAV, MP3, FLAC, M4A, OGG) da `_breaks` per la sigla. I file audio sono esclusi dagli intermezzi automatici.
+
+## 06 · Abilitare le 12 opzioni TV
 
 Tutti sono **Disattivato all'inizio**. Controllare una funzione per vedere il suo effetto sul bersaglio. **Anteprima** consente di confrontare le opzioni controllate o tornare a **Solo monoscopio**. I programmi sono fittizi: l'anteprima non controlla la TV e non collega il servizio vocale.
 
@@ -164,7 +170,9 @@ Tutti sono **Disattivato all'inizio**. Controllare una funzione per vedere il su
 
 | Opzione | Pagina di regolazione | Utilizzazione |
 | --- | --- | --- |
-| Guida illustrata | Giocatore → Vista TV | **Guida illustrata** o `KEY_HOME`: mosaico di canali. |
+| Guida illustrata | Lettore → Vista TV | 4 o 6 canali per pagina, con o senza la trama del programma selezionato. |
+| Mosaico | Lettore → Vista TV | 4 o 6 miniature locali per pagina con il nome del canale o il titolo del programma. Non sono flussi video simultanei. |
+| Televideo | Lettore → Vista TV | Colori classici o ambra, testo normale o grande. ↑ ↓ per scorrere i canali, ← → per sfogliare le descrizioni del programma attuale e del successivo. |
 | In onda | Giocatore → Vista TV | **Ora** o `KEY_EPG`: programma di ogni canale. |
 | Programma successivo al cambio di canale | Giocatore → Vista TV | Fascia automatica con titolo attuale e successivo. |
 | Selettore episodi sulla TV | Giocatore → Vista TV | **Episodi** o `KEY_F2`: scelta nel canale appuntito. |
@@ -179,7 +187,9 @@ Tutti sono **Disattivato all'inizio**. Controllare una funzione per vedere il su
 
 ## 07 · Mostrare la guida TV illustrata
 
-In **In diretta**, premere **Guida illustrata**, o utilizzare la chiave assegnata sul telecomando. Il menu appare in TV. Il mosaico appare direttamente se le illustrazioni sono pronte. Se il primo rendering supera i 350 ms o se il carico non riesce, la guida rimane in modalità testo fino a quando non è chiusa per evitare l'alternanza tra le due presentazioni. Chiudere e riaprire la guida per riprovare il mosaico. Il pulsante **Ora** apre un'altra vista: l'elenco dei programmi per canale. Le frecce attraversano il mosaico, **OK** apre il canale. Per visualizzare i suoi episodi senza zapper, posizionare sulla sua piastrella e quindi premere **Episodi**. Il menu si chiude dopo circa un minuto senza interazione.
+In **In diretta**, premere **Guida**, o utilizzare la chiave assegnata sul telecomando. Il menu appare in TV. Il mosaico appare direttamente se le illustrazioni sono pronte. Se il primo rendering supera i 350 ms o se il carico non riesce, la guida rimane in modalità testo fino a quando non è chiusa per evitare l'alternanza tra le due presentazioni. Chiudere e riaprire la guida per riprovare il mosaico. Il pulsante **Ora** apre un'altra vista: l'elenco dei programmi per canale. Le frecce attraversano il mosaico, **OK** apre il canale. Per visualizzare i suoi episodi senza zapper, posizionare sulla sua piastrella e quindi premere **Episodi**. Il menu si chiude dopo circa un minuto senza interazione.
+
+Ogni vista si configura separatamente e si può provare in anteprima anche se disattivata. Dopo aver applicato le modifiche, **Guida** (`KEY_HOME`) mostra solo le viste attive nell’ordine indicato, poi chiude il menu.
 
 Il mosaico adatta le dimensioni delle miniature al numero di canali: 2 × 2 per quattro, 3 × 2 per sei. Il contatore indica la pagina. Dettagli sotto la selezione e la barra di avanzamento utilizzano le informazioni disponibili sul lettore.
 

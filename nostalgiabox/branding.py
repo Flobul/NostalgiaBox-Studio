@@ -3,7 +3,9 @@ import base64
 import hashlib
 import io
 import random
-from .overlay import _escape
+from .identity import palette
+from .tv_osd import clean
+from datetime import datetime
 from .local_tv import atomic
 
 
@@ -14,6 +16,8 @@ def token(path):
 class Branding:
     def index_clips(self):
         self.clips = {token(p):p for p in self.local.break_clips}
+        self.sounds = {token(p):p for p in getattr(self.s.index, 'sounds', ())}
+        self.openings = {**self.clips, **self.sounds}
         self.folders = {token(p.parent):p.parent for p in self.clips.values()}
 
     def break_plan(self,ch):
@@ -95,6 +99,7 @@ class Branding:
             except (ValueError,RuntimeError,OSError):
                 pass
             self.bitmap=None
+        self._logo = None
 
     def draw_badge(self):
         a=self.a
@@ -103,24 +108,50 @@ class Branding:
         if a.standby or not r['badge'] or self.local.tv.in_break or a._switch_deadline is not None or not a._playing_path:
             self.clear_badge()
             return
-        if self.badge==ch.number:
-            return
-        self.clear_badge()
-        self.badge=ch.number
+        styled = r['theme'] != 'off'
+        pulse = int(a._clock() * 2) % 4 if styled and r['motion'] else 0
+        if self.badge == ch.number:
+            if self._pulse == pulse:
+                return
+        else:
+            self.clear_badge()
+            self.badge = ch.number
+            self._logo = self._read_logo(ch.number)
+        self._pulse = pulse
         top,left=r['corner'][0]=='t',r['corner'][1]=='l'
-        opacity=r['opacity']/100
-        path=self.logo_file(ch.number)
+        opacity = r['opacity']/100 * (1, .84, .66, .84)[pulse]
+        if self._logo is not None:
+            try:
+                video = a.player._mpv
+                im = self._logo.copy()
+                im.putalpha(im.getchannel('A').point(lambda x: round(x*opacity)))
+                pos = (32 if left else (video.osd_width or 1280)-im.width-32,
+                       32 if top else (video.osd_height or 720)-im.height-32)
+                if self.bitmap is None:
+                    self.bitmap = video.create_image_overlay(im, pos=pos)
+                else:
+                    self.bitmap.update(im, pos=pos)
+                return
+            except (AttributeError, OSError, RuntimeError, ValueError, TypeError):
+                self.clear_badge()
+                self.badge = ch.number
+        align = (7 if top else 1)+(0 if left else 2)
+        text = r'{\an%d\pos(%d,%d)\fs26\bord2\alpha&H%02X&}' % (
+            align, 36 if left else 1244, 32 if top else 688, round(255*(1-opacity)))
+        if styled:
+            accent, font, _ = palette(r, datetime.now().month)
+            text += rf'{{\fn{font}\1c&H{accent}&}}'
+        name = clean(ch.name[:30]).translate(str.maketrans({'{':'(', '}':')', '\\':'/'}))
+        a.player.set_overlay(82, text+name, 1280, 720)
+
+    def _read_logo(self, number):
+        path = self.logo_file(number)
         if path.is_file():
             try:
                 from PIL import Image
-                video=a.player._mpv
-                with Image.open(path) as im:
-                    im.putalpha(im.getchannel('A').point(lambda x:round(x*opacity)))
-                    self.bitmap=video.create_image_overlay(im,pos=(32 if left else (video.osd_width or 1280)-im.width-32,
-                                                                  32 if top else (video.osd_height or 720)-im.height-32))
-                return
-            except (ImportError,AttributeError,OSError,RuntimeError,ValueError,TypeError):
+                with Image.open(path, formats=['PNG']) as im:
+                    if im.width <= 180 and im.height <= 100:
+                        return im.convert('RGBA')
+            except (ImportError, OSError, ValueError):
                 pass
-        align=(7 if top else 1)+(0 if left else 2)
-        text=r'{\an%d\pos(%d,%d)\fs26\bord2\alpha&H%02X&}'%(align,36 if left else 1244,32 if top else 688,round(255*(1-opacity)))
-        a.player.set_overlay(82,text+_escape(ch.name[:30]),1280,720)
+        return None

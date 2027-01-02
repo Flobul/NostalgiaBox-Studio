@@ -93,7 +93,13 @@ def test_studio_catalog_covers_controls_and_server_validation():
     files = ('template.html', 'controls.js', 'navigation.js', 'station.js', 'locale.js', 'admin.js', 'nettools.js')
     source = '\n'.join((web / f).read_text(encoding='utf-8') for f in files)
     settings = re.findall(r"^  (\w+):'([^']+)'", source.split('const settingNames=')[0], re.M)
-    assert len(set(k for k, label in settings)) == len(settings) == 56
+    assert len(dict(settings)) == len(settings) == 64
+    assert {k for k, _ in settings if k.startswith('page_')} == {
+        'page_guide_size', 'page_guide_summary', 'page_mosaic_size', 'page_mosaic_labels',
+        'page_teletext_palette', 'page_teletext_large',
+    }
+    assert 'retro_pages' not in dict(settings)
+    assert {'art_guide', 'mosaic', 'teletext'} <= dict(settings).keys()
     expected = {label for k, label in settings}
     expected.update(re.findall(r"\bt\('([^'\n]*)'", source))
     expected.update(re.findall(r'data-i18n>([^<>]+)<', source))

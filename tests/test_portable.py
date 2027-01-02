@@ -53,6 +53,7 @@ def configured(root, monkeypatch):
     values = dict(station.v, channels={'2': rule}, controls=True, delay=130, budget=True, history=True)
     assert local.request('station', dict(op='save', values=values, revision=0))[0] == 200
     assert local.request('features', dict(values=dict(local.features, art_guide=True, mixed_channels=True),
+                                          pages=dict(local.pages, mosaic_size=4, teletext_large=True),
                                           revision=0))[0] == 200
     assert local.request('ir', dict(op='replace', revision=0, keys={'KEY_F4': 'guide'}, pairing_hold='info'))[0] == 200
     return local
@@ -66,10 +67,11 @@ def test_export_only_portable_preferences(tmp_path, monkeypatch):
     raw = export(local)
     assert str(tmp_path) not in raw and 'PRIVATE' not in raw
     doc = json.loads(raw)
-    assert set(doc) == {'format', 'channels', 'schedule', 'options', 'features', 'station', 'ir', 'logos'}
+    assert set(doc) == {'format', 'channels', 'schedule', 'options', 'features', 'station', 'ir', 'logos', 'pages'}
     assert doc['format'] == 'nbx-studio-1'
     assert doc['options'] == {k:v for k,v in local.studio.options.items() if k != 'audio_device'}
     assert doc['features'] == local.features
+    assert doc['pages'] == local.pages and doc['pages']['mosaic_size'] == 4
     assert doc['ir'] == {'keys': {'KEY_F4': 'guide'}, 'pairing_hold': 'info'}
     assert doc['station']['channels']['2']['intro'] == '_breaks/Pub/intro.mp4'
     assert 'revision' not in raw
@@ -196,6 +198,7 @@ def test_invalid_or_machine_specific_files_are_rejected_before_writes(tmp_path, 
         (('station', 'channels', '2', 'intro'), '../../secret'), (('station', 'delay'), 9000),
         (('station', 'channels', '4'), {}), (('station', 'channels', '88'), CHANNEL),
         (('features', 'google_home'), 1), (('features', 'secret'), False),
+        (('pages', 'guide_size'), 5), (('pages', 'teletext_palette'), 'blue'),
         (('ir', 'keys', 'KEY_POWER'), 'enter'), (('ir', 'keys', 'KEY_F2'), 'quit'),
         (('ir', 'pairing_hold'), 'power'), (('ir', 'keys'), {'KEY_'+str(i): 'guide' for i in range(181)}),
     ]:

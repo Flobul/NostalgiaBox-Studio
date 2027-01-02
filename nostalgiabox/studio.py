@@ -27,6 +27,7 @@ class Catalogue(dict):
         super().__init__()
         self.directories=[]
         self.clips=[]
+        self.sounds=[]
         self.signature={}
         self.identities={}
         self.roots = {}
@@ -45,6 +46,7 @@ class Catalogue(dict):
             self.identities.update((p, previous.identities[p]) for p in files.values() if p in previous.identities)
         if None in self.offline:
             self.clips = getattr(previous, 'clips', [])
+            self.sounds = getattr(previous, 'sounds', [])
 
 
 def media_path(index, root, name):
@@ -147,11 +149,17 @@ def _scan(root, alias=None):
             child = Path(entry.path)
             if entry.is_dir(follow_symlinks=False):
                 yield from visit(child, depth + 1)
-            elif child.suffix.lower() in DEFAULT_VIDEO_EXTENSIONS and entry.is_file(
-                follow_symlinks=False
-            ):
+            elif entry.is_file(follow_symlinks=False):
+                ext = child.suffix.lower()
+                sound = not alias and rel.parts[0] == '_breaks' and ext in {'.wav', '.mp3', '.flac', '.m4a', '.ogg'}
+                if not sound and ext not in DEFAULT_VIDEO_EXTENSIONS:
+                    continue
                 info=entry.stat(follow_symlinks=False)
                 folders.signature[child]=(info.st_size,info.st_mtime_ns,info.st_ino)
+                if sound:
+                    # Keep audio out of the rotation and automatic video breaks.
+                    folders.sounds.append(child)
+                    continue
                 folders.identities[child]=(info.st_ino,info.st_size,info.st_mtime_ns)
                 yield child
 

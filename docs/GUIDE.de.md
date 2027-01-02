@@ -33,7 +33,7 @@ Die Bilder in diesem Handbuch wurden mit dem HTTPS-Panel und der TV-Menü-Render
 
 **Wo soll ich aufzeichnen?** Kanäle, Zeitpläne und Einstellungen teilen sich einen Entwurf. Die Liste der geänderten Seiten bleibt während des Browsens sichtbar. **Entwurf speichern** wendet das Set an, **Entwurf neu laden** lässt Änderungen auf all diesen Seiten nach der Bestätigung auf. TV-Optionen haben ihre eigenen Tasten, Tasten werden einzeln gespeichert und Zapping-Befehle sind sofort. Es wird kein Wartungsvorgang gestartet, wenn der Entwurf aufgezeichnet wird.
 
-Um die Sprache zu ändern, verwenden Sie den Headband-Selektor vor dem Anschließen oder in der Verwaltung unter **Live** oder **System → Zugriff**. Um den Schlüssel zu ändern, trennen Sie.
+Die Sprachauswahl bleibt vor der Anmeldung und auf allen Registerkarten in der Kopfzeile sichtbar. Um den Zugangsschlüssel zu wechseln, melden Sie sich ab.
 
 ### Sprache der TV-Menüs
 
@@ -156,7 +156,13 @@ Die folgenden Optionen sind zu Beginn deaktiviert. Aktivieren Sie nur diejenigen
 - **Lokaler Wiedergabeverlauf und Fortsetzen**: Finde die Episoden, die im **Live → Weiterschauen** begonnen wurden. **Mediathek → Verlauf** stellt den Fortschritt, Daten und Statistiken nach Serie und Sender dar. Markieren Sie eine gesehene oder nicht gesehene Episode oder löschen Sie die Geschichte. Das Deaktivieren des Trackings löscht keine bereits aufgezeichneten Daten.
 - **Wiedergabezeit begrenzen**: Legen Sie die Minuten und die zulässigen Wochen- und Wochenendbereiche separat zur lokalen Zeit des Spielers fest. Beispiel: `08:00-11:00,16:30-20:00`. Setzen Sie den Reset und die Warnung ein. Pausen, Sprünge und Zwischenspiele verbrauchen das Budget nicht. Nach Ablauf der Laufzeit befindet sich der Spieler in Bereitschaft, möglicherweise am Ende der begonnenen Episode. Die verbleibende Zeit ist in **Live** sichtbar. Die 15- oder 60-Minuten-Ausnahmen sind vorübergehend und stornierbar in **Sendeeinstellungen**.
 
-## 06 · Aktivieren Sie die 10 TV Optionen
+**Senderdesign.** Wählen Sie Vintage 70, VHS 80, TV 90, Satellit 2000, Modern oder Benutzerdefiniert. Die Vorschau ändert die Wiedergabe nicht. Stellen Sie Schrift und Farbe ein oder wählen Sie saisonale Farben. Aktivieren Sie das Logo, um das PNG oder den Sendernamen pulsieren zu lassen. Beim Umschalten und mit Info erscheint das Programmband. Bei bekannter Dauer wird die nächste Sendung in den letzten 30 Sekunden angekündigt.
+
+Der Startclip aus `_breaks` läuft beim Einschalten des Senders höchstens 15 Sekunden. Wischen und Sendersuche sind optische Effekte. Ohne Programm können Sie ein Testbild oder den Sendeschluss mit bis zu 48 Zeichen anzeigen. Deaktivieren Sie das Design für die normale Ansicht.
+
+Wählen Sie nach dem Scan ein Video oder eine Audiodatei (WAV, MP3, FLAC, M4A, OGG) aus `_breaks` als Startclip. Audiodateien werden nicht in automatischen Pausen abgespielt.
+
+## 06 · Die 12 TV-Optionen aktivieren
 
 Alle sind **Deaktiviert beim Start**. Überprüfen Sie eine Funktion, um ihre Wirkung auf das Ziel zu sehen. **Angezeigtes Beispiel** ermöglicht es Ihnen, die überprüften Optionen zu vergleichen oder zu **Nur Testbild** zurückzukehren. Die Programme sind fiktiv: Die Vorschau steuert nicht den Fernseher und verbindet den Sprachdienst nicht.
 
@@ -164,7 +170,9 @@ Alle sind **Deaktiviert beim Start**. Überprüfen Sie eine Funktion, um ihre Wi
 
 | Option | Anpassungsseite | Nutzung |
 | --- | --- | --- |
-| Illustrierte Anleitung | Player: TV-Ansicht | **Illustrierte Anleitung** oder `KEY_HOME`: Mosaik von Kanälen. |
+| Bebilderter TV-Guide | Player: TV-Ansicht | 4 oder 6 Sender pro Seite, mit oder ohne Beschreibung der ausgewählten Sendung. |
+| Mosaik | Player: TV-Ansicht | 4 oder 6 lokale Vorschaubilder pro Seite mit Sendername oder Sendungstitel. Keine parallelen Videostreams. |
+| Videotext | Player: TV-Ansicht | Klassische Farben oder Bernstein, normale oder große Schrift. ↑ ↓ wählen den Sender, ← → blättern durch die Beschreibungen der aktuellen und nächsten Sendung. |
 | Läuft gerade | Player: TV-Ansicht | **Jetzt** oder `KEY_EPG`: Programm jedes Kanals. |
 | Nächste Sendung beim Umschalten anzeigen | Player: TV-Ansicht | Automatisches Stirnband mit aktuellem und nächstem Titel. |
 | Folgenauswahl am Fernseher | Player: TV-Ansicht | **Folgen** oder `KEY_F2`: Auswahl im spitzen Kanal. |
@@ -179,7 +187,9 @@ Alle sind **Deaktiviert beim Start**. Überprüfen Sie eine Funktion, um ihre Wi
 
 ## 07 · Den bebilderten Programmführer anzeigen
 
-In **Live**, drücken Sie **Illustrierte Anleitung**, oder verwenden Sie die zugewiesene Taste auf der Fernbedienung. Das Menü erscheint auf dem Fernseher. Das Mosaik erscheint direkt, wenn die Abbildungen fertig sind. Wenn die erste Wiedergabe 350 ms überschreitet oder wenn die Ladung ausfällt, bleibt die Anleitung im Textmodus, bis sie geschlossen ist, um zu vermeiden, dass zwischen den beiden Präsentationen gewechselt wird. Schließen und wieder öffnen Sie die Anleitung, um das Mosaik zu vermeiden. Die Taste **Jetzt** öffnet eine andere Ansicht: die Liste der Programme nach Kanal. Die Pfeile durch das Mosaik laufen, **OK** öffnet den Kanal. Um seine Episoden ohne Zapper anzuzeigen, legen Sie auf seine Kachel und drücken Sie dann **Folgen**. Das Menü schließt sich nach etwa einer Minute ohne Interaktion.
+Drücken Sie unter **Live** auf **Programmübersicht**, oder verwenden Sie die zugewiesene Taste auf der Fernbedienung. Das Menü erscheint auf dem Fernseher. Das Mosaik erscheint direkt, wenn die Abbildungen fertig sind. Wenn die erste Wiedergabe 350 ms überschreitet oder wenn die Ladung ausfällt, bleibt die Anleitung im Textmodus, bis sie geschlossen ist, um zu vermeiden, dass zwischen den beiden Präsentationen gewechselt wird. Schließen und wieder öffnen Sie die Anleitung, um das Mosaik zu vermeiden. Die Taste **Jetzt** öffnet eine andere Ansicht: die Liste der Programme nach Kanal. Die Pfeile durch das Mosaik laufen, **OK** öffnet den Kanal. Um seine Episoden ohne Zapper anzuzeigen, legen Sie auf seine Kachel und drücken Sie dann **Folgen**. Das Menü schließt sich nach etwa einer Minute ohne Interaktion.
+
+Jede Ansicht lässt sich unabhängig einstellen und auch ausgeschaltet in der Vorschau testen. Nach dem Übernehmen zeigt **Guide** (`KEY_HOME`) nur die aktivierten Ansichten in der obigen Reihenfolge und schließt anschließend das Menü.
 
 Das Mosaik passt die Größe der Miniaturansichten an die Anzahl der Sendern an: 2 × 2 für vier, 3 × 2 für sechs. Der Zähler zeigt die Seite an. Details unter der Auswahl und der Fortschrittsleiste verwenden die verfügbaren Informationen über den Player.
 

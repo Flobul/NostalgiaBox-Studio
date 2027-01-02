@@ -31,6 +31,20 @@ MESSAGES = {
     "art_guide": _row(
         "Guide TV", "TV Guide", "TV-Programm", "Guía de TV", "Guida TV", "Tv-gids", "Guia de TV",
     ),
+    "mosaic": _row(
+        "Mosaïque", "Mosaic", "Mosaik", "Mosaico", "Mosaico", "Mozaïek", "Mosaico",
+    ),
+    "teletext": _row(
+        "Télétexte", "Teletext", "Videotext", "Teletexto", "Televideo", "Teletekst", "Teletexto",
+    ),
+    "text_keys": _row(
+        "Haut / bas : chaîne", "Up / down: channel", "Auf / ab: Sender", "Arriba / abajo: canal",
+        "Su / giù: canale", "Omhoog / omlaag: zender", "Cima / baixo: canal",
+    ),
+    "no_summary": _row(
+        "Résumé indisponible", "No summary available", "Keine Beschreibung", "Sin resumen",
+        "Riassunto non disponibile", "Geen samenvatting", "Sem resumo",
+    ),
     "live_guide": _row(
         "À l’antenne", "On air", "Jetzt im TV", "En emisión", "In onda", "Nu op tv", "No ar",
     ),

@@ -22,7 +22,8 @@ def test_options_are_strict_durable_and_inert_by_default(tmp_path,monkeypatch):
     a,p,c=setup_studio(tmp_path,monkeypatch)
     send(a,Action.POWER)
     code,data=a.local.request('features',{})
-    assert code==200 and len(data['values'])==10 and not any(data['values'].values())
+    assert code==200 and len(data['values'])==12 and not any(data['values'].values())
+    assert {'art_guide', 'mosaic', 'teletext'} <= data['values'].keys()
     for invalid in ({'foo':True},{'crt_remote':'0'},{'google_home':1}):
         assert setflags(a,**invalid)[0]==400
     assert setflags(a,art_guide=True,auto_scan=True)[0]==200
@@ -35,6 +36,31 @@ def test_options_are_strict_durable_and_inert_by_default(tmp_path,monkeypatch):
     assert b.local.features['auto_scan'] and b.local.features['art_guide']
     assert b.local.request('tv',{'action':'quit'})[0]==400
     assert b.local.request('command',{'action':'guide'})[0]==400
+    b.shutdown()
+
+
+def test_page_settings_are_independent_strict_and_persistent(tmp_path, monkeypatch):
+    a, _, _ = setup_studio(tmp_path, monkeypatch)
+    request = a.local.request
+    data = request('features', {})[1]
+    assert data['pages'] == dict(guide_size=6, guide_summary=True, mosaic_size=6,
+                                 mosaic_labels='channel', teletext_palette='classic', teletext_large=False)
+    flags = dict(data['values'], teletext=True)
+    pages = dict(guide_size=4, guide_summary=False, mosaic_size=6,
+                 mosaic_labels='program', teletext_palette='amber', teletext_large=True)
+    for wrong in [None, {}, dict(pages, guide_size=True), dict(pages, mosaic_size=4.0),
+                  dict(pages, teletext_large=1), dict(pages, guide_summary=0),
+                  dict(pages, mosaic_labels=[]), dict(pages, teletext_palette='custom'),
+                  dict(pages, extra=False)]:
+        assert request('features', dict(revision=0, values=flags, pages=wrong))[0] == 400
+    body = dict(revision=0, values=flags, pages=pages)
+    assert request('features', body)[0] == 200
+    assert request('features', body)[0] == 409
+    assert setflags(a, mosaic=True)[0] == 200  # A flags-only update must not reset styles.
+    a.shutdown()
+    b, _, _ = setup_studio(tmp_path, monkeypatch)
+    saved = b.local.request('features', {})[1]
+    assert saved['pages'] == pages and saved['values'] == dict(flags, mosaic=True)
     b.shutdown()
 
 

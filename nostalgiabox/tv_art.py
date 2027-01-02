@@ -10,7 +10,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from .tv_i18n import tr
-from .tv_osd import HEIGHT, WIDTH, Item, Page, clean
+from .tv_osd import HEIGHT, WIDTH, Item, Page, clean, draw_teletext
 
 _INK = "#0C1628"
 _CARD = "#1B304B"
@@ -170,6 +170,24 @@ def _card(image, draw, item: Item, bounds, focus, root, locale):
     _label(draw, x + 16, y + 206, item.detail, 22, "#373323" if focus else _DIM, width - 32)
 
 
+def _monitor(image, draw, item, bounds, focus, page):
+    x, y, width = bounds
+    edge = _MINT if focus else "#36577B"
+    draw.rectangle((x, y, x + width - 1, y + 225), _INK, edge, 5 if focus else 2)
+    # Only the Studio image cache, never a probe of a channel folder or video.
+    size = (width - 12, 176)
+    tile = _picture(item, None, size)
+    if tile is None:
+        tile = _dial(item.number, (size[0], 144))
+    image.alpha_composite(tile, (x + 6, y + 6 + (size[1] - tile.height) // 2))
+    draw.rectangle((x + 6, y + 6, x + 84, y + 47), edge)
+    _label(draw, x + 19, y + 25, f"{item.number:02d}", 40, _INK if focus else _PAPER, 60, True)
+    if item.live:
+        _live(draw, x + width - 141, y + 15, page.locale)
+    draw.rectangle((x + 6, y + 182, x + width - 7, y + 219), edge if focus else _CARD)
+    _label(draw, x + 16, y + 200, page.card_labels(item)[0], 24, _INK if focus else _PAPER, width - 32)
+
+
 def _row(draw, item: Item, i, focus, episodes, locale):
     top = 125 + i * 81
     center = top + 35
@@ -186,14 +204,33 @@ def _row(draw, item: Item, i, focus, episodes, locale):
         _live(draw, 1072, center - 16, locale)
 
 
+def _teletext(draw, page):
+    def rgb(bgr):
+        return tuple(reversed(bytes.fromhex(bgr)))
+
+    def box(x, y, w, h, color):
+        draw.rectangle((x, y, x + w - 1, y + h - 1), rgb(color))
+
+    def text(x, y, size, value, limit, color):
+        # VT323 fits the same character cells as the ASS monospace fallback.
+        height = round(size * 1.35)
+        width = min(WIDTH - 64 - x, round(size * .61 * limit))
+        _label(draw, x, y + size // 2, value, height, rgb(color), width, True)
+
+    draw_teletext(page, box, text)
+
+
 def render_page(page: Page, root: Path | None = None):
     """Return the same 1280×720 RGBA frame used by mpv, also usable on a Mac."""
     try:
-        root = root.resolve() if root else None
+        root = root.resolve() if root and page.kind == "art_guide" else None
     except (RuntimeError, OSError):
         root = None
     image = Image.new("RGBA", (WIDTH, HEIGHT), _INK)
     d = ImageDraw.Draw(image)
+    if page.sheets:
+        _teletext(d, page)
+        return image
     for y in range(0, HEIGHT, 5):
         d.line((0, y, WIDTH, y), "#101D32")
     for i, color in enumerate((_GOLD, _MINT, "#80AEFF", "#FF8080")):
@@ -209,14 +246,16 @@ def render_page(page: Page, root: Path | None = None):
     for x, width, active in page.page_marks():
         d.rounded_rectangle((x, 63, x + width - 1, 70), 4, _MINT if active else "#314862")
     for i, item in enumerate(page.items):
-        if page.kind == "art_guide":
+        if page.kind == "mosaic":
+            _monitor(image, d, item, page.card(i), item is page.selected, page)
+        elif page.kind == "art_guide":
             _card(image, d, item, page.card(i), item is page.selected, root, page.locale)
         else:
             _row(d, item, i, item is page.selected, page.kind == "episode_browser", page.locale)
     if not page.items:
         _label(d, 410, 348, tr("no_episodes", page.locale), 43, _PAPER, 600)
     selected = page.selected
-    if page.kind == "art_guide" and selected:
+    if page.kind in ("art_guide", "mosaic") and selected:
         _label(d, 65, 605, page.caption, 24, _GOLD, 1050 if selected.progress is not None else 1146)
         if selected.progress is not None:
             _label(d, 1130, 605, f"{selected.progress}%", 24, _MINT, 86)

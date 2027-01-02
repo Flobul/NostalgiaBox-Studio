@@ -398,6 +398,12 @@ class TVApp:
             self._show_no_signal(channel)
             return
 
+        if self.local and self.local.station and self.local.tv.opening(request):
+            self._switch_deadline = None
+            self._playing_path = None
+            self._stall.disarm()
+            self._apply_output_volume()
+            return
         if not show_static:
             # Not a channel change (first tune / waking from standby): play now.
             self._switch_deadline = None
@@ -586,7 +592,7 @@ class TVApp:
         channel = self.lineup.current
         self.overlay.show_channel_bug(channel.number, channel.name)
         if self.local:
-            self.local.tv.zap()
+            self.local.tv.zap(info=True)
 
     def _toggle_standby(self) -> None:
         if self.local:

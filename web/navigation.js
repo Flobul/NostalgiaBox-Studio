@@ -63,6 +63,14 @@ const settingsByPage={
   ui_glow:'Halo du texte',
   now_next:'À suivre au zapping',
   art_guide:'Guide illustré',
+  mosaic:'Mosaïque',
+  teletext:'Télétexte',
+  page_guide_size:'Chaînes par page du guide',
+  page_guide_summary:'Résumé de la sélection',
+  page_mosaic_size:'Vignettes par page',
+  page_mosaic_labels:'Titre des vignettes',
+  page_teletext_palette:'Couleurs du télétexte',
+  page_teletext_large:'Texte des résumés',
   live_guide:'En ce moment',
   episode_browser:'Choix d’épisode sur la TV',
   transition:'Effet de transition',
@@ -140,15 +148,14 @@ let studioAccess=false;
 function resetStudioAccess(){
  studioAccess=false;
  $('toolbar').hidden=$('navigation').hidden=$('logout').hidden=true;
- $('uiLocale').hidden=false;text('playerStatus',t('Accès local'));text('pendingSummary','');
+ text('playerStatus',t('Accès local'));text('pendingSummary','');
 }
 function syncNavigation(){
  const busy=locked||featureBusy||stBusy,group=selectedGroup();
  $('toolbar').hidden=!studioAccess;
  $('navigation').hidden=!studioAccess||view==='remote';
  $('jump').disabled=categorySelect.disabled=busy;
- // A language change never rebuilds an active edit, an IR listener or a maintenance form.
- $('uiLocale').hidden=!!state&&(!studioAccess||view!=='remote'&&view!=='access');
+ // Keep the selector visible, even while a pending operation locks it.
  $('uiLocale').disabled=busy||!!key&&!state||!!$('captureFrame')?.dataset.busy;
  categorySelect.value=group;
  for(const b of categories){
@@ -555,9 +562,20 @@ async function editMedia(ep,folder,apply){
 }
 // The catalog is already localized when this handler runs. Keep drafts and captured images.
 localeSelect.addEventListener('change',()=>{
- if(!state||!studioAccess)return;
- startExtensions();maintenanceStop?.localize();
- $('information').replaceChildren();text('commandError','');
+ if(!state)return;
+ if(!studioAccess){accept(state);return}
+ const example=$('featureExample')?.value;
+ startExtensions();
+ if(view==='updates')$('updatesShot').append($('shotPanel'));
+ // Redraw from the two drafts, never navigate or fetch saved settings over edits.
+ // Leave transient forms (IR learning, credentials, imports, etc.) mounted.
+ if(view!=='storage')maintenanceStop?.localize();
+ if(draft&&!loading&&['display','soundtrack','playback','sleep','analysis','image'].includes(view))drawEditor();
+ if(featureDraft&&!featureLoading&&$('featureFields'))drawFeatures(false,example);
+ $('information').replaceChildren();
+ if(view==='information')refresh();
+ if(view==='remote'||view==='policies'&&!stDirty)showStation(view);
+ text('commandError','');
  if($('jump').value)searchSettings();
  accept(state);
 });

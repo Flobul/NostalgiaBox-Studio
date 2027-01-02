@@ -404,13 +404,33 @@ def run(tmp):
                 assert picture() != original and app.local.features['now_next'] is False
                 page.uncheck('#feature_now_next')
                 assert picture() == original
+                # Every pair of settings has its own TV-rendered example, even while disabled.
+                variants = set()
+                for kind, first, second in [('art_guide', 'guide_size', 'guide_summary'),
+                                             ('mosaic', 'mosaic_size', 'mosaic_labels'),
+                                             ('teletext', 'teletext_palette', 'teletext_large')]:
+                    page.select_option('#featureExample', kind)
+                    ready_picture()
+                    for left_index in range(2):
+                        page.select_option('#page_'+first, index=left_index)
+                        for right_index in range(2):
+                            page.select_option('#page_'+second, index=right_index)
+                            frame = ready_picture()
+                            assert page.input_value('#featureExample') == kind
+                            assert frame != original and frame not in variants, (kind, left_index, right_index)
+                            variants.add(frame)
+                    assert not page.is_checked('#feature_'+kind)
+                for option, value in dict(guide_size='4', guide_summary='0', mosaic_size='6',
+                                       mosaic_labels='program', teletext_palette='amber', teletext_large='1').items():
+                    page.select_option('#page_'+option, value)
+                assert not any(app.local.features.values()) and app.local.pages['guide_size']==6
                 examples = set()
                 for dest in ['programmes','analysis','image','sleep','integrations','display']:
                     tab(dest);page.wait_for_selector('#featureFields')
-                    for box in page.locator('#featuresContent input').all():
+                    for box in page.locator('#featuresContent input[id^=feature_]').all():
                         box.check();examples.add(ready_picture())
                         if box.get_attribute('id')=='feature_google_home':box.uncheck()
-                assert len(examples)==10 and original not in examples
+                assert len(examples)==12 and original not in examples
                 assert not any(app.local.features.values()) and not page.locator('img.frame:visible').count()
                 tab('soundtrack');page.fill('#initial_volume','36')
                 tab('playback');page.fill('#cache_secs','18')
@@ -419,7 +439,10 @@ def run(tmp):
                 assert 'Son et sous-titres' in page.inner_text('#pendingSummary') and 'Affichage TV' in page.inner_text('#pendingSummary')
                 page.click('#saveFeatures');page.wait_for_selector('text=Options enregistrées.')
                 assert 'Affichage TV' in dialogs[-1] and 'Chaînes' in dialogs[-1]
-                assert sum(app.local.features.values())==9 and not app.local.features['google_home']
+                assert app.local.features['mosaic'] and app.local.features['teletext']
+                assert app.local.pages==dict(guide_size=4,guide_summary=False,mosaic_size=6,
+                                             mosaic_labels='program',teletext_palette='amber',teletext_large=True)
+                assert {k for k, enabled in app.local.features.items() if not enabled} == {'google_home'}
                 assert page.is_enabled('#save') and 'Options TV' not in page.inner_text('#pendingSummary')
                 page.select_option('#featureExample','art_guide');ready_picture();snapshot('guide-preview')
                 page.click('#showStill');snapshot('options');page.select_option('#featureExample','');assert picture()==original
@@ -428,6 +451,17 @@ def run(tmp):
                 page.wait_for_selector('#pendingSummary',state='hidden');assert page.is_disabled('#save')
                 tab('remote');page.click('#captureFrame');page.wait_for_selector('img.frame:visible');wait(180)
                 assert page.eval_on_selector('img.frame','i=>i.naturalWidth')>0;snapshot('zapper')
+                for kind in ('art_guide', 'mosaic', 'teletext', None):
+                    with page.expect_response('**/api/tv') as response:
+                        page.click('#tv_guide')
+                    assert response.value.status==200
+                    shown = app.local.tv.page
+                    assert getattr(shown, 'kind', None)==kind
+                    if shown:
+                        render_page(shown,media).save(shots/('tv-'+kind+'.png'))
+                    if kind=='art_guide':assert shown.capacity==4 and not shown.selected.summary
+                    if kind=='mosaic':assert shown.capacity==6 and shown.labels=='program'
+                    if kind=='teletext':assert shown.palette=='amber' and shown.large
                 for action,name in [('guide','mosaique'),('live_guide','direct'),('browse','episodes')]:
                     with page.expect_response('**/api/tv') as response:
                         page.click('#tv_'+action)
@@ -470,7 +504,7 @@ def run(tmp):
                 assert page.input_value('#irAction')=='info'
                 page.select_option('#irAction','guide');page.click('#irSave')
                 ir_row('KEY_F4').get_by_text('Rétablir').wait_for()
-                assert 'Studio' in ir_row('KEY_F4').inner_text() and 'Guide illustré' in ir_row('KEY_F4').inner_text()
+                assert 'Studio' in ir_row('KEY_F4').inner_text() and 'Guide' in ir_row('KEY_F4').inner_text()
                 assert ir_row('KEY_F4').count()==1
                 snapshot('telecommande')
                 ir_row('KEY_F4').get_by_text('Rétablir').click()
@@ -615,7 +649,7 @@ def run(tmp):
                         assert localized(lang,'Clé d’accès') in page.inner_text('body')
                         login()
                         assert page.locator('#jump').get_attribute('aria-label')==localized(lang,'Rechercher une chaîne, une vidéo ou un réglage')
-                        assert page.locator('#tv_guide').get_attribute('aria-label')==localized(lang,'Guide illustré')
+                        assert page.locator('#tv_guide').get_attribute('aria-label')==localized(lang,'Guide')
                     for width in [320,360,720,780,781,820,1220]:
                         page.set_viewport_size({'width':width,'height':900})
                         assert page.evaluate('document.documentElement.scrollWidth===innerWidth'),(lang,width)
@@ -630,6 +664,7 @@ def run(tmp):
                         page.set_viewport_size({'width':width,'height':900});layout={}
                         for name in destinations:
                             tab(name);layout[name]=page.evaluate('document.documentElement.scrollWidth-innerWidth')
+                            assert page.is_visible('#uiLocale'), (lang,width,name)
                             assert page.locator('#destinations [aria-current=page]').count()==1
                             assert page.evaluate('()=>{const ids=[...document.querySelectorAll("[id]")].map(e=>e.id);return new Set(ids).size===ids.length}')
                             if name=='integrations' and width==360:check_api_examples(page,lang,url,cert,a,j)
@@ -685,7 +720,7 @@ def run(tmp):
                                 hint=localized(lang,'L’aperçu fonctionne hors ligne avec les polices disponibles sur le lecteur.')
                                 assert hint in page.inner_text('#display')
                                 if width==360:
-                                    for example in ('art_guide','live_guide','episode_browser'):
+                                    for example in ('art_guide','mosaic','teletext','live_guide','episode_browser'):
                                         page.select_option('#featureExample',example)
                                         ready_picture()
                                     page.select_option('#featureExample','')

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import textwrap
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Thread
@@ -35,11 +36,11 @@ def _box(x, y, w, h, color):
             rf"m 0 0 l {w} 0 {w} {h} 0 {h}{{\p0}}")
 
 
-def _text(x, y, size, value, limit, color="F1F6FF"):
+def _text(x, y, size, value, limit, color="F1F6FF", *, font="DejaVu Sans Mono"):
     value = clean(value).translate(str.maketrans({"{": "(", "}": ")", "\\": "/"}))
     if len(value) > limit:
         value = value[:limit - 1] + "…"
-    return (rf"{{\an7\pos({x},{y})\q2\fnDejaVu Sans Mono\b1\fs{size}"
+    return (rf"{{\an7\pos({x},{y})\q2\fn{font}\b1\fs{size}"
             rf"\1c&H{color}&\bord0\shad0}}" + value)
 
 
@@ -79,6 +80,13 @@ class Page:
     browse: bool = False
     english: bool = False
     locale: str | None = None
+    guide_to: str | None = None
+    sheets: tuple[tuple[bool, tuple[str, ...]], ...] = ()
+    sheet: int = 0
+    capacity: int = PAGE_SIZE
+    labels: str = "channel"
+    palette: str = "classic"
+    large: bool = False
 
     def __post_init__(self):
         # Keep the original seventh positional argument and english= keyword.
@@ -86,9 +94,17 @@ class Page:
         object.__setattr__(self, "locale", lang)
         object.__setattr__(self, "english", lang == "en")
 
+    @property
+    def focus(self):
+        # A stale bitmap can hide new controls or a layout change even at the
+        # same cursor. Routine progress updates do not need a fallback timer.
+        summary = self.kind == "art_guide" and bool(self.selected and self.selected.summary)
+        return (self.kind, self.cursor, self.sheet, self.capacity, self.labels,
+                self.palette, self.large, self.guide_to, self.browse, summary)
+
     def _columns_at(self, index):
-        start = index - index % PAGE_SIZE
-        return 2 if self.total - start <= 4 else 3
+        start = index - index % self.capacity
+        return 2 if min(self.capacity, self.total - start) <= 4 else 3
 
     @property
     def columns(self):
@@ -111,26 +127,36 @@ class Page:
 
     @property
     def selected(self) -> Item | None:
-        return self.items[self.cursor % PAGE_SIZE] if self.items else None
+        index = 0 if self.sheets else self.cursor % self.capacity
+        return self.items[index] if self.items else None
 
     @property
     def pages(self):
-        return max(1, (self.total + PAGE_SIZE - 1) // PAGE_SIZE)
+        if self.sheets:
+            return len(self.sheets)
+        return max(1, (self.total + self.capacity - 1) // self.capacity)
 
     @property
     def counter(self):
-        return f"{self.cursor // PAGE_SIZE + 1} / {self.pages}"
+        if self.sheets:
+            return f"{self.sheet + 1} / {self.pages}"
+        return f"{self.cursor // self.capacity + 1} / {self.pages}"
 
     def card(self, i):
         row, col = divmod(i, self.columns)
         pitch = 1170 // self.columns
         return 64 + col * pitch, 111 + row * 242, pitch - 18
 
+    def card_labels(self, item):
+        if self.kind == "mosaic" and self.labels == "program":
+            return item.detail, item.name
+        return item.name, item.detail
+
     def page_marks(self):
         # A sliding thumb instead of hundreds of tiny marks on large lineups.
-        if self.kind != "art_guide" or self.pages == 1:
+        if self.kind not in ("art_guide", "mosaic") or self.pages == 1:
             return
-        current = self.cursor // PAGE_SIZE
+        current = self.cursor // self.capacity
         if self.pages > 16:
             yield 480, 320, False
             yield 480 + round(300 * current / (self.pages - 1)), 20, True
@@ -150,18 +176,79 @@ class Page:
     @property
     def keys(self):
         hint = tr("play" if self.kind == "episode_browser" else "watch", self.locale)
+        if self.guide_to:
+            hint += "   •   GUIDE: " + tr(self.guide_to, self.locale)
         if self.browse:
             hint += "   •   " + tr("browse", self.locale)
         return hint + "   •   " + tr("back", self.locale)
 
 
+def _text_grid(large):
+    # Characters per line, lines per sheet, font size and line spacing.
+    return (44, 5, 40, 57) if large else (56, 7, 31, 41)
+
+
+def text_sheets(item, following_summary, locale, large=False):
+    # Split after sanitizing so ASS and bitmap agree even on long words.
+    width, rows, _, _ = _text_grid(large)
+    sheets = []
+    for later, title, summary in ((False, item.detail, item.summary),
+                                  (True, item.following, following_summary)):
+        if later and not title:
+            continue
+        lines = textwrap.wrap(clean(title), width) if len(title) > 44 else []
+        lines += textwrap.wrap(clean(summary or "") or tr("no_summary", locale), width)
+        for start in range(0, len(lines), rows):
+            sheets.append((later, tuple(lines[start:start + rows])))
+    return tuple(sheets)
+
+
+def draw_teletext(page, box, text):
+    """One fixed character grid for both renderers. Colours are ASS BGR."""
+    black = "000000"
+    if page.palette == "amber":
+        header, inactive, stripe = "002D57", "06203A", "1966DD"
+        body, accent, info, help_color = "CEF0FF", "00BFFF", "64D8FF", "38A6FF"
+    else:
+        header, inactive, stripe = "B00000", "703000", "3030FF"
+        body, accent, info, help_color = "FFFFFF", "00FFFF", "FFFF00", "00FF70"
+    item = page.selected
+    later, lines = page.sheets[page.sheet]
+    box(0, 0, WIDTH, HEIGHT, black)
+    box(64, 36, 1152, 64, header)
+    box(64, 36, 172, 64, accent)
+    text(80, 46, 42, f"P{100 + page.cursor}", 5, black)
+    text(260, 46, 42, page.heading.upper(), 26, body)
+    text(1012, 50, 34, page.counter, 9, info)
+    text(76, 115, 36, f"{item.number:02d}  {item.name}", 50, info)
+    for y, key, title, active in ((171, "now", item.detail, not later),
+                                  (226, "next", item.following, later)):
+        box(66, y, 218, 48, accent if active else inactive)
+        text(80, y + 7, 29, tr(key, page.locale), 10, black if active else body)
+        text(306, y + 5, 32, title or "—", 44, accent if active else body)
+    width, _, size, pitch = _text_grid(page.large)
+    for i, line in enumerate(lines):
+        text(76, 300 + pitch * i, size, line, width, body)
+    for i, color in enumerate((stripe, help_color, accent, info)):
+        box(64 + i * 288, 596, 281, 8, color)
+    text(76, 618, 26, tr("text_keys", page.locale) + "   •   " + tr("pages", page.locale), 68, help_color)
+    text(76, 661, 24, page.keys, 76, info)
+
+
 def ass_page(page: Page) -> str:
     """Text-only variant with the same geometry and remote semantics."""
+    if page.sheets:
+        parts = []
+        # A missing named face can fall back to proportional glyphs and clip
+        # whole words. Request the platform's fixed-pitch family for the grid.
+        draw_teletext(page, lambda *args: parts.append(_box(*args)),
+                      lambda *args: parts.append(_text(*args, font="monospace")))
+        return "\n".join(parts)
     parts = [_box(0, 0, WIDTH, HEIGHT, "28170B"),
              _text(70, 42, 48, page.heading, 32, "B8F957"),
              _text(1040, 53, 32, page.counter, 10)]
     selected = page.selected
-    if page.kind == "art_guide" and selected:
+    if page.kind in ("art_guide", "mosaic") and selected:
         parts.append(_text(64, 588, 28, page.caption, 61, "76DAFF"))
         if selected.progress is not None:
             parts.append(_text(1130, 588, 28, f"{selected.progress}%", 4, "B8F957"))
@@ -180,11 +267,12 @@ def ass_page(page: Page) -> str:
         focus = item is page.selected
         bg, fg = ("B8F957", "28170B") if focus else ("492E1A", "F1F6FF")
         number = f"{item.number:02d}" + (" •" if item.live else "")
-        if page.kind == "art_guide":
+        if page.kind in ("art_guide", "mosaic"):
             x, y, width = page.card(i)
+            primary, secondary = page.card_labels(item)
             parts.extend((_box(x, y, width, 226, bg), _text(x+18, y+14, 58, number, 8, fg),
-                          _text(x+18, y+91, 33, item.name, (width-36)//20, fg),
-                          _text(x+18, y+149, 27, item.detail, (width-36)//17, fg)))
+                          _text(x+18, y+91, 33, primary, (width-36)//20, fg),
+                          _text(x+18, y+149, 27, secondary, (width-36)//17, fg)))
             if item.progress is not None:
                 parts.append(_box(x + 18, y + 203, width - 36, 7, "624831"))
                 if item.progress:
@@ -239,10 +327,16 @@ class MenuOverlay:
         self._focus = None
         self._fallback_at = None
 
+    def refresh_mosaic(self, page):
+        # An image may change in place. Don't invalidate a pending render,
+        # or re-emit the same ASS if bitmap output is unavailable.
+        if self._image is not None and self._wanted is None:
+            self.show(page, None)
+
     def show(self, page, root):
         # A progress/metadata refresh can keep the current bitmap indefinitely.
         # Bound the wait for a new selection, even under continuous navigation.
-        if self._focus == (page.kind, page.cursor):
+        if self._focus == page.focus:
             self._fallback_at = None
         elif self._fallback_at is None:
             self._fallback_at = monotonic() + (0.35 if self._image is None else 1.0)
@@ -270,7 +364,7 @@ class MenuOverlay:
                     if self._image is None:
                         self._image = mpv.create_image_overlay()
                     self._image.update(frame, pos=pos)
-                    self._focus = (page.kind, page.cursor)
+                    self._focus = page.focus
                     self._fallback_at = None
                     self._wanted = None
                     return

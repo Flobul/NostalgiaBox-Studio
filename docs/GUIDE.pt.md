@@ -33,7 +33,7 @@ As imagens deste guia foram produzidas com o painel HTTPS e o mecanismo de rende
 
 **Onde gravar?** Canais, agendamentos e configurações compartilham um rascunho. A lista de páginas modificadas permanece visível enquanto navega. **Guardar rascunho** aplica o conjunto, **Recarregar rascunho** abandona as alterações em todas estas páginas após a confirmação. As opções de TV têm seus próprios botões, as chaves são salvas uma a uma e os comandos de zapping são imediatos. Nenhuma operação de manutenção começa ao gravar o rascunho.
 
-Para mudar de idioma, use o selector de headband antes de conectar ou, na Administração, em **Direto** ou **Sistema → Acesso**. Para mudar a tecla, desconectar.
+O seletor de idioma permanece visível no cabeçalho antes de iniciar sessão e em todos os separadores. Para alterar a chave de acesso, termine a sessão.
 
 ### Idioma dos menus da TV
 
@@ -156,7 +156,13 @@ As seguintes opções estão desactivadas no início. Ative apenas as que lhe in
 - **Histórico local e continuação**: encontrar os episódios iniciados em **Direto → Continuar a ver**. **Biblioteca → Histórico** apresenta os progressos, datas e estatísticas por série e canal. Marque um episódio visto ou não visto, ou apague a história. Desactivar o seguimento não apaga os dados já gravados.
 - **Limitar tempo de visualização**: Defina os intervalos de minutos e a semana e fim de semana permitidos separadamente, na hora local do leitor. Exemplo: `08:00-11:00,16:30-20:00`. Defina o reset e aviso. As pausas, saltos e interlúdios não consomem o orçamento. Ao expirar, o leitor estará em espera, possivelmente no final do episódio iniciado. O tempo restante é visível em **Direto**. As isenções de 15 ou 60 minutos são temporárias e canceláveis em **Definições de emissão**.
 
-## 06 · Activar as 10 opções de TV
+**Identidade do canal.** Escolha Vintage 70, VHS 80, TV 90, Satélite 2000, Moderno ou Personalizado. A pré-visualização não altera a emissão. Escolha o tipo de letra e a cor ou use cores sazonais. Ative o logótipo para animar o PNG ou o nome. A faixa aparece ao mudar de canal ou premir Info. Se a duração for conhecida, o programa seguinte é anunciado nos últimos 30 segundos.
+
+O vídeo de abertura vem de `_breaks` e dura até 15 segundos ao sintonizar o canal. O varrimento e a pesquisa de frequência são efeitos visuais. Sem programa, escolha a mira ou o ecrã de encerramento e escreva até 48 caracteres. Desative o tema para voltar à apresentação habitual.
+
+Após a análise, escolha um vídeo ou ficheiro de áudio (WAV, MP3, FLAC, M4A, OGG) em `_breaks` para a abertura. Os ficheiros de áudio ficam excluídos dos intervalos automáticos.
+
+## 06 · Ativar as 12 opções de TV
 
 Todos são **Desactivado no início**. Verifique uma função para ver o seu efeito sobre o alvo. **Exemplo apresentado** permite que você compare as opções verificadas ou retorne para **Apenas imagem de teste**. Os programas são fictícios: a pré-visualização não controla a TV e não conecta o serviço de voz.
 
@@ -164,7 +170,9 @@ Todos são **Desactivado no início**. Verifique uma função para ver o seu efe
 
 | Opção | Página de ajustamento | Utilização |
 | --- | --- | --- |
-| Guia ilustrado | Reprodutor → TV View | **Guia ilustrado** ou `KEY_HOME`: mosaico de canais. |
+| Guia ilustrado | Reprodutor → Vista TV | 4 ou 6 canais por página, com ou sem a sinopse do programa selecionado. |
+| Mosaico | Reprodutor → Vista TV | 4 ou 6 miniaturas locais por página com o nome do canal ou o título do programa. Não são transmissões simultâneas. |
+| Teletexto | Reprodutor → Vista TV | Paleta clássica ou âmbar, texto normal ou grande. Use ↑ ↓ para percorrer os canais e ← → para folhear as sinopses do programa atual e do seguinte. |
 | No ar | Reprodutor → TV View | **Agora** ou `KEY_EPG`: programa de cada canal. |
 | A seguir, ao mudar de canal | Reprodutor → TV View | Faixa de cabeça automática com actual e próximo título. |
 | Seletor de episódios na TV | Reprodutor → TV View | **Episódios** ou `KEY_F2`: escolha no canal apontado. |
@@ -179,7 +187,9 @@ Todos são **Desactivado no início**. Verifique uma função para ver o seu efe
 
 ## 07 · Mostrar o guia de TV ilustrado
 
-Em **Direto**, pressione **Guia ilustrado**, ou use a chave atribuída no controle remoto. O menu aparece na televisão. O mosaico aparece diretamente se as ilustrações estiverem prontas. Se a primeira renderização exceder 350 ms ou se a carga falhar, o guia permanece em modo texto até que seja fechado para evitar alternar entre as duas apresentações. Feche e reabra o guia para tentar novamente o mosaico. O botão **Agora** abre outra visão: a lista de programas por canal. As setas atravessam o mosaico, **OK** abre o canal. Para ver seus episódios sem zapper, coloque em sua telha e, em seguida, pressione **Episódios**. O menu fecha após cerca de um minuto sem interação.
+Em **Direto**, prima **Guia**, ou use a chave atribuída no controle remoto. O menu aparece na televisão. O mosaico aparece diretamente se as ilustrações estiverem prontas. Se a primeira renderização exceder 350 ms ou se a carga falhar, o guia permanece em modo texto até que seja fechado para evitar alternar entre as duas apresentações. Feche e reabra o guia para tentar novamente o mosaico. O botão **Agora** abre outra visão: a lista de programas por canal. As setas atravessam o mosaico, **OK** abre o canal. Para ver seus episódios sem zapper, coloque em sua telha e, em seguida, pressione **Episódios**. O menu fecha após cerca de um minuto sem interação.
+
+Configure cada vista em separado e experimente a pré-visualização mesmo com a vista desativada. Depois de aplicar as alterações, **Guia** (`KEY_HOME`) percorre apenas as vistas ativas pela ordem indicada e fecha o menu.
 
 O mosaico adapta o tamanho das miniaturas ao número de canais: 2 × 2 para quatro, 3 × 2 para seis. O contador indica a página. Detalhes sob a seleção e a barra de progresso usam as informações disponíveis no leitor.
 

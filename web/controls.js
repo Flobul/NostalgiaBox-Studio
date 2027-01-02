@@ -1,7 +1,34 @@
 // These functions share the authenticated panel session. No credentials in browser storage.
 let extraFeatures=null,learnTimer,learner=0,maintenanceStop=null,featureBusy=false;
+const guideFields={
+ art_guide:['guide_size','guide_summary'],
+ mosaic:['mosaic_size','mosaic_labels'],
+ teletext:['teletext_palette','teletext_large']
+};
+const guideViews=Object.keys(guideFields);
+const pageDefaults={guide_size:6,guide_summary:true,mosaic_size:6,mosaic_labels:'channel',teletext_palette:'classic',teletext_large:false};
+const pageValue=v=>typeof v==='boolean'?Number(v):v;
+function pageControls(id,pages,onChange){
+ const sizes=[[4,'4 (2 × 2)'],[6,'6 (3 × 2)']];
+ const choices={guide_size:sizes,guide_summary:[[1,t('Afficher')],[0,t('Masquer')]],
+  mosaic_size:sizes,mosaic_labels:[['channel',t('Chaîne')],['program',t('Programme')]],
+  teletext_palette:[['classic',t('Classique')],['amber',t('Ambre')]],teletext_large:[[0,t('Taille normale')],[1,t('Grands caractères')]]};
+ const row=block('pageControls');
+ for(const field of guideFields[id]){
+  const name='page_'+field;
+  const select=pick(name,pageValue(pages[field]),choices[field],v=>{
+   const type=typeof pageDefaults[field];
+   pages[field]=type==='boolean'?v==='1':type==='number'?Number(v):v;
+   onChange();
+  });
+  row.append(label(settingLabel(name),select));
+ }
+ return row;
+}
 const featureHelp=()=>({
- art_guide:t('Mosaïque des chaînes. Utilise tile.jpg ou tile.png.'),
+ art_guide:t('Parcourez les chaînes avec les flèches. Le guide affiche leurs images tile.jpg ou tile.png.'),
+ mosaic:t('Comparez les programmes en cours et leurs affiches. Utilisez les flèches pour choisir une vignette.'),
+ teletext:t('Lisez les résumés du programme en cours et du suivant. ↑ ↓ pour parcourir les chaînes, ← → pour tourner les pages.'),
  live_guide:t('Liste des programmes à l’antenne sur chaque chaîne.'),
  now_next:t('Affiche le programme actuel et le suivant.'),
  episode_browser:t('Parcourez les chaînes et lancez un épisode avec OK.'),
@@ -13,7 +40,7 @@ const featureHelp=()=>({
  google_home:t('Connexion sortante facultative. Nécessite le module voix et des clés locales.')
 });
 const featureKeys=Object.keys(featureHelp());
-const actionLabels=()=>({...transportLabels(),channel_up:t('Chaîne +'),channel_down:t('Chaîne −'),volume_up:t('Volume +'),volume_down:t('Volume −'),mute:t('Son coupé'),enter:t('OK / Valider'),info:t('Informations'),last_channel:t('Chaîne précédente'),power:t('Veille / réveil'),quit:t('Quitter le lecteur'),guide:t('Guide illustré'),live_guide:t('En ce moment'),browse:t('Épisodes'),nav_up:t('Haut'),nav_down:t('Bas'),nav_left:t('Gauche'),nav_right:t('Droite'),back:t('Retour'),crt:t('Profil CRT'),bedtime:t('Coucher'),none:t('Désactiver')});
+const actionLabels=()=>({...transportLabels(),channel_up:t('Chaîne +'),channel_down:t('Chaîne −'),volume_up:t('Volume +'),volume_down:t('Volume −'),mute:t('Son coupé'),enter:t('OK / Valider'),info:t('Informations'),last_channel:t('Chaîne précédente'),power:t('Veille / réveil'),quit:t('Quitter le lecteur'),guide:t('Guide'),live_guide:t('En ce moment'),browse:t('Épisodes'),nav_up:t('Haut'),nav_down:t('Bas'),nav_left:t('Gauche'),nav_right:t('Droite'),back:t('Retour'),crt:t('Profil CRT'),bedtime:t('Coucher'),none:t('Désactiver')});
 const actionLabel=v=>actionLabels()[v]??(t('Chiffre ')+v);
 function report(err,node){if(!err?.obsolete&&key)node.textContent=err?.message||t('Action indisponible.')}
 function startExtensions(){
@@ -32,7 +59,7 @@ function startExtensions(){
     caption.textContent=(r.mode==='window'?t('Fenêtre du lecteur'):t('Vidéo seule · sans les menus'))+' · '+new Date().toLocaleTimeString(locale);
    }catch(e){report(e,caption)}finally{delete captureFrame.dataset.busy;if(key)syncNavigation()}
  },'primary','captureFrame');
- for(const [action,title] of [['guide',t('Guide illustré')],['live_guide',t('En cours')],['browse',t('Épisodes')],['back',t('Retour')],['nav_up','↑'],['crt','CRT'],['nav_left','←'],['enter','OK'],['nav_right','→'],['bedtime',t('Coucher')],['nav_down','↓']]){
+ for(const [action,title] of [['guide',t('Guide')],['live_guide',t('En cours')],['browse',t('Épisodes')],['back',t('Retour')],['nav_up','↑'],['crt','CRT'],['nav_left','←'],['enter','OK'],['nav_right','→'],['bedtime',t('Coucher')],['nav_down','↓']]){
   const b=btn(title,async()=>{msg.textContent='';try{await api('tv',{action})}catch(e){report(e,msg)}},action==='enter'?'primary':'','tv_'+action);
   b.setAttribute('aria-label',actionLabel(action));keys.append(b);
  }
@@ -144,11 +171,13 @@ function previewFeature(canvas,id){
   const action=canvas.dataset.event||'',elapsed=action?(performance.now()-Number(canvas.dataset.begin))/1000:0;
   const active=displayDemo(g,canvas,elapsed,action);
   if(active&&action)previewTick=setTimeout(redraw,85);
- }else if(['art_guide','live_guide','episode_browser'].includes(id)){
-  const key=id+(featureDraft?.episode_browser&&id!=='episode_browser'?'_browse':'');
+ }else if(['art_guide','mosaic','teletext','live_guide','episode_browser'].includes(id)){
   // Preview in the panel language, never the selected audio track.
   const frames=tvSamples[locale]||tvSamples.fr;
-  const frame=tvImage(frames[key],canvas);
+  const key=id+(featureDraft?.values.episode_browser&&id!=='episode_browser'?'_browse':'');
+  const pageKey=guideFields[id]&&[id,...guideFields[id].map(k=>pageValue(featureDraft.pages[k]))].join('_');
+  const source=tvSamples.pages?.[locale]?.[pageKey]||frames[key];
+  const frame=source&&tvImage(source,canvas);
   g.fillStyle='#0c1628';g.fillRect(0,0,1280,720);
   if(frame)g.drawImage(frame,0,0,1280,720);
  }else if(!id){g.restore();g.save();paintMire(g,{ui_color:'#21413e',ui_glow:false})}
@@ -176,15 +205,27 @@ function previewFeature(canvas,id){
 }
 function playDisplay(action=''){
  const canvas=$('featurePicture');if(view!=='display'||!canvas)return;
- $('featureExample').value='';canvas.dataset.event=action;canvas.dataset.begin=performance.now();
+ $('featureExample').value='';canvas.setAttribute('aria-label',t('Mire indicative des options TV')+' · '+t('Bandeau et volume'));
+ canvas.dataset.event=action;canvas.dataset.begin=performance.now();
  previewFeature(canvas,'');
 }
-// These ten switches use a different endpoint and revision than the Studio draft.
+// Both flags and page options share the TV revision, separate from the Studio draft.
 let featureDraft=null,featureLoading=false,featureConflict=false;
-const featureDirty=()=>!!featureDraft&&featureKeys.some(k=>featureDraft[k]!==extraFeatures.values[k]);
+function acceptFeatures(result){
+ extraFeatures={...result,pages:{...pageDefaults,...result.pages}};
+ featureDraft={values:{...result.values},pages:{...extraFeatures.pages}};
+ featureConflict=false;
+}
+function featureChanged(k){
+ if(k.startsWith('page_')){
+  const field=k.slice(5);
+  return featureDraft.pages[field]!==extraFeatures.pages[field];
+ }
+ return featureKeys.includes(k)&&featureDraft.values[k]!==extraFeatures.values[k];
+}
+const featureDirty=()=>!!featureDraft&&Object.keys(settingNames).some(featureChanged);
 function featureScope(){
- return Object.entries(settingsByPage).filter(([,opts])=>Object.keys(opts).some(k=>
-  featureKeys.includes(k)&&featureDraft[k]!==extraFeatures.values[k])).map(([id])=>pageName(id)).join(', ');
+ return Object.entries(settingsByPage).filter(([,opts])=>Object.keys(opts).some(featureChanged)).map(([id])=>pageName(id)).join(', ');
 }
 function visibleFeatures(){return featureKeys.filter(k=>Object.hasOwn(settingsByPage[view]||{},k))}
 async function showFeatures(reload=false){
@@ -196,7 +237,7 @@ async function showFeatures(reload=false){
  const session=epoch;featureLoading=true;root.replaceChildren(note(t('Chargement…')));
  try{
   const d=await api('features',{});
-  extraFeatures=d;featureDraft={...d.values};featureConflict=false;
+  acceptFeatures(d);
   if(!root.hidden)drawFeatures();
   syncMix();
  }catch(e){
@@ -213,8 +254,8 @@ function syncMix(){
   else if(!host.childElementCount)host.append(mixPanel(draft.channels[focusIndex]));
  }
 }
-function drawFeatures(saved=false){
- const d=extraFeatures,values=featureDraft,root=$('featuresContent'),flags=block('flagsGrid');
+function drawFeatures(saved=false,preferredExample){
+ const d=extraFeatures,{values,pages}=featureDraft,root=$('featuresContent'),flags=block('flagsGrid');
  const help=featureHelp(),featureList=visibleFeatures().map(id=>[id,settingLabel(id),help[id]]);
  const message=E('p','extNotice',saved?t('Options enregistrées.'):'');message.setAttribute('role','status');
  const voice={disabled:t('désactivée'),unconfigured:t('clés à renseigner sur la box'),online:t('connectée'),missing_sdk:t('module à installer'),error:t('connexion impossible'),connecting:t('connexion en cours')};
@@ -226,9 +267,10 @@ function drawFeatures(saved=false){
   if(!d.values.google_home&&values.google_home&&!confirm(t('Autoriser la connexion du lecteur au service externe configuré pour le pilotage vocal ?')))return;
   const session=epoch;featureBusy=true;controls();message.textContent=t('Enregistrement…');
   try{
-   const r=await api('features',{revision:d.revision,values});
-   if(r.revision!==d.revision+1||featureKeys.some(k=>r.values[k]!==values[k]))throw new Error(t('Résultat incertain. Rechargez les options TV.'));
-   extraFeatures=r;featureDraft={...r.values};drawFeatures(true);syncMix();
+   const r=await api('features',{revision:d.revision,values,pages});
+   if(r.revision!==d.revision+1||featureKeys.some(k=>r.values?.[k]!==values[k])||
+      Object.keys(pageDefaults).some(k=>r.pages?.[k]!==pages[k]))throw new Error(t('Résultat incertain. Rechargez les options TV.'));
+   acceptFeatures(r);drawFeatures(true);syncMix();
   }catch(e){
    if(!e.obsolete){featureConflict=e.status===409||!e.status||e.status>=500;report(e,message);updateScope()}
   }finally{if(session===epoch){featureBusy=false;controls()}}
@@ -239,19 +281,47 @@ function drawFeatures(saved=false){
  }
  const canvas=mireCanvas('featurePicture',t('Mire indicative des options TV'));
  const display=view==='display';
- const example=pick('featureExample','',[],id=>{canvas.dataset.event='';previewFeature(canvas,id)});
- function redraw(preferred){
-  const enabled=featureList.filter(([id])=>values[id]);
-  example.replaceChildren(new Option(display?t('Bandeau et volume'):t('Mire seule'),''),...enabled.map(([id,title])=>new Option(title,id)));
-  example.disabled=!enabled.length;
-  example.value=values[preferred]?preferred:display?'':enabled[0]?.[0]||'';canvas.dataset.event='';
-  previewFeature(canvas,example.value);
+ const cycle=E('p','guideCycle');cycle.id='guideCycle';cycle.setAttribute('role','status');
+ if(display)flags.append(cycle,hint(t('Chaque appui sur Guide passe à la vue cochée suivante. OK ouvre la chaîne sélectionnée. Retour ferme la vue sans zapper.')));
+ const example=pick('featureExample','',[],preview);
+ function preview(id){
+  example.value=id;canvas.dataset.event='';
+  canvas.setAttribute('aria-label',t('Mire indicative des options TV')+' · '+example.selectedOptions[0].textContent);
+  previewFeature(canvas,id);
  }
- for(const [id,title,help] of featureList)flags.append(flag(title,values[id],on=>{
-  values[id]=on;redraw(on?id:example.value);updateScope();controls();message.textContent=featureDirty()?t('Modifications non enregistrées.'):'';
- },'feature_'+id,help));
- redraw();
- const panel=block('stack featurePanel',label(t('Exemple affiché'),example,display?t('Exemples de démonstration. La TV reste inchangée.'):t('Mire indicative. Aucun changement sur la TV avant application.')));
+ function redraw(preferred){
+  const order=guideViews.filter(id=>values[id]).map(settingLabel);
+  cycle.textContent=order.length?t('Touche Guide : {order}',{order:[...order,t('Fermer')].join(' → ')}):t('Touche Guide inactive : aucune vue cochée.');
+  const available=featureList.filter(([id])=>values[id]||guideViews.includes(id));
+  example.replaceChildren(new Option(display?t('Bandeau et volume'):t('Mire seule'),''),...available.map(([id,title])=>new Option(title,id)));
+  example.disabled=!available.length;
+  preview(available.some(([id])=>id===preferred)?preferred:display?'':available[0]?.[0]||'');
+ }
+ function changed(){
+  updateScope();controls();message.textContent=featureDirty()?t('Modifications non enregistrées.'):'';
+ }
+ for(const [id,title,help] of featureList){
+  const guide=guideViews.includes(id);
+  const toggle=flag(title,values[id],on=>{
+   values[id]=on;redraw(on?id:example.value);changed();
+  },'feature_'+id,guide?'':help);
+  if(!guide){flags.append(toggle);continue}
+  const detail=hint(help);detail.id='help_'+id;
+  toggle.querySelector('input').setAttribute('aria-describedby',detail.id);
+  const show=btn(t('Aperçu'),()=>{
+   preview(id);
+   // On short screens the monitor scrolls with the form instead of covering it.
+   const bounds=canvas.getBoundingClientRect();
+   if(bounds.top<0||bounds.bottom>innerHeight){
+    canvas.tabIndex=-1;canvas.focus({preventScroll:true});canvas.scrollIntoView({block:'center'});
+   }
+  },'flat');
+  show.setAttribute('aria-label',t('Aperçu')+' · '+title);show.setAttribute('aria-controls',canvas.id);
+  const card=block('guideView',block('bar',toggle,show),detail,pageControls(id,pages,()=>{preview(id);changed()}));
+  card.setAttribute('role','group');card.setAttribute('aria-label',title);flags.append(card);
+ }
+ redraw(preferredExample);
+ const panel=block('stack featurePanel',label(t('Exemple affiché'),example,display?t('Vous pouvez régler et prévisualiser chaque vue sans la cocher. La TV reste inchangée tant que vous n’appliquez pas les options.'):t('Mire indicative. Aucun changement sur la TV avant application.')));
  if(display){
   panel.append(block('buttons',btn(t('Bandeau'),()=>playDisplay('banner'),'','showBanner'),
    btn(t('Volume et message'),()=>playDisplay('message'),'','showVolume'),btn(t('Zapper'),()=>playDisplay('zap'),'','showZap'),

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from . import tv_osd as osd
 from .actions import Action, InputEvent
+from .identity import Identity
 from .tv_menu import Menu
 from .tv_i18n import tr
 from .tv_picture import Picture
@@ -32,6 +33,8 @@ class Television:
         self._bedtime = None
         self._picture = Picture(local)
         self._menu = Menu(self)
+        self.identity = Identity(self)
+        self._opening = False
 
     @property
     def page(self) -> osd.Page | None:
@@ -113,8 +116,12 @@ class Television:
             self.app.player.clear_overlay(osd.NOTICE)
             self._notice = None
 
-    def zap(self) -> None:
-        if self.app.standby or not self._enabled("now_next"):
+    def zap(self, *, info=False) -> None:
+        if self.app.standby:
+            return
+        if self.identity.sync(self.app._clock(), zap=not info, info=info):
+            return
+        if not self._enabled("now_next"):
             return
         ch = self.app.lineup.current
         if self.in_break:
@@ -134,6 +141,18 @@ class Television:
     @property
     def sleep_at_end(self):
         return self._bedtime is not None and self._enabled('bedtime')
+
+    def opening(self, request):
+        rule = self.identity.rule()
+        if not rule or not rule['startup'] or self.app.standby or self._closed:
+            return False
+        clip = self.local.station.openings.get(rule['startup'])
+        if not clip:
+            return False
+        self._sequence = []
+        self._custom = self._filling = False
+        self._opening = self._begin(request, clip, 15)
+        return self._opening
 
     def intercept(self, request: PlayRequest | None) -> bool:
         """Natural EOF only. Never advance the channel a second time."""
@@ -168,6 +187,9 @@ class Television:
             clip = clips[self._clip_index % len(clips)]
             self._clip_index += 1
             self._sequence, timeout = [],300
+        return self._begin(request, clip, timeout)
+
+    def _begin(self, request, clip, timeout):
         self._break_request = request
         self._break_channel = self.app.lineup.current.number
         self._break_until = self.app._clock() + timeout  # watchdog is off during an interlude
@@ -202,6 +224,7 @@ class Television:
                 return
             except Exception:
                 self._sequence.clear()
+        opening, self._opening = self._opening, False
         request, self._break_request = self._break_request, None
         if request is None or self.app.standby:
             return
@@ -211,6 +234,8 @@ class Television:
                 self.app._play_request(request, continuation=True)
             else:
                 self.app._play_request(request)
+            if opening:
+                self.zap()
 
     def tick(self, now: float) -> None:
         if self._closed:
@@ -222,6 +247,9 @@ class Television:
         self._check_bedtime(now)
         enabled = (self._filling or self.local.station.rule(self.app.lineup.current)['breaks']
                    if self.in_break and self._custom else self._enabled('intermissions'))
+        if self._opening:
+            rule = self.identity.rule()
+            enabled = rule and self.local.station.openings.get(rule['startup']) == self._clip
         if self.in_break and (not enabled or now >= self._break_until):
             self.finish_break()
         self._menu.tick(now)
@@ -230,7 +258,11 @@ class Television:
             if now >= until or not self._enabled(feature):
                 self._hide()
 
+        self.identity.sync(now)
+
     def cancel(self) -> None:
+        self.identity.clear()
+        self._opening = False
         self._break_request = None
         self._menu.close()
         if self.app.standby:
