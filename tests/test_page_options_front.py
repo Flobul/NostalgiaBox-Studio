@@ -106,6 +106,19 @@ def test_interface_language_keeps_current_tab_and_both_drafts(studio, width):
     assert not studio.dialogs and not studio.saves
 
 
+def test_language_redraws_integrations_and_keeps_draft(studio):
+    page = studio.visit()
+    page.fill('#osd_duration', '5')
+    page.locator('#integrationsTab').evaluate('el => el.click()')
+    before = page.inner_text('#jeedomKit')
+    page.select_option('#uiLocale', 'en')
+    assert page.inner_text('#integrations h2') == page.inner_text('#integrationsTab')
+    assert page.inner_text('#jeedomKit') != before
+    page.locator('#displayTab').evaluate('el => el.click()')
+    assert page.input_value('#osd_duration') == '5'
+    assert not studio.dialogs and not studio.saves
+
+
 def test_guide_button_cycles_only_through_checked_views(studio):
     page = studio.visit()
     cycle = page.locator('#guideCycle')

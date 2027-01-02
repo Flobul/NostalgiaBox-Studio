@@ -665,6 +665,18 @@ def run(tmp):
                         for name in destinations:
                             tab(name);layout[name]=page.evaluate('document.documentElement.scrollWidth-innerWidth')
                             assert page.is_visible('#uiLocale'), (lang,width,name)
+                            if lang=='fr' and width==360 and name in ('programmes','schedule','catalogue','integrations','backups','network'):
+                                title=page.locator('#'+name+' h2').first
+                                original=title.inner_text()
+                                page.select_option('#uiLocale','en')
+                                assert title.inner_text()!=original, (name,original)
+                                if name=='catalogue':page.fill('#catalogueQuery','Carnet de route')
+                                page.select_option('#uiLocale','fr')
+                                assert title.inner_text()==original, name
+                                if name=='catalogue':
+                                    assert page.input_value('#catalogueQuery')=='Carnet de route'
+                                    page.fill('#catalogueQuery','')
+                                    tab('analysis');tab(name)
                             assert page.locator('#destinations [aria-current=page]').count()==1
                             assert page.evaluate('()=>{const ids=[...document.querySelectorAll("[id]")].map(e=>e.id);return new Set(ids).size===ids.length}')
                             if name=='integrations' and width==360:check_api_examples(page,lang,url,cert,a,j)

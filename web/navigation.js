@@ -560,6 +560,16 @@ async function editMedia(ep,folder,apply){
   form.append(block('buttons',save,btn(t('Annuler'),()=>{if(canClose())dialog.close()})));
  }catch(e){if(!e.obsolete)status.textContent=e.message}
 }
+// Track unsaved DOM-only fields without copying values (including credentials).
+// A fresh render automatically drops the protection with the old controls.
+const editedControls=new WeakSet();
+for(const event of ['input','change'])document.addEventListener(event,e=>{
+ if(e.target.matches('input,textarea,select'))editedControls.add(e.target);
+},true);
+function hasLocalInput(root){
+ return [...root.querySelectorAll('input,textarea,select')].some(el=>editedControls.has(el)||
+  (el.type==='password'&&el.value)||(el.type==='file'&&el.files.length));
+}
 // The catalog is already localized when this handler runs. Keep drafts and captured images.
 localeSelect.addEventListener('change',()=>{
  if(!state)return;
@@ -569,12 +579,20 @@ localeSelect.addEventListener('change',()=>{
  if(view==='updates')$('updatesShot').append($('shotPanel'));
  // Redraw from the two drafts, never navigate or fetch saved settings over edits.
  // Leave transient forms (IR learning, credentials, imports, etc.) mounted.
- if(view!=='storage')maintenanceStop?.localize();
- if(draft&&!loading&&['display','soundtrack','playback','sleep','analysis','image'].includes(view))drawEditor();
+ const root=$(view),preserve=hasLocalInput(root);
+ const title=root.querySelector('h2');
+ if(title&&(editorPages.includes(view)||view==='network'))title.textContent=view==='catalogue'?t('Catalogue'):pageName(view);
+ if(!hasLocalInput($('storageContent'))&&!hasLocalInput($('updatesContent')))maintenanceStop?.localize();
+ if(view==='storage'&&!preserve)exploreFolder();
+ if(view==='network'&&!preserve)openNetwork();
+ if(view==='infra'&&!preserve&&!$('irKey')?.value&&$('irLearn')?.dataset.listening!=='yes')showExtra(view);
+ const transient=['programmes','schedule','catalogue','backups'].includes(view);
+ if(draft&&!loading&&editorPages.includes(view)&&(!transient||!preserve)&&
+    !$('mediaDialog')&&!$('portablePreview')?.childElementCount&&!$('jeedomKit')?.disabled)drawEditor();
  if(featureDraft&&!featureLoading&&$('featureFields'))drawFeatures(false,example);
  $('information').replaceChildren();
  if(view==='information')refresh();
- if(view==='remote'||view==='policies'&&!stDirty)showStation(view);
+ if(['remote','epg','watch'].includes(view)||view==='policies'&&!stDirty&&!preserve)showStation(view);
  text('commandError','');
  if($('jump').value)searchSettings();
  accept(state);
